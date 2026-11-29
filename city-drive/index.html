@@ -1341,7 +1341,6 @@ const MODEL_SIZE = {
   skyscraper_a: [1.36, 2.88, 1.36], skyscraper_b: [1.36, 4.48, 1.36], skyscraper_c: [1.28, 4.08, 1.388],
 };
 const CAR_MODELS = ['sedan', 'suv', 'hatchback_sports', 'van', 'sedan_sports', 'suv_luxury', 'truck', 'delivery_van'];
-const CHAR_SCALE = 2.8;     // люди Kenney маленькие (~0.6 ед.) — увеличиваем до роста ~1.75 м
 let FRAME_DT = 1 / 60;      // длительность кадра (нужна анимациям)
 
 const Assets = {
@@ -1350,7 +1349,8 @@ const Assets = {
   async loadAll(onProgress) {
     const loader = new ADDONS.GLTFLoader();
     loader.setMeshoptDecoder(ADDONS.MeshoptDecoder);
-    const names = [].concat(MODELS.cars, MODELS.people, MODELS.buildings, MODELS.skyscrapers, MODELS.nature);
+    // люди теперь процедурные (раздел 3б, «Люди») — их модели не скачиваем
+    const names = [].concat(MODELS.cars, MODELS.buildings, MODELS.skyscrapers, MODELS.nature);
     const total = names.length + (GFX.mode === 'pc' ? 1 : 0);
     let done = 0;
     const step = () => onProgress(++done / total);
@@ -1559,48 +1559,314 @@ function updateCarLODs(cx, cz) {
   }
 }
 
-// ---------- Люди ----------
-// Анимированные модели Kenney Mini Characters: idle, walk, sprint, jump, drive…
-// key: 'p0'…'p3' — игроки (у каждого своя модель), любое другое — по хешу.
-function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
-function makeCharacter(key) {
-  const k = String(key);
-  const idx = /^p\d$/.test(k) ? +k[1] : hashStr(k);
-  const name = MODELS.people[idx % MODELS.people.length];
-  if (!Assets.has(name)) return makeBoxCharacter(CONFIG.PLAYER_COLORS[idx % 4]);
-  const src = Assets.models[name];
-  const model = ADDONS.SkeletonUtils.clone(src.scene);
-  model.scale.setScalar(CHAR_SCALE);
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    o.frustumCulled = false;                    // у анимированных моделей рамка неточная
-    o.material = convertMaterial(o.material, { roughness: 0.75 });
+// ---------- Люди: процедурная модель с нормальными пропорциями ----------
+// Тело собирается из капсул, конусов и сфер в ОДНУ геометрию со «скелетом»
+// из 18 костей (SkinnedMesh) — один вызов отрисовки на человека.
+// Пропорции: рост ≈ 7,5 голов, узкие плечи и талия, тонкие руки и ноги, шея.
+// Внешность (пол, рост, телосложение, кожа, причёска) и одежда задаются
+// объектом look — его же меняет гардероб и передаёт сеть.
+const SKIN_TONES = ['#f3d2b6', '#e8b996', '#d9a47c', '#b97d55', '#8a5a3c', '#5e3d2a'];
+const HAIR_COLORS = ['#1e1612', '#3b2618', '#6b4428', '#b0803f', '#e0c27a', '#8a2f1e', '#9a9a9a', '#e8e8e8'];
+const HAIR_STYLES = ['short', 'buzz', 'side', 'curly', 'long', 'ponytail', 'bun', 'bob', 'bald'];
+const HAIR_NAMES = { short: 'Короткая', buzz: 'Ёжик', side: 'Набок', curly: 'Кудри', long: 'Длинные', ponytail: 'Хвост', bun: 'Пучок', bob: 'Каре', bald: 'Лысый' };
+const BUILDS = ['Худой', 'Средний', 'Спортивный'];
+
+// Каталог одежды: id → вещь. st — фасон, c — цвет, p — цена в магазине.
+// Фасоны верха: tshirt, tank, shirt, hoodie, jacket, sweater, suit, dress (платье: верх + юбка)
+// низа: jeans, trousers, shorts, skirt, sport; обувь: sneak, boots, formal; шапки: cap, beanie, fedora, cowboy, crown; аксессуары: shades
+const CLOTHES = {};
+(function () {
+  const add = (cat, st, name, price, colors) => {
+    for (const [cn, c, label] of colors) CLOTHES[st + '_' + cn] = { id: st + '_' + cn, cat, st, c, name: name + (label ? ' (' + label + ')' : ''), p: price };
+  };
+  add('top', 'tshirt', 'Футболка', 30, [['white', '#f2f2f2', 'белая'], ['red', '#c8323a', 'красная'], ['black', '#25272b', 'чёрная'], ['blue', '#2f6fc0', 'синяя'], ['green', '#3c9a5a', 'зелёная'], ['yellow', '#f0c330', 'жёлтая']]);
+  add('top', 'tank', 'Майка', 20, [['white', '#f5f5f5', 'белая'], ['orange', '#f08a30', 'оранжевая']]);
+  add('top', 'shirt', 'Рубашка', 60, [['sky', '#9cc7ee', 'голубая'], ['white', '#fafafa', 'белая'], ['pink', '#f2a7b8', 'розовая']]);
+  add('top', 'hoodie', 'Худи', 90, [['gray', '#8a8f96', 'серое'], ['black', '#222428', 'чёрное'], ['purple', '#7a4fb3', 'фиолетовое'], ['lime', '#8ccf3f', 'лаймовое']]);
+  add('top', 'sweater', 'Свитер', 80, [['beige', '#d8c4a0', 'бежевый'], ['wine', '#7a2433', 'бордовый']]);
+  add('top', 'jacket', 'Куртка', 180, [['leather', '#2a2420', 'кожаная'], ['denim', '#4a6f9a', 'джинсовая'], ['olive', '#5d6b3a', 'хаки']]);
+  add('top', 'suit', 'Пиджак', 400, [['black', '#1d1f24', 'чёрный'], ['navy', '#22304f', 'синий'], ['white', '#ece9e2', 'белый']]);
+  add('top', 'dress', 'Платье', 150, [['red', '#c4283a', 'красное'], ['black', '#1e1e22', 'чёрное'], ['blue', '#3d6fd0', 'синее'], ['flower', '#e98fb0', 'розовое']]);
+  add('bot', 'jeans', 'Джинсы', 70, [['blue', '#3b5b8c', 'синие'], ['black', '#25272c', 'чёрные'], ['light', '#7c9cc4', 'светлые']]);
+  add('bot', 'trousers', 'Брюки', 90, [['beige', '#c9b48e', 'бежевые'], ['gray', '#6f747b', 'серые'], ['black', '#1f2126', 'чёрные']]);
+  add('bot', 'shorts', 'Шорты', 40, [['khaki', '#b8a679', 'хаки'], ['red', '#c23a3a', 'красные'], ['blue', '#3a6fb8', 'синие']]);
+  add('bot', 'skirt', 'Юбка', 60, [['black', '#222226', 'чёрная'], ['plaid', '#a8323a', 'красная'], ['white', '#f0ede6', 'белая']]);
+  add('bot', 'sport', 'Спортивные штаны', 50, [['black', '#202226', 'чёрные'], ['gray', '#7d8188', 'серые']]);
+  add('shoes', 'sneak', 'Кроссовки', 60, [['white', '#f4f4f4', 'белые'], ['red', '#d23a3a', 'красные'], ['black', '#26282c', 'чёрные']]);
+  add('shoes', 'boots', 'Ботинки', 120, [['brown', '#6a4328', 'коричневые'], ['black', '#1c1d20', 'чёрные']]);
+  add('shoes', 'formal', 'Туфли', 150, [['black', '#141416', 'чёрные'], ['brown', '#5a3420', 'коричневые']]);
+  add('hat', 'cap', 'Кепка', 25, [['red', '#c8323a', 'красная'], ['black', '#222428', 'чёрная'], ['blue', '#2f6fc0', 'синяя']]);
+  add('hat', 'beanie', 'Шапка', 30, [['gray', '#7d8188', 'серая'], ['orange', '#e8742c', 'оранжевая']]);
+  add('hat', 'fedora', 'Шляпа', 120, [['black', '#202024', 'чёрная'], ['brown', '#6a4a30', 'коричневая']]);
+  add('hat', 'cowboy', 'Ковбойская шляпа', 160, [['brown', '#8a5a30', '']]);
+  add('hat', 'crown', 'Корона', 5000, [['gold', '#f2c230', '']]);
+  add('acc', 'shades', 'Тёмные очки', 80, [['black', '#111214', '']]);
+})();
+const CLOTHES_CATS = { top: 'Верх', bot: 'Низ', shoes: 'Обувь', hat: 'Головной убор', acc: 'Аксессуары' };
+const STARTER_CLOTHES = ['tshirt_white', 'tshirt_blue', 'jeans_blue', 'sneak_white', 'dress_blue', 'skirt_black'];
+
+// Случайная внешность по «зерну» (у NPC и у игроков по умолчанию)
+function randomLook(seed) {
+  const r = makeRandom(seed * 7 + 13);
+  const pick = (arr) => arr[(r() * arr.length) | 0];
+  const ofCat = (cat, filter) => Object.values(CLOTHES).filter((c) => c.cat === cat && (!filter || filter(c)) && c.st !== 'crown');
+  const s = r() < 0.5 ? 'm' : 'f';
+  const dress = s === 'f' && r() < 0.3;
+  const top = dress ? pick(ofCat('top', (c) => c.st === 'dress')) : pick(ofCat('top', (c) => c.st !== 'dress'));
+  const bot = pick(ofCat('bot', (c) => s === 'f' || c.st !== 'skirt'));
+  return {
+    s, b: r() < 0.25 ? 0 : r() < 0.7 ? 1 : 2,
+    h: Math.round((s === 'm' ? 1.68 + r() * 0.24 : 1.58 + r() * 0.2) * 100) / 100,
+    sk: (r() * SKIN_TONES.length) | 0,
+    hs: s === 'm' ? pick(['short', 'buzz', 'side', 'curly', 'bald', 'short']) : pick(['long', 'ponytail', 'bun', 'bob', 'curly', 'long']),
+    hc: (r() * 6) | 0,
+    beard: s === 'm' && r() < 0.25 ? 1 : 0,
+    top: top.id, bot: dress ? '' : bot.id, shoe: pick(ofCat('shoes')).id,
+    hat: r() < 0.2 ? pick(ofCat('hat')).id : '', acc: r() < 0.12 ? 'shades_black' : '',
+  };
+}
+// Внешность в строку и обратно (для сети и сохранения)
+function lookCode(l) { return [l.s, l.b, l.h, l.sk, l.hs, l.hc, l.beard ? 1 : 0, l.top || '', l.bot || '', l.shoe || '', l.hat || '', l.acc || ''].join('|'); }
+function parseLook(code) {
+  const a = String(code || '').split('|');
+  if (a.length < 12) return null;
+  const known = (id) => (id && CLOTHES[id] ? id : '');
+  return {
+    s: a[0] === 'f' ? 'f' : 'm', b: clamp(+a[1] | 0, 0, 2), h: clamp(+a[2] || 1.75, 1.5, 2.0), sk: clamp(+a[3] | 0, 0, SKIN_TONES.length - 1),
+    hs: HAIR_STYLES.includes(a[4]) ? a[4] : 'short', hc: clamp(+a[5] | 0, 0, HAIR_COLORS.length - 1), beard: a[6] === '1' ? 1 : 0,
+    top: known(a[7]), bot: known(a[8]), shoe: known(a[9]), hat: known(a[10]), acc: known(a[11]),
+  };
+}
+
+// Сборщик геометрии со скелетом: каждая деталь целиком привязана к одной кости
+class SkinBuilder {
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.si = []; this.sw = []; this.idx = []; }
+  add(geo, bone, color) {
+    const p = geo.attributes.position, n = geo.attributes.normal, base = this.pos.length / 3;
+    for (let i = 0; i < p.count; i++) {
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      this.col.push(color.r, color.g, color.b);
+      this.si.push(bone, 0, 0, 0); this.sw.push(1, 0, 0, 0);
+    }
+    if (geo.index) for (const i of geo.index.array) this.idx.push(base + i);
+    else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
+    geo.dispose();
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+let HUMAN_MAT = null;
+// кости: имя, родитель
+const HB = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const HB_PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16];
+const HBI = Object.fromEntries(HB.map((n, i) => [n, i]));
+
+// Собрать тело по внешности. Возвращает { mesh (SkinnedMesh), bones, rest }
+function buildHuman(look) {
+  const H = look.h, f = look.s === 'f';
+  const lo = GFX.level === 'low', seg = lo ? 7 : 10, sw = lo ? 8 : 12, sh = lo ? 6 : 9;
+  const bf = [0.86, 1, 1.1][look.b];                 // телосложение: худой / средний / спортивный
+  const arm = [0.85, 1, 1.18][look.b] * (f ? 0.9 : 1), leg = [0.88, 1, 1.1][look.b] * (f ? 1.04 : 1);
+  const C = (c) => new THREE.Color(c);
+  const skin = C(SKIN_TONES[look.sk]), hair = C(HAIR_COLORS[look.hc]);
+  const top = CLOTHES[look.top] || CLOTHES.tshirt_white, bot = CLOTHES[look.bot], shoe = CLOTHES[look.shoe] || CLOTHES.sneak_white;
+  const hat = CLOTHES[look.hat], acc = CLOTHES[look.acc];
+  const topC = C(top.c), dress = top.st === 'dress';
+  const botC = dress ? topC : C(bot ? bot.c : '#3b5b8c'), botSt = dress ? 'skirt' : (bot ? bot.st : 'jeans');
+  const shoeC = C(shoe.c);
+  const sleeve = top.st === 'tank' || dress ? 0 : top.st === 'tshirt' ? 1 : 2;   // 0 — без рукавов, 1 — короткие, 2 — длинные
+
+  // ключевые высоты и ширины (доли роста)
+  const Y = { ankle: 0.045 * H, knee: 0.28 * H, hip: 0.52 * H, pelvis: 0.55 * H, waist: 0.6 * H, chest: 0.7 * H, shoulder: 0.81 * H, neck: 0.825 * H, chin: 0.858 * H };
+  const sx = (f ? 0.098 : 0.112) * H * bf, hx = (f ? 0.056 : 0.05) * H;
+  const P = {
+    root: [0, 0, 0], hips: [0, Y.pelvis, 0], spine: [0, Y.waist, 0], chest: [0, Y.chest, 0], neck: [0, Y.neck, 0], head: [0, Y.chin, 0],
+    armL: [sx, Y.shoulder, 0], foreL: [sx, Y.shoulder - 0.19 * H, 0], handL: [sx, Y.shoulder - 0.35 * H, 0],
+    armR: [-sx, Y.shoulder, 0], foreR: [-sx, Y.shoulder - 0.19 * H, 0], handR: [-sx, Y.shoulder - 0.35 * H, 0],
+    thighL: [hx, Y.hip, 0], shinL: [hx, Y.knee, 0], footL: [hx, Y.ankle, 0],
+    thighR: [-hx, Y.hip, 0], shinR: [-hx, Y.knee, 0], footR: [-hx, Y.ankle, 0],
+  };
+  const sb = new SkinBuilder();
+  // эллипсоид / цилиндр / сфера в позиции (x, y, z)
+  const ell = (b, x, y, z, rx, ry, rz, col, thetaLen = Math.PI) => {
+    const g = new THREE.SphereGeometry(1, sw, sh, 0, Math.PI * 2, 0, thetaLen);
+    g.scale(rx, ry, rz); g.translate(x, y, z); sb.add(g, HBI[b], col);
+  };
+  const cyl = (b, x, y0, y1, z, r0, r1, col, sz = 1) => {      // r0 — снизу, r1 — сверху
+    const g = new THREE.CylinderGeometry(r1, r0, Math.abs(y1 - y0), seg, 1, true);
+    g.scale(1, 1, sz); g.translate(x, (y0 + y1) / 2, z); sb.add(g, HBI[b], col);
+  };
+  const box = (b, x, y, z, w, h, d, col) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); sb.add(g, HBI[b], col); };
+
+  // --- голова, шея, лицо ---
+  const hr = { x: 0.05 * H, y: 0.066 * H, z: 0.058 * H }, hy = Y.chin + hr.y;
+  ell('head', 0, hy, 0.004 * H, hr.x, hr.y, hr.z, skin);
+  cyl('neck', 0, Y.neck - 0.02 * H, Y.chin + 0.015 * H, -0.004 * H, 0.027 * H, 0.023 * H, skin);
+  const eyeC = C('#1d1a18');
+  for (const ex of [-1, 1]) ell('head', ex * 0.018 * H, hy + 0.006 * H, hr.z * 0.93, 0.0055 * H, 0.0065 * H, 0.004 * H, eyeC);
+  ell('head', 0, hy - 0.008 * H, hr.z + 0.003 * H, 0.0065 * H, 0.009 * H, 0.008 * H, skin.clone().multiplyScalar(0.94));   // нос
+  for (const ex of [-1, 1]) ell('head', ex * hr.x * 0.98, hy, 0, 0.007 * H, 0.012 * H, 0.009 * H, skin);                     // уши
+  if (acc && acc.st === 'shades') box('head', 0, hy + 0.006 * H, hr.z * 0.97, 0.075 * H, 0.012 * H, 0.006 * H, C(acc.c));
+  if (look.beard) ell('head', 0, hy - 0.04 * H, 0.02 * H, hr.x * 0.82, 0.032 * H, hr.z * 0.75, hair);
+
+  // --- причёска (если нет шапки, закрывающей волосы) ---
+  const hs = look.hs, covered = hat && hat.st !== 'cap';
+  if (hs !== 'bald') {
+    const big = hs === 'curly' ? 1.18 : hs === 'buzz' ? 1.03 : 1.08;
+    if (!covered || hs === 'long' || hs === 'ponytail') {
+      ell('head', 0, hy + 0.004 * H, -0.002 * H, hr.x * big, hr.y * (hs === 'buzz' ? 1.02 : 1.06), hr.z * big, hair, hs === 'buzz' ? 1.45 : 1.7);
+      if (hs === 'side') ell('head', 0.012 * H, hy + 0.05 * H, 0.025 * H, hr.x * 0.8, 0.018 * H, hr.z * 0.6, hair);
+    }
+    if (hs === 'long') ell('head', 0, hy - 0.05 * H, -0.03 * H, hr.x * 1.05, 0.1 * H, 0.03 * H, hair);
+    if (hs === 'bob') ell('head', 0, hy - 0.015 * H, -0.006 * H, hr.x * 1.12, 0.055 * H, hr.z * 1.05, hair);
+    if (hs === 'ponytail') { ell('head', 0, hy + 0.01 * H, -hr.z * 1.05, 0.02 * H, 0.02 * H, 0.02 * H, hair); cyl('head', 0, hy - 0.1 * H, hy, -hr.z * 1.12, 0.012 * H, 0.02 * H, hair); }
+    if (hs === 'bun') ell('head', 0, hy + hr.y * 0.9, -hr.z * 0.5, 0.03 * H, 0.028 * H, 0.03 * H, hair);
+  }
+  // --- головной убор ---
+  if (hat) {
+    const hc = C(hat.c);
+    if (hat.st === 'cap') { ell('head', 0, hy + 0.01 * H, 0, hr.x * 1.1, hr.y * 1.05, hr.z * 1.1, hc, 1.5); box('head', 0, hy + 0.035 * H, hr.z * 1.2, 0.07 * H, 0.004 * H, 0.05 * H, hc); }
+    else if (hat.st === 'beanie') ell('head', 0, hy + 0.012 * H, 0, hr.x * 1.12, hr.y * 1.18, hr.z * 1.12, hc, 1.6);
+    else if (hat.st === 'crown') { cyl('head', 0, hy + 0.045 * H, hy + 0.085 * H, 0, hr.x * 0.95, hr.x * 1.05, hc); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; ell('head', Math.sin(a) * hr.x, hy + 0.09 * H, Math.cos(a) * hr.x, 0.008 * H, 0.012 * H, 0.008 * H, hc); } }
+    else {   // шляпа: поля + тулья (у ковбойской поля шире)
+      const brim = hat.st === 'cowboy' ? 1.9 : 1.55;
+      cyl('head', 0, hy + 0.035 * H, hy + 0.04 * H, 0, hr.x * brim, hr.x * brim, hc, 1.0);
+      ell('head', 0, hy + 0.035 * H, 0, hr.x * brim, 0.003 * H, hr.z * brim, hc);
+      cyl('head', 0, hy + 0.035 * H, hy + 0.1 * H, 0, hr.x * 1.05, hr.x * 0.95, hc);
+      ell('head', 0, hy + 0.1 * H, 0, hr.x * 0.95, 0.01 * H, hr.z * 0.95, hc);
+    }
+  }
+
+  // --- туловище: таз, живот, грудь (узкая талия, у женщин — шире бёдра) ---
+  ell('hips', 0, Y.pelvis + 0.005 * H, 0, (f ? 0.098 : 0.088) * H * bf, 0.06 * H, 0.056 * H, botSt === 'skirt' ? botC : botC);
+  cyl('spine', 0, Y.waist - 0.03 * H, Y.chest, 0, (f ? 0.066 : 0.074) * H * bf, (f ? 0.074 : 0.088) * H * bf, topC, 0.72);
+  ell('chest', 0, Y.chest + 0.03 * H, f ? 0.004 * H : 0, sx * 0.86, 0.09 * H, (f ? 0.068 : 0.064) * H * bf, topC);
+  // линия плеч (трапеция) — связывает грудь с руками, без «шарниров»
+  ell('chest', 0, Y.shoulder - 0.012 * H, -0.004 * H, sx + 0.018 * H * arm, 0.03 * H, 0.05 * H * bf, sleeve === 0 && top.st === 'tank' ? skin : topC);
+  // детали одежды
+  if (top.st === 'suit' || top.st === 'jacket') {
+    const inner = C(top.st === 'suit' ? '#f6f6f6' : '#3a3d42');
+    box('chest', 0, Y.chest + 0.02 * H, 0.062 * H * bf, 0.03 * H, 0.13 * H, 0.004 * H, inner);
+    if (top.st === 'suit') box('chest', 0, Y.chest + 0.01 * H, 0.066 * H * bf, 0.008 * H, 0.1 * H, 0.004 * H, C('#8a1f2a'));   // галстук
+  }
+  if (top.st === 'hoodie') ell('chest', 0, Y.shoulder + 0.01 * H, -0.04 * H, 0.06 * H, 0.03 * H, 0.04 * H, topC);          // капюшон
+  if (top.st === 'shirt' || top.st === 'suit') ell('neck', 0, Y.neck, 0.004 * H, 0.03 * H, 0.012 * H, 0.028 * H, top.st === 'suit' ? C('#f6f6f6') : topC);   // воротник
+
+  // --- руки: плечо (дельта), плечо, локоть, предплечье, кисть ---
+  for (const [a, fo, ha, side] of [['armL', 'foreL', 'handL', 1], ['armR', 'foreR', 'handR', -1]]) {
+    const x = P[a][0], ys = Y.shoulder, ye = ys - 0.19 * H, yw = ys - 0.35 * H;
+    const upperC = sleeve >= 1 ? topC : skin, lowerC = sleeve >= 2 ? topC : skin;
+    ell(a, x, ys - 0.012 * H, 0, 0.03 * H * arm, 0.034 * H * arm, 0.03 * H * arm, sleeve >= 1 ? topC : skin);   // дельта
+    cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * arm, 0.027 * H * arm, upperC);
+    ell(fo, x, ye, 0, 0.021 * H * arm, 0.021 * H * arm, 0.021 * H * arm, sleeve >= 2 ? topC : skin);
+    cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * arm, 0.021 * H * arm, lowerC);
+    ell(ha, x, yw - 0.022 * H, 0.003 * H, 0.0125 * H, 0.03 * H, 0.019 * H, skin);
+  }
+  // --- ноги: бедро, колено, голень, стопа ---
+  const shortLeg = botSt === 'shorts' || botSt === 'skirt';
+  for (const [t, s, ft] of [['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']]) {
+    const x = P[t][0];
+    cyl(t, x, Y.knee, Y.hip + 0.02 * H, 0, 0.03 * H * leg, 0.047 * H * leg, botSt === 'skirt' ? skin : botC);
+    ell(s, x, Y.knee, 0, 0.03 * H * leg, 0.03 * H * leg, 0.03 * H * leg, shortLeg ? skin : botC);
+    cyl(s, x, Y.ankle + 0.01 * H, Y.knee, 0, 0.019 * H * leg, 0.031 * H * leg, shortLeg ? skin : botC);
+    if (shoe.st === 'boots') cyl(s, x, Y.ankle, Y.ankle + 0.08 * H, 0, 0.022 * H, 0.022 * H, shoeC);
+    ell(ft, x, Y.ankle * 0.55, 0.03 * H, 0.022 * H, Y.ankle * 0.55, 0.066 * H, shoeC);
+  }
+  // юбка (и низ платья) — конус от талии, висит на тазе
+  if (botSt === 'skirt') { const g = new THREE.CylinderGeometry(0.085 * H * bf, (dress ? 0.14 : 0.125) * H, (dress ? 0.2 : 0.15) * H, seg + 2, 1, true); g.translate(0, Y.waist - (dress ? 0.1 : 0.075) * H, 0); sb.add(g, HBI.hips, botC); }
+
+  // --- скелет ---
+  const bones = HB.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });
+  HB.forEach((n, i) => {
+    const p = HB_PARENT[i], wp = P[n], pp = p >= 0 ? P[HB[p]] : [0, 0, 0];
+    bones[i].position.set(wp[0] - pp[0], wp[1] - pp[1], wp[2] - pp[2]);
+    if (p >= 0) bones[p].add(bones[i]);
   });
+  const geo = sb.build();
+  if (!HUMAN_MAT) { HUMAN_MAT = makeMat({ vertexColors: true, roughness: 0.75 }); }
+  const mesh = new THREE.SkinnedMesh(geo, HUMAN_MAT);
+  mesh.add(bones[0]);
+  mesh.bind(new THREE.Skeleton(bones));
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;                       // рамка у анимированной модели неточная
+  const rest = bones.map((b) => b.position.clone());
+  return { mesh, bones, rest };
+}
+
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+// Человек: Group с телом внутри. key — «зерно» внешности (для NPC); look — готовая внешность
+function makeCharacter(key, look) {
   const g = new THREE.Group();
-  g.add(model);
-  const mixer = new THREE.AnimationMixer(model);
-  const actions = {};
-  for (const clip of src.animations) actions[clip.name] = mixer.clipAction(clip);
-  g.userData = { mixer, actions, current: null, glb: true };
-  playAction(g, 'idle', 0);
-  mixer.update(0.01);
+  g.userData = { human: true, amt: 0, sitW: 0, sit: false, t: Math.random() * 10 };
+  setCharacterLook(g, look || randomLook(hashStr(String(key))));
   return g;
 }
-function playAction(ch, name, fade = 0.2) {
+// Переодеть / изменить внешность (тело пересобирается, сама Group остаётся той же)
+function setCharacterLook(ch, look) {
   const u = ch.userData;
-  if (u.current === name || !u.actions[name]) return;
-  const next = u.actions[name];
-  next.reset().fadeIn(fade).play();
-  if (u.current) u.actions[u.current].fadeOut(fade);
-  u.current = name;
+  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); }
+  const h = buildHuman(look);
+  ch.add(h.mesh);
+  Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, look, code: lookCode(look) });
 }
-// amount — скорость/4 (ходьба ≈ 1.1, бег ≈ 2)
+
+// Процедурные анимации: стояние (дыхание), ходьба, бег, прыжок, посадка (sitW → 1).
+// amount — скорость/4 (ходьба ≈ 1, бег ≈ 2). Плавность: amount и посадка сглаживаются.
 function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
   const u = ch.userData;
-  if (!u.glb) return animateBoxCharacter(ch, phase, Math.min(1, amount), inAir);
-  playAction(ch, inAir ? 'jump' : amount > 1.5 ? 'sprint' : amount > 0.05 ? 'walk' : 'idle');
-  u.mixer.update(dt);
+  if (!u.human) return;
+  const k = Math.min(1, dt * 8);
+  u.amt += (amount - u.amt) * k;
+  u.sitW += ((u.sit ? 1 : 0) - u.sitW) * Math.min(1, dt * 7);
+  u.air = (u.air || 0) + ((inAir ? 1 : 0) - (u.air || 0)) * Math.min(1, dt * 10);
+  u.t += dt;
+  const b = u.bones, a = u.amt, air = u.air, sit = u.sitW;
+  const walk = clamp(a, 0, 1), run = clamp((a - 1.15) / 0.75, 0, 1), still = 1 - walk;
+  const s = Math.sin(phase), c = Math.cos(phase), H = u.look.h;
+  const stride = 0.42 * walk + 0.32 * run;
+  // ноги: бедро вперёд-назад, колено сгибается, когда нога идёт вперёд
+  const thL = -s * stride, thR = s * stride;
+  const knL = walk * (0.08 + 0.55 * Math.max(0, c)) + run * (0.25 + 0.9 * Math.max(0, c));
+  const knR = walk * (0.08 + 0.55 * Math.max(0, -c)) + run * (0.25 + 0.9 * Math.max(0, -c));
+  // руки — противоходом ногам, в беге локти согнуты сильнее
+  const armAmp = 0.35 * walk + 0.45 * run, breathe = Math.sin(u.t * 1.6) * 0.025 * still;
+  const pose = {
+    thighL: thL * (1 - air) - 0.7 * air, thighR: thR * (1 - air) + 0.15 * air,
+    shinL: knL * (1 - air) + 0.9 * air, shinR: knR * (1 - air) + 0.35 * air,
+    armL: s * armAmp * (1 - air) - 0.5 * air + Math.sin(u.t * 0.9) * 0.03 * still, armR: -s * armAmp * (1 - air) - 0.5 * air - Math.sin(u.t * 0.9) * 0.03 * still,
+    foreL: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air, foreR: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air,
+    spine: 0.04 * walk + 0.18 * run + breathe, chest: -breathe * 0.5,
+  };
+  // посадка: бёдра вперёд, колени вниз, руки на руль
+  const mix = (v, sv) => v * (1 - sit) + sv * sit;
+  b[HBI.thighL].rotation.set(mix(pose.thighL, -1.5), 0, 0.03);
+  b[HBI.thighR].rotation.set(mix(pose.thighR, -1.5), 0, -0.03);
+  b[HBI.shinL].rotation.x = mix(pose.shinL, 1.45);
+  b[HBI.shinR].rotation.x = mix(pose.shinR, 1.45);
+  b[HBI.footL].rotation.x = mix(-pose.shinL * 0.35 - pose.thighL * 0.2, 0);
+  b[HBI.footR].rotation.x = mix(-pose.shinR * 0.35 - pose.thighR * 0.2, 0);
+  b[HBI.armL].rotation.set(mix(pose.armL, -0.95), 0, mix(0.07 + 0.4 * air, 0.12));
+  b[HBI.armR].rotation.set(mix(pose.armR, -0.95), 0, mix(-0.07 - 0.4 * air, -0.12));
+  b[HBI.foreL].rotation.x = mix(pose.foreL, -0.5);
+  b[HBI.foreR].rotation.x = mix(pose.foreR, -0.5);
+  b[HBI.spine].rotation.x = mix(pose.spine, -0.08);
+  b[HBI.chest].rotation.set(pose.chest, -s * 0.12 * walk * (1 - sit), 0);
+  b[HBI.hips].rotation.y = s * 0.08 * walk * (1 - sit);
+  b[HBI.head].rotation.set(-pose.spine * 0.6, s * 0.05 * walk, 0);
+  // покачивание вверх-вниз при шаге; при посадке таз опускается на сиденье
+  const bob = (Math.abs(c) - 0.6) * (0.018 * walk + 0.03 * run) * H;
+  b[HBI.hips].position.y = u.rest[HBI.hips].y + bob * (1 - sit) - sit * 0.24 * H;
+  b[HBI.hips].position.z = -sit * 0.12 * H;
 }
 
 /* ================================================================
@@ -3003,40 +3269,6 @@ function makeBoxCar(color, taxi, police) {
   return g;
 }
 
-function makeBoxCharacter(color) {
-  const g = new THREE.Group();
-  const shirt = makeMat({ color });
-  const skin = makeMat({ color: 0xe0b48c });
-  const jeans = makeMat({ color: 0x2d3e5e });
-  const hair = makeMat({ color: 0x2b2118 });
-  const box = (w, h, d, mat, x, y, z, parent = g) => {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
-  };
-  box(0.52, 0.66, 0.3, shirt, 0, 1.15, 0);
-  box(0.32, 0.32, 0.32, skin, 0, 1.66, 0);
-  box(0.34, 0.1, 0.34, hair, 0, 1.85, -0.01);
-  box(0.22, 0.06, 0.05, hair, 0, 1.7, 0.165);
-  const joint = (x, y) => { const j = new THREE.Group(); j.position.set(x, y, 0); g.add(j); return j; };
-  const legL = joint(-0.13, 0.82), legR = joint(0.13, 0.82);
-  const armL = joint(-0.34, 1.44), armR = joint(0.34, 1.44);
-  box(0.2, 0.8, 0.22, jeans, 0, -0.4, 0, legL);
-  box(0.2, 0.8, 0.22, jeans, 0, -0.4, 0, legR);
-  box(0.14, 0.62, 0.16, shirt, 0, -0.3, 0, armL);
-  box(0.14, 0.62, 0.16, shirt, 0, -0.3, 0, armR);
-  g.userData = { legL, legR, armL, armR };
-  return g;
-}
-
-function animateBoxCharacter(ch, phase, amount, inAir) {
-  const u = ch.userData;
-  const s = Math.sin(phase) * 0.7 * amount;
-  u.legL.rotation.x = inAir ? -0.4 : s;
-  u.legR.rotation.x = inAir ? 0.3 : -s;
-  u.armL.rotation.x = inAir ? -2.6 : -s * 0.8;
-  u.armR.rotation.x = inAir ? -2.6 : s * 0.8;
-}
-
 function makeNameTag(text, color) {
   const c = makeCanvas(256, 64), g = c.getContext('2d');
   g.font = 'bold 34px sans-serif';
@@ -3153,22 +3385,33 @@ const Peds = {
   list: [], legs: null, torso: null, head: null,
   init(scene) {
     const n = CONFIG.NPC.PEDS;
-    const legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22); legGeo.translate(0, -0.4, 0);
-    const torsoGeo = new THREE.BoxGeometry(0.5, 0.64, 0.3); torsoGeo.translate(0, 1.13, 0);
-    const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); headGeo.translate(0, 1.62, 0);
+    // дальние пешеходы — простые, но стройные фигурки (тонкие ноги, узкий торс, шея, небольшая голова)
+    const legGeo = new THREE.CylinderGeometry(0.068, 0.045, 0.86, 6); legGeo.translate(0, -0.43, 0);
+    const part = (g, x, y, z, sx, sy, sz) => { g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+    const torsoGeo = ADDONS.mergeBufferGeometries([
+      part(new THREE.SphereGeometry(1, 8, 6), 0, 1.27, 0, 0.18, 0.17, 0.11),         // грудь
+      part(new THREE.CylinderGeometry(0.15, 0.125, 0.3, 8), 0, 1.07, 0, 1, 1, 0.72), // живот
+      part(new THREE.SphereGeometry(1, 8, 6), 0, 0.95, 0, 0.16, 0.1, 0.1),           // таз
+      part(new THREE.CylinderGeometry(0.04, 0.03, 0.6, 5), 0.21, 1.12, 0, 1, 1, 1),  // руки
+      part(new THREE.CylinderGeometry(0.04, 0.03, 0.6, 5), -0.21, 1.12, 0, 1, 1, 1),
+    ]);
+    const headGeo = ADDONS.mergeBufferGeometries([
+      part(new THREE.SphereGeometry(1, 8, 6), 0, 1.66, 0, 0.088, 0.115, 0.1),
+      part(new THREE.CylinderGeometry(0.04, 0.042, 0.12, 6), 0, 1.52, 0, 1, 1, 1),
+    ]);
     this.legs = new THREE.InstancedMesh(legGeo, makeMat(), n * 2);
     this.torso = new THREE.InstancedMesh(torsoGeo, makeMat(), n);
     this.head = new THREE.InstancedMesh(headGeo, makeMat(), n);
     const col = new THREE.Color();
-    const shirts = ['#d35400', '#2980b9', '#27ae60', '#8e44ad', '#f39c12', '#c0392b', '#ecf0f1', '#34495e', '#e84393', '#16a085'];
-    const pants = ['#2d3e5e', '#3b3b3b', '#5a4632', '#1f2a36', '#6b6b6b'];
-    const skins = ['#f1c7a1', '#d9a47c', '#a86f4c', '#6e4630', '#e8b996'];
     for (let i = 0; i < n; i++) {
-      this.torso.setColorAt(i, col.set(shirts[i % shirts.length]));
-      this.head.setColorAt(i, col.set(skins[(i * 3) % skins.length]));
-      const pc = pants[(i * 7) % pants.length];
-      this.legs.setColorAt(i * 2, col.set(pc)); this.legs.setColorAt(i * 2 + 1, col.set(pc));
-      this.list.push({ slot: -1, active: false, bx: 0, bz: 0, s: 0, dir: 1, speed: 1.3, x: 0, z: 0, ry: 0, phase: Math.random() * 6, cross: null, push: 0 });
+      // у каждого пешехода своя внешность: пол, рост, телосложение, одежда — и вблизи, и вдали те же цвета
+      const look = randomLook(1000 + i), top = CLOTHES[look.top], bot = CLOTHES[look.bot];
+      const legC = top.st === 'dress' || (bot && (bot.st === 'skirt' || bot.st === 'shorts')) ? SKIN_TONES[look.sk] : bot.c;
+      this.torso.setColorAt(i, col.set(top.c));
+      this.head.setColorAt(i, col.set(SKIN_TONES[look.sk]));
+      this.legs.setColorAt(i * 2, col.set(legC)); this.legs.setColorAt(i * 2 + 1, col.set(legC));
+      const sc = look.h / 1.75;
+      this.list.push({ slot: -1, active: false, bx: 0, bz: 0, s: 0, dir: 1, speed: 1.3, x: 0, z: 0, ry: 0, phase: Math.random() * 6, cross: null, push: 0, look, sv: new THREE.Vector3(sc, sc, sc) });
     }
     for (const m of [this.legs, this.torso, this.head]) {
       m.frustumCulled = false;   // экземпляры разбросаны по городу — отсечение по рамке не работает
@@ -3177,13 +3420,11 @@ const Peds = {
     }
     // ближние пешеходы рисуются настоящими анимированными моделями (не больше GFX.charModels)
     this.pool = [];
-    if (Assets.has(MODELS.people[0])) {
-      for (let i = 0; i < GFX.charModels; i++) {
-        const ch = makeCharacter('ped' + i);
-        ch.visible = false;
-        scene.add(ch);
-        this.pool.push({ ch, ped: null });
-      }
+    for (let i = 0; i < GFX.charModels; i++) {
+      const ch = makeCharacter('ped' + i, this.list[i % n].look);
+      ch.visible = false;
+      scene.add(ch);
+      this.pool.push({ ch, ped: null });
     }
     this.assignT = 0;
   },
@@ -3223,7 +3464,14 @@ const Peds = {
     const free = this.pool.filter((sl) => !sl.ped);
     if (!free.length) return;
     const cand = this.list.filter((p) => p.active && p.slot < 0 && d2(p) < r2).sort((a, b) => d2(a) - d2(b));
+    let rebuilt = 0;
     for (let k = 0; k < free.length && k < cand.length; k++) {
+      // модель слота переодевается во внешность этого пешехода (не больше 2 за раз — без рывков)
+      if (free[k].ch.userData.code !== lookCode(cand[k].look)) {
+        if (rebuilt >= 2) break;
+        setCharacterLook(free[k].ch, cand[k].look);
+        rebuilt++;
+      }
       free[k].ped = cand[k];
       cand[k].slot = this.pool.indexOf(free[k]);
       free[k].ch.visible = true;
@@ -3264,10 +3512,10 @@ const Peds = {
         }
         const eul = this._e || (this._e = new THREE.Euler());
         q.setFromEuler(eul.set(0, p.ry, Math.PI / 2));
-        base.compose(pos.set(p.x, gy + 0.25, p.z), q, one);
+        base.compose(pos.set(p.x, gy + 0.25, p.z), q, p.sv);
         this.torso.setMatrixAt(i, base); this.head.setMatrixAt(i, base);
-        local.makeTranslation(-0.13, 0.82, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2, m);
-        local.makeTranslation(0.13, 0.82, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2 + 1, m);
+        local.makeTranslation(-0.09, 0.9, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2, m);
+        local.makeTranslation(0.09, 0.9, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2 + 1, m);
         return;
       }
       const sp = p.panic > 0 ? p.speed * 3.2 : p.speed;          // в панике бегут втрое быстрее
@@ -3335,13 +3583,13 @@ const Peds = {
       // матрицы экземпляров: тело с покачиванием и две ноги с шагом
       const y = groundHeight(p.x, p.z) + Math.abs(Math.sin(p.phase)) * 0.04;
       q.setFromAxisAngle(up, p.ry);
-      base.compose(pos.set(p.x, y, p.z), q, one);
+      base.compose(pos.set(p.x, y, p.z), q, p.sv);
       this.torso.setMatrixAt(i, base);
       this.head.setMatrixAt(i, base);
-      const swing = Math.sin(p.phase) * 0.6;
+      const swing = Math.sin(p.phase) * 0.5;
       for (let l = 0; l < 2; l++) {
         local.makeRotationX(l ? -swing : swing);
-        local.setPosition(l ? 0.13 : -0.13, 0.82, 0);
+        local.setPosition(l ? 0.09 : -0.09, 0.9, 0);
         m.multiplyMatrices(base, local);
         this.legs.setMatrixAt(i * 2 + l, m);
       }
@@ -3492,6 +3740,20 @@ function createCars() {
   });
 }
 
+// Внешность и одежда игрока (гардероб — раздел 14в). Хранится в браузере.
+const Outfit = {
+  look: null,
+  load() { try { this.look = parseLook(localStorage.getItem('cityDriveLook')); } catch (e) { this.look = null; } },
+  save() { try { localStorage.setItem('cityDriveLook', lookCode(this.look)); } catch (e) {} },
+  myLook(slot) { if (!this.look) this.look = randomLook(hashStr('player' + slot) + 5); return this.look; },
+  // применить внешность к своему персонажу (и сообщить другим игрокам)
+  apply(look) {
+    this.look = look; this.save();
+    if (me.char) { setCharacterLook(me.char, look); Weapons.attachGun(me.char); }
+    Net.lookDirty = true;
+  },
+};
+
 function playerColor(slot) { return CONFIG.PLAYER_COLORS[slot % CONFIG.PLAYER_COLORS.length]; }
 
 // Стартовые места — на углах центрального перекрёстка (у магазинов)
@@ -3510,6 +3772,12 @@ function addRemotePlayer(id, slot, name) {
   const p = { id, slot, name, char, tag, x: sp.x, y: 0, z: sp.z, ry: 0, tx: sp.x, ty: 0, tz: sp.z, tr: 0, car: -1, spd: 0, phase: 0 };
   players.set(id, p);
   return p;
+}
+// пришла внешность другого игрока — переодеваем его модель, если она изменилась
+function applyRemoteLook(p, code) {
+  if (!code || typeof code !== 'string' || code === p.char.userData.code) return;
+  const look = parseLook(code);
+  if (look) setCharacterLook(p.char, look);
 }
 function removeRemotePlayer(id) {
   const p = players.get(id);
@@ -3817,7 +4085,9 @@ function enterCar(id) {
   c.driver = me.id;
   c.speed = 0;
   me.car = id;
-  me.char.visible = false;
+  // анимация посадки: 0.45 с персонаж идёт к двери и садится, потом его не видно (он в машине)
+  me.board = 0.45; me.bx = me.x; me.bz = me.z;
+  me.char.userData.sit = true;
   camYaw = c.h + Math.PI;
   Sound.door();
   UI.updateTouchButtons();
@@ -3833,6 +4103,7 @@ function exitCar() {
   pushOutCircle(me, CONFIG.PLAYER_R);
   c.speed = c.tspeed = 0;
   c.driver = null;
+  me.board = 0; me.char.userData.sit = false;     // встаёт из сиденья
   if (Net.mode === 'client') Net.sendToHost({ t: 'exit', car: me.car, x: c.x, z: c.z, h: c.h });
   me.car = -1;
   Sound.door();
@@ -4045,16 +4316,14 @@ const Weapons = {
   attachGun(ch) {
     if (this.gun && this.gun.parent) this.gun.parent.remove(this.gun);
     this.gun = null;
-    let hand = null;
-    ch.traverse((o) => { if (!hand && o.isBone && o.name === 'arm-right') hand = o; });
+    const hand = ch.userData.bones && ch.userData.bones[HBI.handR];
     if (!hand) return;
     const g = new THREE.Group();
-    const s = 1 / CHAR_SCALE;                                 // кость уже увеличена вместе с моделью
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.07 * s, 0.09 * s, 0.32 * s), makeMat({ color: 0x24272c, roughness: 0.4, metalness: 0.5 }));
-    body.position.set(0, -0.36 * s, 0.1 * s);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.24), makeMat({ color: 0x24272c, roughness: 0.4, metalness: 0.5 }));
+    body.position.set(0, -0.07, 0.08);
     g.add(body);
-    this.gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.03 * s, 0.06 * s), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
-    this.gunTip.position.set(0, -0.33 * s, 0.27 * s);
+    this.gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 0.04), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+    this.gunTip.position.set(0, -0.05, 0.21);
     g.add(this.gunTip);
     hand.add(g);
     this.gun = g;
@@ -4601,6 +4870,7 @@ const Net = {
         const p = players.get(id);
         if (!p) return;
         Object.assign(p, { tx: d.x, ty: d.y, tz: d.z, tr: d.ry, spd: d.spd, car: d.car, wanted: d.w | 0, money: d.m | 0, pol: d.pol || null });
+        applyRemoteLook(p, d.lk);
         if (d.car >= 0 && cars[d.car] && cars[d.car].driver === id && d.c) {
           const c = cars[d.car];
           [c.tx, c.tz, c.th, c.tspeed, c.tsteer] = d.c;
@@ -4692,9 +4962,16 @@ const Net = {
 
   playersSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
-    const list = [[me.id, me.slot, me.name, r2(me.x), r2(me.y), r2(me.z), r2(me.ry), me.car, r2(me.spd), Heist.state !== 'idle' ? 1 : 0, Heist.money, Police.snapshot()]];
-    for (const p of players.values()) list.push([p.id, p.slot, p.name, r2(p.tx), r2(p.ty), r2(p.tz), r2(p.tr), p.car, r2(p.spd), p.wanted | 0, p.money | 0, p.pol || null]);
+    const lk = this.withLook();
+    const list = [[me.id, me.slot, me.name, r2(me.x), r2(me.y), r2(me.z), r2(me.ry), me.car, r2(me.spd), Heist.state !== 'idle' ? 1 : 0, Heist.money, Police.snapshot(), lk && me.char ? me.char.userData.code : 0]];
+    for (const p of players.values()) list.push([p.id, p.slot, p.name, r2(p.tx), r2(p.ty), r2(p.tz), r2(p.tr), p.car, r2(p.spd), p.wanted | 0, p.money | 0, p.pol || null, lk ? p.char.userData.code : 0]);
     return list;
+  },
+  // внешность (одежду) шлём не каждый пакет, а раз в секунду — и сразу, если переоделся
+  withLook() {
+    this.lookTick = (this.lookTick || 0) + 1;
+    if (this.lookDirty || this.lookTick % CONFIG.NET_RATE === 1) { this.lookDirty = false; return true; }
+    return false;
   },
   carsSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
@@ -4702,11 +4979,12 @@ const Net = {
   },
   applyPlayers(list) {
     const seen = new Set();
-    for (const [id, slot, name, x, y, z, ry, car, spd, wanted, money, pol] of list) {
+    for (const [id, slot, name, x, y, z, ry, car, spd, wanted, money, pol, lk] of list) {
       if (id === me.id) continue;
       seen.add(id);
       const p = addRemotePlayer(id, slot, name);
       Object.assign(p, { tx: x, ty: y, tz: z, tr: ry, car, spd, wanted, money, pol });
+      applyRemoteLook(p, lk);
     }
     for (const id of [...players.keys()]) if (!seen.has(id)) removeRemotePlayer(id);
   },
@@ -4745,6 +5023,7 @@ const Net = {
       const msg = { t: 's', x: r2(me.x), y: r2(me.y), z: r2(me.z), ry: r2(me.ry), spd: r2(me.spd), car: me.car, w: Heist.state !== 'idle' ? 1 : 0, m: Heist.money };
       const pol = Police.snapshot();
       if (pol) msg.pol = pol;
+      if (this.withLook() && me.char) msg.lk = me.char.userData.code;      // своя внешность — раз в секунду
       if (me.car >= 0) { const c = cars[me.car]; msg.c = [r2(c.x), r2(c.z), Math.round(c.h * 1000) / 1000, r2(c.speed), Math.round(c.steer * 100) / 100, Math.round(c.fuel * 10) / 10]; }
       this.sendToHost(msg);
     }
@@ -5838,8 +6117,9 @@ function initThree() {
   Heist.load();
   Stats.load();
   Arsenal.load();
+  Outfit.load();
 
-  me.char = makeCharacter('p0');
+  me.char = makeCharacter('p0', Outfit.myLook(0));
   scene.add(me.char);
   me.char.visible = false;
 
@@ -5872,7 +6152,7 @@ function startGame() {
   me.ry = Math.atan2(me.x, me.z);       // лицом к магазину, камера — со стороны улицы
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   scene.remove(me.char);
-  me.char = makeCharacter('p' + me.slot);
+  me.char = makeCharacter('p' + me.slot, Outfit.myLook(me.slot));
   scene.add(me.char);
   Weapons.attachGun(me.char);       // ствол в правой руке
   Heist.reset();
@@ -5929,7 +6209,14 @@ function loop() {
       updateCarPhysics(cars[me.car], ctl, dt);
       const c = cars[me.car];
       me.x = c.x; me.z = c.z; me.y = c.y; me.spd = 0;
-      me.char.visible = false;
+      if (me.board > 0) {
+        me.board -= dt;
+        const t = clamp(1 - me.board / 0.45, 0, 1), dx = Math.cos(c.h) * 0.45, dz = -Math.sin(c.h) * 0.45;
+        me.char.visible = true;
+        me.char.position.set(me.bx + (c.x + dx - me.bx) * t, c.y, me.bz + (c.z + dz - me.bz) * t);
+        me.char.rotation.y = c.h;
+        animateCharacter(me.char, 0, 0, false, dt);
+      } else me.char.visible = false;
     } else {
       updateWalking(dt, ctl);
     }
