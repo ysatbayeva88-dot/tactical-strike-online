@@ -24,10 +24,12 @@
    1. Настройки              10. Ходьба и езда
    2. Город: сетка улиц      11. Здания, заправки, ограбление, полиция
    3. Текстуры               12. Камера
+   0. Графика: режимы ПК / Телефон
+   3б. Готовые 3D-модели, LOD
    4. Постройка города       13. Сеть (PeerJS)
    4б. Горы, пляж, океан
    5. Здания с входом, АЗС   14. Интерфейс, миникарта
-   6. Модели                 15. Звук
+   6. Модели                 15. Звук                  15б. Свет, небо, постэффекты
    7. Столкновения           16. Запуск и главный цикл
    8. NPC: пешеходы и машины-боты
    9. Состояние и управление
@@ -191,7 +193,32 @@
   #status.error { color: var(--danger); }
   #status.ok { color: var(--ok); }
   .help { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  /* ---------- Загрузка и настройки графики ---------- */
+  .load-track { height: 8px; margin-top: 10px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.12); }
+  #load-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  .gear {
+    position: absolute; pointer-events: auto;
+    top: max(14px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 162px);
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.2); background: var(--panel); color: var(--text);
+    font-size: 20px; line-height: 1; cursor: pointer;
+  }
+  .gfx-h { font-size: 22px; letter-spacing: 2px; margin-bottom: 12px; }
+  .seg { display: flex; gap: 8px; margin-bottom: 10px; }
+  .seg-btn {
+    flex: 1; padding: 10px; border-radius: 10px; cursor: pointer;
+    border: 2px solid rgba(255,255,255,0.2); background: transparent; color: var(--text);
+    font-weight: 800; font-size: 15px;
+  }
+  .seg-btn small { display: block; font-weight: 500; font-size: 11px; color: var(--muted); }
+  .seg-btn.active { border-color: var(--accent); color: var(--accent); }
+  label.chk { display: flex; align-items: center; gap: 10px; margin: 8px 2px; font-size: 15px; color: var(--text); text-align: left; cursor: pointer; }
+  label.chk input { width: 20px; height: 20px; padding: 0; accent-color: var(--accent); }
+  #gfx-note { min-height: 18px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+  .small-btn { display: inline-block; width: auto; padding: 6px 12px; margin: 6px 0 0; font-size: 13px; }
+
   @media (max-height: 520px) {
+    .gear { right: calc(max(10px, env(safe-area-inset-right)) + 122px); }
     .card { padding: 14px 18px; }
     h1 { font-size: 26px; }
     .tag { margin: 4px 0 10px; }
@@ -222,6 +249,7 @@
   <div id="prompt" class="panel hidden"></div>
   <div id="toast" class="panel"></div>
   <div id="lock-hint" class="panel hidden">Кликни по экрану, чтобы управлять мышью</div>
+  <button id="btn-gfx" class="gear" aria-label="Настройки графики">⚙</button>
 </div>
 
 <!-- ================= Сенсорные кнопки ================= -->
@@ -247,6 +275,7 @@
     <input id="code-input" maxlength="5" placeholder="КОД" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Код комнаты">
     <button id="btn-join" class="btn">Подключиться</button>
     <button id="btn-solo" class="btn ghost">Играть одному</button>
+    <button id="btn-gfx-menu" class="btn ghost">Настройки графики</button>
 
     <div id="status"></div>
     <div class="help">
@@ -258,20 +287,126 @@
   </div>
 </div>
 
-<!-- Библиотеки с CDN (если первый недоступен — сразу грузим со второго) -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-<script>window.THREE || document.write('<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>');</script>
+<!-- ================= Настройки графики ================= -->
+<div id="gfx-panel" class="overlay hidden">
+  <div class="card">
+    <h2 class="gfx-h">Графика</h2>
+    <div class="seg">
+      <button id="gfx-pc" class="seg-btn">ПК<small>красиво</small></button>
+      <button id="gfx-phone" class="seg-btn">Телефон<small>легко</small></button>
+    </div>
+    <label class="chk"><input type="checkbox" id="gfx-bloom"><span>Свечение (bloom)</span></label>
+    <label class="chk"><input type="checkbox" id="gfx-ao"><span>Мягкое затенение (AO)</span></label>
+    <label class="chk"><input type="checkbox" id="gfx-fog"><span>Туман</span></label>
+    <label class="chk"><input type="checkbox" id="gfx-shadows"><span>Тени</span></label>
+    <div id="gfx-note"></div>
+    <button id="gfx-close" class="btn primary">Готово</button>
+  </div>
+</div>
+
+<!-- ================= Загрузка ================= -->
+<div id="loading" class="overlay">
+  <div class="card">
+    <h1>CITY <span>DRIVE</span></h1>
+    <div id="load-text" class="tag">ЗАГРУЗКА МОДЕЛЕЙ… 0%</div>
+    <div class="load-track"><div id="load-bar"></div></div>
+  </div>
+</div>
+
+<!-- PeerJS (мультиплеер) с CDN; если первый недоступен — сразу со второго -->
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
 
+<!-- three.js и его модули лежат рядом с игрой, в папке lib/ (без внешних CDN) -->
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
+  import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
+  import { EXRLoader } from './lib/jsm/loaders/EXRLoader.js';
+  import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
+  import { mergeBufferGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
+  import { EffectComposer } from './lib/jsm/postprocessing/EffectComposer.js';
+  import { RenderPass } from './lib/jsm/postprocessing/RenderPass.js';
+  import { ShaderPass } from './lib/jsm/postprocessing/ShaderPass.js';
+  import { UnrealBloomPass } from './lib/jsm/postprocessing/UnrealBloomPass.js';
+  import { SSAOPass } from './lib/jsm/postprocessing/SSAOPass.js';
+  import { Sky } from './lib/jsm/objects/Sky.js';
+  window.THREE = THREE;
+  window.ADDONS = { GLTFLoader, MeshoptDecoder, EXRLoader, SkeletonUtils, mergeBufferGeometries, EffectComposer, RenderPass, ShaderPass, UnrealBloomPass, SSAOPass, Sky };
+  // Код игры ниже — обычный скрипт (глобальные переменные). Запускаем его, когда модули готовы.
+  const code = document.getElementById('game-code').textContent;
+  const el = document.createElement('script');
+  el.textContent = code;
+  document.body.appendChild(el);
+</script>
+
 <script>
+  // если файлы игры не загрузились (нет сети / ошибка) — пишем об этом, а не висим на 0%
+  setTimeout(function () {
+    if (!window.ADDONS) { var t = document.getElementById('load-text'); if (t) t.textContent = 'НЕ УДАЛОСЬ ЗАГРУЗИТЬ ФАЙЛЫ ИГРЫ. ОБНОВИ СТРАНИЦУ.'; }
+  }, 20000);
+</script>
+
+<script type="text/plain" id="game-code">
 'use strict';
+
+/* ================================================================
+ * 0. ГРАФИКА: режимы «ПК» (красиво) и «Телефон» (легко)
+ * На сенсорных устройствах по умолчанию включается «Телефон».
+ * Выбор и галочки (bloom, AO, туман, тени) сохраняются в браузере.
+ * ================================================================ */
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+const GFX = (function () {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('cityDriveGfx') || '{}'); } catch (e) { saved = {}; }
+  const q = new URLSearchParams(location.search).get('gfx');      // ?gfx=pc / ?gfx=phone — для проверки
+  const mode = (q === 'pc' || q === 'phone') ? q : (saved.mode === 'pc' || saved.mode === 'phone' ? saved.mode : (IS_TOUCH ? 'phone' : 'pc'));
+  const pc = mode === 'pc';
+  const pick = (key, def) => (typeof saved[key] === 'boolean' ? saved[key] : def);
+  return {
+    mode,
+    // постэффекты и прочее — можно переключать прямо в игре
+    bloom: pick('bloom', pc),
+    ao: pick('ao', pc),
+    fog: pick('fog', true),
+    shadows: pick('shadows', true),
+    // параметры режима (меняются только перезагрузкой)
+    pixelRatio: pc ? 2 : 1.25,
+    shadowMap: pc ? 2048 : 1024,
+    texSize: pc ? 512 : 256,       // размер процедурных текстур
+    charModels: pc ? 16 : 6,       // лимит «полных» моделей людей на экране
+    charLodDist: pc ? 70 : 40,     // ближе — анимированная модель, дальше — простая фигурка
+    carLodDist: pc ? 60 : 35,      // ближе — машина с крутящимися колёсами, дальше — цельная модель
+    carHideDist: pc ? 330 : 210,   // дальше машины не рисуются
+    buildLodDist: pc ? 230 : 120,  // ближе — модель здания, дальше — простая коробка
+    treeHideDist: pc ? 280 : 150,  // дальше деревья не рисуются
+    far: pc ? 560 : 420,
+    fogNear: pc ? 150 : 100,
+    fogFar: pc ? 540 : 400,
+  };
+})();
+function saveGfx() {
+  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ mode: GFX.mode, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows })); } catch (e) {}
+}
+
+// Материал по режиму: на ПК — физический (PBR, отражает небо), на телефоне — простой Lambert.
+// Параметры PBR (roughness, metalness, normalMap…) на телефоне просто отбрасываются.
+function makeMat(p = {}) {
+  if (GFX.mode === 'pc') {
+    const { roughness = 0.85, metalness = 0, envMapIntensity = 0.8, ...rest } = p;
+    return new THREE.MeshStandardMaterial({ roughness, metalness, envMapIntensity, ...rest });
+  }
+  const { roughness, metalness, envMapIntensity, normalMap, normalScale, roughnessMap, ...rest } = p;
+  return new THREE.MeshLambertMaterial(rest);
+}
+
+
 
 /* ================================================================
  * 1. НАСТРОЙКИ — меняй здесь
  * ================================================================ */
-const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-
 const CONFIG = {
   // ---- Город в стиле Нью-Йорка: длинные кварталы, авеню идут вдоль Z, улицы — вдоль X ----
   BLOCKS_X: 6,          // кварталов поперёк (между авеню)
@@ -310,8 +445,8 @@ const CONFIG = {
 
   // ---- NPC (на телефоне меньше — ради FPS) ----
   NPC: {
-    PEDS: IS_TOUCH ? 12 : 26,       // пешеходов одновременно
-    TRAFFIC: IS_TOUCH ? 6 : 12,     // машин-ботов одновременно
+    PEDS: GFX.mode === 'phone' ? 12 : 26,       // пешеходов одновременно
+    TRAFFIC: GFX.mode === 'phone' ? 6 : 12,     // машин-ботов одновременно
     PED_RADIUS: 110,                // NPC живут только в этом радиусе от игрока
     TRAFFIC_RADIUS: 170,
     TRAFFIC_SPEED: 9,               // крейсерская скорость ботов (м/с ≈ 32 км/ч)
@@ -337,8 +472,8 @@ const CONFIG = {
   // ---- Пригород у океана: частные дома в два ряда (позиции вдоль берега, по Z). В каждый можно войти ----
   HOUSES_Z: [-190, -130, -70, 70, 130, 190],
   // ---- Горы ----
-  MOUNTAIN_TREES: IS_TOUCH ? 90 : 160,
-  MOUNTAIN_ROCKS: IS_TOUCH ? 30 : 50,
+  MOUNTAIN_TREES: GFX.mode === 'phone' ? 90 : 160,
+  MOUNTAIN_ROCKS: GFX.mode === 'phone' ? 30 : 50,
 
   // ---- Заправки: квартал и край квартала (west/east), где она стоит ----
   GAS_STATIONS: [
@@ -356,7 +491,7 @@ const CONFIG = {
   HEIST: {
     ROB_TIME: 8,            // секунд у сейфа
     LOOT_PER_SEC: 750,      // $ в секунду (≈ $6000 за всё ограбление)
-    POLICE: IS_TOUCH ? 2 : 3, // машин полиции
+    POLICE: GFX.mode === 'phone' ? 2 : 3, // машин полиции
     POLICE_SPEED: 17,       // м/с (≈ 60 км/ч) — на машине можно уйти, пешком нет
     POLICE_ACCEL: 5,        // разгон полиции (м/с²)
     ESCAPE_DIST: 70,        // оторвался, если полиция дальше этого…
@@ -488,7 +623,7 @@ function toTexture(canvas) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.encoding = THREE.sRGBEncoding;
-  t.anisotropy = IS_TOUCH ? 4 : 8;
+  t.anisotropy = GFX.mode === 'phone' ? 4 : 8;
   return t;
 }
 
@@ -526,33 +661,111 @@ function texGlass() {
   }
   return toTexture(c);
 }
-// Авеню: 16 м поперёк, двойная жёлтая по центру, пунктир между полосами
+// ---------- Шум для реалистичных текстур (бесшовный, многооктавный) ----------
+// Готовых фото-текстур в проекте нет, поэтому асфальт, плитка, трава и песок
+// генерируются: цвет + карта нормалей (рельеф для освещения на ПК).
+function tileNoise(size, period, seed) {
+  const r = makeRandom(seed), grid = new Float32Array(period * period);
+  for (let i = 0; i < grid.length; i++) grid[i] = r();
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const fy = y / size * period, y0 = fy | 0, ty = fy - y0, sy = ty * ty * (3 - 2 * ty), y1 = (y0 + 1) % period;
+    for (let x = 0; x < size; x++) {
+      const fx = x / size * period, x0 = fx | 0, tx = fx - x0, sx = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % period;
+      const a = grid[y0 * period + x0], b = grid[y0 * period + x1], c = grid[y1 * period + x0], d = grid[y1 * period + x1];
+      out[y * size + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    }
+  }
+  return out;
+}
+const fbmCache = {};
+function fbm(size, seed, octaves = 5, period = 4) {
+  const key = size + ':' + seed + ':' + octaves + ':' + period;
+  if (fbmCache[key]) return fbmCache[key];
+  const out = new Float32Array(size * size);
+  let amp = 1, norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    const n = tileNoise(size, period << o, seed + o * 17);
+    for (let i = 0; i < out.length; i++) out[i] += n[i] * amp;
+    norm += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= norm;
+  return (fbmCache[key] = out);
+}
+// Карта нормалей из карты высот (разность соседних пикселей)
+function normalTexture(h, size, strength) {
+  const c = makeCanvas(size), g = c.getContext('2d'), img = g.createImageData(size, size), d = img.data;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const l = h[y * size + (x + size - 1) % size], r = h[y * size + (x + 1) % size];
+    const u = h[((y + size - 1) % size) * size + x], dn = h[((y + 1) % size) * size + x];
+    let nx = (l - r) * strength, ny = (u - dn) * strength, nz = 1;
+    const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+    const i = (y * size + x) * 4;
+    d[i] = (nx * 0.5 + 0.5) * 255; d[i + 1] = (ny * 0.5 + 0.5) * 255; d[i + 2] = (nz * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+// Асфальт: пятнистая основа + мелкая крошка + тёмные следы шин по центру полос
+function paintAsphalt(g, S, seed) {
+  const h = fbm(S, seed, 6, 4), img = g.createImageData(S, S), d = img.data, r = makeRandom(seed + 99);
+  for (let i = 0; i < S * S; i++) {
+    const x = i % S;
+    const track = 1 - 0.06 * Math.exp(-((x / S - 0.3) ** 2) / 0.004) - 0.06 * Math.exp(-((x / S - 0.7) ** 2) / 0.004);
+    const grain = r() < 0.08 ? (r() - 0.5) * 50 : (r() - 0.5) * 10;
+    const v = (46 + h[i] * 34 + grain) * track;
+    d[i * 4] = v; d[i * 4 + 1] = v + 1; d[i * 4 + 2] = v + 4; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  g.scale(S / 256, S / 256);                // дальше рисуем в координатах 256×256
+}
+// Разметка чуть стёртая (местами прозрачнее)
+function wornPaint(g, color) { g.fillStyle = color; g.globalAlpha = 0.88; }
+const NORMALS = {
+  _cache: {},
+  get(name) {
+    if (GFX.mode !== 'pc') return null;     // на телефоне рельеф не нужен
+    if (this._cache[name]) return this._cache[name];
+    const S = GFX.texSize;
+    let t;
+    if (name === 'asphalt') t = normalTexture(fbm(S, 11, 6, 8), S, 6);
+    else if (name === 'grass') t = normalTexture(fbm(S, 31, 5, 16), S, 5);
+    else if (name === 'sand') t = normalTexture(fbm(S, 41, 4, 6), S, 3);
+    else if (name === 'tiles') {          // швы плитки + шероховатость
+      const h = fbm(S, 21, 4, 16).slice(), step = S / 4;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const gx = x % step, gy = y % step, e = Math.min(gx, gy, step - gx, step - gy);
+        if (e < S / 128) h[y * S + x] -= 0.6;
+      }
+      t = normalTexture(h, S, 5);
+    }
+    return (this._cache[name] = t);
+  },
+};
 function texAvenue() {
-  const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#3b3e43'; g.fillRect(0, 0, 256, 256);
-  addNoise(g, 256, 256, 16);
-  g.fillStyle = '#f2c230'; g.fillRect(122, 0, 4, 256); g.fillRect(130, 0, 4, 256);
-  g.fillStyle = '#e8e8e0';
+  const S = GFX.texSize, c = makeCanvas(S), g = c.getContext('2d');
+  paintAsphalt(g, S, 11);
+  wornPaint(g, '#f2c230'); g.fillRect(122, 0, 4, 256); g.fillRect(130, 0, 4, 256);
+  wornPaint(g, '#e8e8e0');
   for (let y = 0; y < 256; y += 128) { g.fillRect(62, y + 20, 4, 60); g.fillRect(190, y + 20, 4, 60); }
   g.fillRect(8, 0, 3, 256); g.fillRect(245, 0, 3, 256);
   return toTexture(c);
 }
-// Улица: 12 м поперёк, пунктир по центру
 function texStreet() {
-  const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#3e4146'; g.fillRect(0, 0, 256, 256);
-  addNoise(g, 256, 256, 16);
-  g.fillStyle = '#e8e8e0';
+  const S = GFX.texSize, c = makeCanvas(S), g = c.getContext('2d');
+  paintAsphalt(g, S, 12);
+  wornPaint(g, '#e8e8e0');
   for (let y = 0; y < 256; y += 128) g.fillRect(126, y + 24, 5, 56);
   g.fillRect(10, 0, 3, 256); g.fillRect(243, 0, 3, 256);
   return toTexture(c);
 }
-// Перекрёсток с «зеброй» на каждой стороне
 function texCrossing() {
-  const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#3c3f44'; g.fillRect(0, 0, 256, 256);
-  addNoise(g, 256, 256, 16);
-  g.fillStyle = '#e8e8e0';
+  const S = GFX.texSize, c = makeCanvas(S), g = c.getContext('2d');
+  paintAsphalt(g, S, 13);
+  wornPaint(g, '#e8e8e0');
   for (let i = 0; i < 9; i++) {
     const p = 26 + i * 24;
     g.fillRect(p, 2, 11, 40); g.fillRect(p, 214, 11, 40);
@@ -560,27 +773,33 @@ function texCrossing() {
   }
   return toTexture(c);
 }
-// Тротуарная плитка 4×4 м
+// Тротуарная плитка 4×4 м: у каждой плиты свой оттенок + потёртости
 function texSidewalk() {
-  const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#b5b1a9'; g.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-    const v = 172 + Math.random() * 20 | 0;
-    g.fillStyle = `rgb(${v},${v - 3},${v - 9})`;
-    g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
+  const S = GFX.texSize, c = makeCanvas(S), g = c.getContext('2d');
+  const h = fbm(S, 21, 4, 16), img = g.createImageData(S, S), d = img.data, step = S / 4, r = makeRandom(5);
+  const tone = []; for (let i = 0; i < 16; i++) tone.push(168 + r() * 22);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const gx = x % step, gy = y % step, e = Math.min(gx, gy, step - gx, step - gy);
+    const t = tone[((y / step) | 0) * 4 + ((x / step) | 0)];
+    const v = e < S / 128 ? 110 : t + (h[y * S + x] - 0.5) * 30;
+    const i = (y * S + x) * 4;
+    d[i] = v; d[i + 1] = v - 3; d[i + 2] = v - 9; d[i + 3] = 255;
   }
-  addNoise(g, 256, 256, 12);
+  g.putImageData(img, 0, 0);
   return toTexture(c);
 }
+// Трава: зелёные пятна разного оттенка + травинки
 function texGrass() {
-  const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#5b8d3d'; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1800; i++) {
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(40,80,25,0.35)' : 'rgba(140,190,90,0.3)';
-    g.fillRect(Math.random() * 256, Math.random() * 256, 2, 3);
+  const S = GFX.texSize, c = makeCanvas(S), g = c.getContext('2d');
+  const h = fbm(S, 31, 5, 8), img = g.createImageData(S, S), d = img.data, r = makeRandom(9);
+  for (let i = 0; i < S * S; i++) {
+    const v = h[i], n = (r() - 0.5) * 18;
+    d[i * 4] = 62 + v * 40 + n; d[i * 4 + 1] = 110 + v * 50 + n; d[i * 4 + 2] = 38 + v * 20 + n * 0.5; d[i * 4 + 3] = 255;
   }
+  g.putImageData(img, 0, 0);
   return toTexture(c);
 }
+
 // Деревянный пол для магазинов
 function texWood() {
   const c = makeCanvas(256), g = c.getContext('2d');
@@ -603,6 +822,291 @@ function texSign(text, color) {
   g.fillText(text.toUpperCase(), 256, 60, 470);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   return t;
+}
+
+/* ================================================================
+ * 3б. ГОТОВЫЕ 3D-МОДЕЛИ (.glb) — Kenney и Quaternius, лицензия CC0
+ * Файлы лежат в assets/models (машины, люди, здания, деревья),
+ * список авторов — в assets/CREDITS.md. Модели маленькие (30–80 КБ)
+ * и сжаты (meshopt). Если какая-то не загрузится — вместо неё
+ * рисуется старая модель «из коробок», игра продолжает работать.
+ * ================================================================ */
+const MODELS = {
+  cars: ['sedan', 'suv', 'hatchback_sports', 'van', 'sedan_sports', 'suv_luxury', 'truck', 'delivery_van', 'taxi', 'police_car', 'ambulance'],
+  people: ['mini_male_a', 'mini_female_a', 'mini_male_b', 'mini_female_b', 'mini_male_c', 'mini_female_c', 'mini_male_d', 'mini_female_d'],
+  buildings: ['building_a', 'building_b', 'building_c', 'building_d', 'building_e', 'building_f', 'building_g', 'building_h'],
+  skyscrapers: ['skyscraper_a', 'skyscraper_b', 'skyscraper_c'],
+  nature: ['tree_oak', 'tree_fat', 'tree_pine', 'tree_pine_tall', 'tree_palm', 'rock_large', 'rock_tall', 'bush'],
+};
+// Габариты моделей [ширина X, высота Y, глубина Z] — заранее известны, чтобы город
+// строился одинаково у всех игроков, даже если у кого-то модель не загрузилась
+const MODEL_SIZE = {
+  building_a: [0.884, 1.293, 0.94], building_b: [0.97, 1.293, 0.94], building_c: [0.884, 0.893, 1.09],
+  building_d: [0.84, 1.293, 0.9], building_e: [1.64, 0.893, 1.008], building_f: [0.84, 1.693, 1.03],
+  building_g: [0.97, 1.693, 0.922], building_h: [0.884, 1.293, 1.008],
+  skyscraper_a: [1.36, 2.88, 1.36], skyscraper_b: [1.36, 4.48, 1.36], skyscraper_c: [1.28, 4.08, 1.388],
+};
+const CAR_MODELS = ['sedan', 'suv', 'hatchback_sports', 'van', 'sedan_sports', 'suv_luxury', 'truck', 'delivery_van'];
+const CHAR_SCALE = 2.8;     // люди Kenney маленькие (~0.6 ед.) — увеличиваем до роста ~1.75 м
+let FRAME_DT = 1 / 60;      // длительность кадра (нужна анимациям)
+
+const Assets = {
+  models: {},
+  hdri: null,
+  async loadAll(onProgress) {
+    const loader = new ADDONS.GLTFLoader();
+    loader.setMeshoptDecoder(ADDONS.MeshoptDecoder);
+    const names = [].concat(MODELS.cars, MODELS.people, MODELS.buildings, MODELS.skyscrapers, MODELS.nature);
+    const total = names.length + (GFX.mode === 'pc' ? 1 : 0);
+    let done = 0;
+    const step = () => onProgress(++done / total);
+    await Promise.all(names.map(async (n) => {
+      try { this.models[n] = await loader.loadAsync('assets/models/' + n + '.glb'); }
+      catch (e) { console.warn('Модель не загрузилась:', n, e); }
+      step();
+    }));
+    if (GFX.mode === 'pc') {   // HDRI-окружение (Poly Haven, CC0) — отражения и мягкий свет неба
+      try { this.hdri = await new ADDONS.EXRLoader().loadAsync('assets/hdri/city.exr'); }
+      catch (e) { console.warn('HDRI не загрузился', e); }
+      step();
+    }
+  },
+  has(n) { return !!this.models[n]; },
+};
+
+// Сжатая геометрия модели → обычная (float) с «запечённым» положением узла
+function bakeMeshGeometry(mesh, matrix) {
+  const src = mesh.geometry, g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const a = src.attributes[name];
+    if (!a) continue;
+    const n = a.itemSize, arr = new Float32Array(a.count * n);
+    for (let i = 0; i < a.count; i++) {
+      arr[i * n] = a.getX(i);
+      if (n > 1) arr[i * n + 1] = a.getY(i);
+      if (n > 2) arr[i * n + 2] = a.getZ(i);
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(arr, n));
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array));
+  g.applyMatrix4(matrix);
+  return g;
+}
+
+// Материал из модели → материал нашего режима (PBR на ПК / Lambert на телефоне)
+const convertedMats = new Map();
+function convertMaterial(m, opts = {}) {
+  const key = m.uuid + '|' + (opts.roughness ?? '') + '|' + (opts.metalness ?? '') + '|' + (opts.natural ? 1 : 0);
+  if (!convertedMats.has(key)) {
+    const color = m.color ? m.color.clone() : new THREE.Color(1, 1, 1);
+    // natural: «мультяшную» бирюзовую листву делаем естественно-зелёной и темнее
+    if (opts.natural && color.g >= color.r && color.g >= color.b * 0.9) color.lerp(new THREE.Color(0x2c6427), 0.75).multiplyScalar(0.85);
+    convertedMats.set(key, makeMat({
+      map: m.map || null, color,
+      roughness: opts.roughness ?? 0.8, metalness: opts.metalness ?? 0,
+    }));
+  }
+  return convertedMats.get(key);
+}
+
+// Вся модель → одна геометрия (с группами по материалам): 1–2 вызова отрисовки
+const mergedCache = {};
+function mergedModel(name, opts = {}) {
+  const key = name + JSON.stringify(opts);
+  if (mergedCache[key]) return mergedCache[key];
+  const root = Assets.models[name].scene;
+  root.updateMatrixWorld(true);
+  const byMat = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!byMat.has(o.material.uuid)) byMat.set(o.material.uuid, { mat: o.material, geos: [] });
+    byMat.get(o.material.uuid).geos.push(bakeMeshGeometry(o, o.matrixWorld));
+  });
+  const geos = [], mats = [];
+  for (const { mat, geos: gs } of byMat.values()) {
+    geos.push(gs.length > 1 ? (ADDONS.mergeBufferGeometries(gs) || gs[0]) : gs[0]);
+    mats.push(convertMaterial(mat, opts));
+  }
+  const geometry = geos.length > 1 ? (ADDONS.mergeBufferGeometries(geos, true) || geos[0]) : geos[0];
+  geometry.computeBoundingBox();
+  return (mergedCache[key] = { geometry, material: mats.length > 1 ? mats : mats[0], box: geometry.boundingBox });
+}
+
+// ---------- Много одинаковых моделей с уровнями детализации (LOD) ----------
+// Ближе hiDist — настоящая модель; дальше — простая коробка (если задан lowColor)
+// или та же модель; дальше hideDist — не рисуется. Пересчёт несколько раз в секунду.
+const LOD_SETS = [];
+class InstancedLOD {
+  constructor(scene, modelName, items, { hiDist, hideDist = Infinity, lowColor = null, opts = {} }) {
+    const m = mergedModel(modelName, opts);
+    this.items = items;           // [{ x, y, z, s, ry }]
+    this.hiDist = hiDist; this.hideDist = hideDist;
+    this.hi = new THREE.InstancedMesh(m.geometry, m.material, items.length);
+    this.hi.castShadow = this.hi.receiveShadow = true;
+    scene.add(this.hi);
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const size = m.box.getSize(new THREE.Vector3()), c = m.box.getCenter(new THREE.Vector3());
+    if (lowColor) {
+      const bg = new THREE.BoxGeometry(1, 1, 1); bg.translate(0, 0.5, 0);
+      this.low = new THREE.InstancedMesh(bg, makeMat({ color: lowColor, roughness: 0.9 }), items.length);
+      this.low.receiveShadow = true;        // дальние коробки тени не отбрасывают — дешевле
+      scene.add(this.low);
+    }
+    for (const it of items) {
+      q.setFromAxisAngle(up, it.ry || 0);
+      it.m = new THREE.Matrix4().compose(v.set(it.x, it.y, it.z), q, sc.set(it.s, it.s, it.s));
+      if (this.low) {
+        const ox = (c.x * Math.cos(it.ry || 0) + c.z * Math.sin(it.ry || 0)) * it.s;
+        const oz = (-c.x * Math.sin(it.ry || 0) + c.z * Math.cos(it.ry || 0)) * it.s;
+        it.lm = new THREE.Matrix4().compose(v.set(it.x + ox, it.y + m.box.min.y * it.s, it.z + oz), q, sc.set(size.x * it.s, size.y * it.s, size.z * it.s));
+      }
+    }
+    LOD_SETS.push(this);
+    this.update(0, 0);
+  }
+  update(cx, cz) {
+    let nh = 0, nl = 0;
+    const h2 = this.hiDist * this.hiDist, x2 = this.hideDist * this.hideDist;
+    for (const it of this.items) {
+      const dx = it.x - cx, dz = it.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 > x2) continue;
+      if (d2 < h2 || !this.low) this.hi.setMatrixAt(nh++, it.m);
+      else this.low.setMatrixAt(nl++, it.lm);
+    }
+    this.hi.count = nh; this.hi.instanceMatrix.needsUpdate = true;
+    if (this.low) { this.low.count = nl; this.low.instanceMatrix.needsUpdate = true; }
+  }
+}
+function updateLODs() {
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const s of LOD_SETS) s.update(cx, cz);
+  updateCarLODs(cx, cz);
+}
+// Удобно: разложить по моделям и создать наборы LOD
+function addInstancedGroups(scene, groups, params) {
+  for (const [name, items] of Object.entries(groups)) {
+    if (items.length && Assets.has(name)) new InstancedLOD(scene, name, items, params(name));
+  }
+}
+
+// ---------- Машины ----------
+// Ближний вид: кузов + 4 колеса (крутятся и поворачивают). Дальний: всё одной
+// геометрией — 1 вызов отрисовки. Ещё дальше машина не рисуется.
+const carTemplates = {};
+const CAR_VISUALS = [];
+function carTemplate(name) {
+  if (carTemplates[name]) return carTemplates[name];
+  const root = Assets.models[name].scene;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
+  const s = Math.min(4.3 / size.z, 2.15 / size.x);           // под размер физики машины (~4.3 × 2 м)
+  const S = new THREE.Matrix4().makeScale(s, s, s);
+  const bodyGeos = [], all = [], wheels = [];
+  let material = null;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    material = material || o.material;
+    const g = bakeMeshGeometry(o, new THREE.Matrix4().multiplyMatrices(S, o.matrixWorld));
+    all.push(g.clone());
+    const wm = /^wheel-(front|back)-(left|right)$/.exec(o.name);
+    if (wm) {
+      g.computeBoundingBox();
+      const center = g.boundingBox.getCenter(new THREE.Vector3());
+      g.translate(-center.x, -center.y, -center.z);           // колесо крутится вокруг своего центра
+      wheels.push({ geometry: g, center, front: wm[1] === 'front' });
+    } else bodyGeos.push(g);
+  });
+  return (carTemplates[name] = {
+    body: ADDONS.mergeBufferGeometries(bodyGeos) || bodyGeos[0],
+    merged: ADDONS.mergeBufferGeometries(all) || all[0],
+    wheels,
+    material: convertMaterial(material, { roughness: 0.35, metalness: 0.25 }),   // блестящая краска
+    height: size.y * s,
+  });
+}
+
+function makeCarMesh(color, taxi, police, modelName) {
+  const name = police ? 'police_car' : taxi ? 'taxi' : (modelName || 'sedan');
+  if (!Assets.has(name)) return makeBoxCar(color, taxi, police);   // запасной вариант — модель из коробок
+  const tpl = carTemplate(name);
+  const g = new THREE.Group();
+  g.rotation.order = 'YXZ';
+  const full = new THREE.Group();
+  const body = new THREE.Mesh(tpl.body, tpl.material);
+  body.castShadow = true;
+  full.add(body);
+  const wheels = [], steerPivots = [];
+  for (const w of tpl.wheels) {
+    const pivot = new THREE.Group();
+    pivot.position.copy(w.center);
+    const wm = new THREE.Mesh(w.geometry, tpl.material);
+    wm.castShadow = true;
+    pivot.add(wm);
+    full.add(pivot);
+    wheels.push(wm);
+    if (w.front) steerPivots.push(pivot);
+  }
+  const low = new THREE.Mesh(tpl.merged, tpl.material);
+  low.castShadow = true;
+  low.visible = false;
+  g.add(full, low);
+  g.userData = { wheels, steerPivots, full, low, roofY: tpl.height, lod: true };
+  CAR_VISUALS.push(g);
+  return g;
+}
+// Колёса крутим как раньше; здесь только выбор уровня детализации
+function updateCarLODs(cx, cz) {
+  const n2 = GFX.carLodDist * GFX.carLodDist, f2 = GFX.carHideDist * GFX.carHideDist;
+  for (const g of CAR_VISUALS) {
+    const dx = g.position.x - cx, dz = g.position.z - cz, d2 = dx * dx + dz * dz;
+    const u = g.userData;
+    u.full.visible = d2 < n2;
+    u.low.visible = d2 >= n2 && d2 < f2;
+  }
+}
+
+// ---------- Люди ----------
+// Анимированные модели Kenney Mini Characters: idle, walk, sprint, jump, drive…
+// key: 'p0'…'p3' — игроки (у каждого своя модель), любое другое — по хешу.
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+function makeCharacter(key) {
+  const k = String(key);
+  const idx = /^p\d$/.test(k) ? +k[1] : hashStr(k);
+  const name = MODELS.people[idx % MODELS.people.length];
+  if (!Assets.has(name)) return makeBoxCharacter(CONFIG.PLAYER_COLORS[idx % 4]);
+  const src = Assets.models[name];
+  const model = ADDONS.SkeletonUtils.clone(src.scene);
+  model.scale.setScalar(CHAR_SCALE);
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.frustumCulled = false;                    // у анимированных моделей рамка неточная
+    o.material = convertMaterial(o.material, { roughness: 0.75 });
+  });
+  const g = new THREE.Group();
+  g.add(model);
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const clip of src.animations) actions[clip.name] = mixer.clipAction(clip);
+  g.userData = { mixer, actions, current: null, glb: true };
+  playAction(g, 'idle', 0);
+  mixer.update(0.01);
+  return g;
+}
+function playAction(ch, name, fade = 0.2) {
+  const u = ch.userData;
+  if (u.current === name || !u.actions[name]) return;
+  const next = u.actions[name];
+  next.reset().fadeIn(fade).play();
+  if (u.current) u.actions[u.current].fadeOut(fade);
+  u.current = name;
+}
+// amount — скорость/4 (ходьба ≈ 1.1, бег ≈ 2)
+function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
+  const u = ch.userData;
+  if (!u.glb) return animateBoxCharacter(ch, phase, Math.min(1, amount), inAir);
+  playAction(ch, inAir ? 'jump' : amount > 1.5 ? 'sprint' : amount > 0.05 ? 'walk' : 'idle');
+  u.mixer.update(dt);
 }
 
 /* ================================================================
@@ -683,8 +1187,33 @@ const GLASS = ['#a9c0d6', '#8eaac2', '#b6c6cc', '#9db8b2', '#c4cad4', '#7f97b0']
 
 // Здание: низкое — одна коробка (иногда с водонапорной башней на крыше),
 // высокое — небоскрёб из 2–3 ярусов с уступами и шпилем
+// Здание-модель Kenney на участке w×d: масштаб по участку, высота — по пропорциям модели.
+// Город строится одинаково, даже если модель не загрузилась (тогда — коробка того же размера).
+const BUILD_ITEMS = {};
+function placeModelBuilding(stone, name, cx, cz, w, d, rnd) {
+  const SH = CONFIG.SIDEWALK_H;
+  const [mx, my, mz] = MODEL_SIZE[name];
+  const ry = rnd() < 0.5 ? 0 : Math.PI;
+  const s = Math.min(w / mx, d / mz) * 0.97;
+  const bw = mx * s, bd = mz * s, bh = my * s;
+  BOXES.push({ minX: cx - bw / 2, maxX: cx + bw / 2, minZ: cz - bd / 2, maxZ: cz + bd / 2, h: bh + SH });
+  MAP_BUILDINGS.push([cx - bw / 2, cz - bd / 2, bw, bd, bh]);
+  if (Assets.has(name)) (BUILD_ITEMS[name] = BUILD_ITEMS[name] || []).push({ x: cx, y: SH, z: cz, s, ry });
+  else stone.add(boxGeo(cx, SH + bh / 2, cz, bw, bh, bd), STONE[3], facadeUV(bw, bh, bd, 6));
+}
+
 function addBuilding(stone, glass, cx, cz, w, d, h, rnd) {
   const SH = CONFIG.SIDEWALK_H;
+  // ---- готовые модели: большинство невысоких домов и часть небоскрёбов ----
+  const pickRoll = rnd();
+  if (h <= 45 && pickRoll < 0.7) {
+    placeModelBuilding(stone, MODELS.buildings[(rnd() * MODELS.buildings.length) | 0], cx, cz, w, d, rnd);
+    return;
+  }
+  if (h > 45 && pickRoll < 0.35 && Math.min(w, d) > 11) {
+    placeModelBuilding(stone, h > 90 ? 'skyscraper_b' : (rnd() < 0.5 ? 'skyscraper_a' : 'skyscraper_c'), cx, cz, w, d, rnd);
+    return;
+  }
   const isGlass = h > 45 && rnd() < 0.65;
   const builder = isGlass ? glass : stone;
   const color = (isGlass ? GLASS : STONE)[(rnd() * (isGlass ? GLASS.length : STONE.length)) | 0];
@@ -734,7 +1263,7 @@ function buildCity(scene) {
   const grassTex = texGrass();
   // трава: от западного края до пляжа и от гор до юга (горы и пляж — отдельные меши, раздел 4б)
   const gw = BEACH_X + 700, gd = 700 + MOUNT_START;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), new THREE.MeshLambertMaterial({ map: grassTex }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), makeMat({ map: grassTex, normalMap: NORMALS.get('grass'), roughness: 1 }));
   grassTex.repeat.set(gw / 6, gd / 6);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((BEACH_X - 700) / 2, -0.02, (700 - MOUNT_START) / 2);
@@ -762,7 +1291,7 @@ function buildCity(scene) {
   const Lb = (BEACH_X - CITY_X / 2) / ST;
   streets.addQuad(CITY_X / 2, nodeZ(6) - ST / 2, BEACH_X, nodeZ(6) + ST / 2, 0.01, [[0, 0], [0, Lb], [1, 0], [1, Lb]]);
   [[avenues, texAvenue()], [streets, texStreet()], [crossings, texCrossing()]].forEach(([b, t]) => {
-    const m = new THREE.Mesh(b.build(), new THREE.MeshLambertMaterial({ map: t }));
+    const m = new THREE.Mesh(b.build(), makeMat({ map: t, normalMap: NORMALS.get('asphalt'), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93 }));
     m.receiveShadow = true;
     scene.add(m);
   });
@@ -847,20 +1376,26 @@ function buildCity(scene) {
     treePos.push([CITY_X / 2 + 4 + hd + 3, hz + 7], [BEACH_X - 6 - hd - 3, hz - 4]);
   });
 
-  const sidewalkMat = new THREE.MeshLambertMaterial({ map: texSidewalk() });
+  // ---- Здания-модели Kenney (с LOD: вблизи модель, вдали — коробка) ----
+  addInstancedGroups(scene, BUILD_ITEMS, (name) => {
+    const sky = name.startsWith('sky');
+    return { hiDist: GFX.buildLodDist, lowColor: sky ? 0xaab9c8 : 0xdad7d0, opts: { roughness: sky ? 0.3 : 0.85, metalness: sky ? 0.35 : 0 } };
+  });
+
+  const sidewalkMat = makeMat({ map: texSidewalk(), normalMap: NORMALS.get('tiles'), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.9 });
   const slabMesh = new THREE.Mesh(slabs.build(), sidewalkMat);
   slabMesh.receiveShadow = true;
-  const parkMat = new THREE.MeshLambertMaterial({ map: grassTex.clone() });
+  const parkMat = makeMat({ map: grassTex.clone() });
   parkMat.map.repeat.set(1, 1); parkMat.map.needsUpdate = true;
   const parkMesh = new THREE.Mesh(parks.build(), parkMat);
   parkMesh.receiveShadow = true;
-  const stoneMesh = new THREE.Mesh(stone.build(), new THREE.MeshLambertMaterial({ map: texFacade(), vertexColors: true }));
-  const glassMesh = new THREE.Mesh(glass.build(), new THREE.MeshLambertMaterial({ map: texGlass(), vertexColors: true }));
+  const stoneMesh = new THREE.Mesh(stone.build(), makeMat({ map: texFacade(), vertexColors: true }));
+  const glassMesh = new THREE.Mesh(glass.build(), makeMat({ map: texGlass(), vertexColors: true, roughness: 0.18, metalness: 0.55, envMapIntensity: 1.2 }));
   stoneMesh.castShadow = stoneMesh.receiveShadow = glassMesh.castShadow = glassMesh.receiveShadow = true;
   scene.add(slabMesh, parkMesh, stoneMesh, glassMesh);
 
   // пруд в парке
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(9, 20), new THREE.MeshLambertMaterial({ color: 0x4d86b0, emissive: 0x0b1a26 }));
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(9, 20), makeMat({ color: 0x4d86b0, emissive: 0x0b1a26 }));
   pond.rotation.x = -Math.PI / 2;
   pond.position.set(blockStartX(2) + CONFIG.BLOCK_X / 2, SH + 0.05, blockStartZ(3) + CONFIG.BLOCK_Z / 2);
   scene.add(pond);
@@ -883,12 +1418,22 @@ function buildCity(scene) {
     treePos.push(side === 0 ? [t * WORLD_X * 0.95, -offZ] : side === 1 ? [t * WORLD_X * 0.95, offZ] : side === 2 ? [-offX, t * WORLD_Z * 0.95] : [offX, t * WORLD_Z * 0.95]);
   }
 
-  // ---- Деревья (InstancedMesh — сотни деревьев за 2 вызова отрисовки) ----
+  // ---- Деревья: модели Kenney (дуб и «пухлое» дерево), с LOD ----
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  if (Assets.has('tree_oak') && Assets.has('tree_fat')) {
+    const groups = { tree_oak: [], tree_fat: [] };
+    treePos.forEach(([x, z], k) => {
+      const sc = 0.8 + rnd() * 0.45, ry = rnd() * 6.28; rnd();
+      groups[k % 2 ? 'tree_fat' : 'tree_oak'].push({ x, y: groundHeight(x, z), z, s: sc * 5.2, ry });
+      BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 3 });
+    });
+    addInstancedGroups(scene, groups, () => ({ hiDist: GFX.treeHideDist, hideDist: GFX.treeHideDist, opts: { roughness: 0.9, natural: true } }));
+  } else {
+    // запасной вариант — деревья из простых фигур
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 2.4, 5); trunkGeo.translate(0, 1.2, 0);
   const crownGeo = new THREE.IcosahedronGeometry(1.6, 0); crownGeo.translate(0, 3.5, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), treePos.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), treePos.length);   // цвет — у каждого дерева свой
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, makeMat({ color: 0x6b4a2f }), treePos.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, makeMat({ color: 0xffffff, flatShading: true }), treePos.length);   // цвет — у каждого дерева свой
   const crownColor = new THREE.Color();
   treePos.forEach(([x, z], k) => {
     const sc = 0.8 + rnd() * 0.45;
@@ -900,12 +1445,13 @@ function buildCity(scene) {
   });
   trunks.castShadow = crowns.castShadow = true;
   scene.add(trunks, crowns);
+  }
 
   // ---- Фонари ----
   const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 5, 5); poleGeo.translate(0, 2.5 + SH, 0);
   const headGeo = new THREE.BoxGeometry(0.35, 0.18, 0.6); headGeo.translate(0, 5 + SH, 0);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x2f4a3a }), lampPos.length);
-  const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xf2efe0, emissive: 0x333322 }), lampPos.length);
+  const poles = new THREE.InstancedMesh(poleGeo, makeMat({ color: 0x2f4a3a }), lampPos.length);
+  const heads = new THREE.InstancedMesh(headGeo, makeMat({ color: 0xf2efe0, emissive: 0x333322 }), lampPos.length);
   lampPos.forEach(([x, z], k) => {
     m.compose(v.set(x, 0, z), q.identity(), s.set(1, 1, 1));
     poles.setMatrixAt(k, m); heads.setMatrixAt(k, m);
@@ -976,7 +1522,7 @@ function buildNature(scene) {
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  const terrain = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const terrain = new THREE.Mesh(geo, makeMat({ vertexColors: true }));
   terrain.receiveShadow = true;
   scene.add(terrain);
 
@@ -989,11 +1535,25 @@ function buildNature(scene) {
     if (h < 40 && pines.length < CONFIG.MOUNTAIN_TREES && rnd() < 0.8) pines.push([x, z, h]);
     else if (rocks.length < CONFIG.MOUNTAIN_ROCKS) rocks.push([x, z, h]);
   }
+  if (Assets.has('tree_pine') && Assets.has('rock_large')) {
+    const groups = { tree_pine: [], tree_pine_tall: [], rock_large: [], rock_tall: [] };
+    pines.forEach(([x, z, h], k) => {
+      const sc = 0.8 + rnd() * 0.6;
+      groups[k % 3 ? 'tree_pine' : 'tree_pine_tall'].push({ x, y: h - 0.2, z, s: sc * 4.6, ry: rnd() * 6.28 });
+      BOXES.push({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35, h: h + 6 });   // высота — абсолютная
+    });
+    rocks.forEach(([x, z, h], k) => {
+      const sc = 1 + rnd() * 1.8, tall = k % 3 === 0;
+      groups[tall ? 'rock_tall' : 'rock_large'].push({ x, y: h - 0.1, z, s: sc * (tall ? 2.2 : 3.2), ry: rnd() * 6.28 });
+      BOXES.push({ minX: x - sc, maxX: x + sc, minZ: z - sc * 0.8, maxZ: z + sc * 0.8, h: h + sc });
+    });
+    addInstancedGroups(scene, groups, () => ({ hiDist: GFX.treeHideDist, hideDist: GFX.treeHideDist, opts: { roughness: 0.95, natural: true } }));
+  } else {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 1.6, 5); trunkGeo.translate(0, 0.8, 0);
   const pineGeo = new THREE.ConeGeometry(1.7, 5, 7); pineGeo.translate(0, 3.9, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x5a3e28 }), pines.length);
-  const crowns = new THREE.InstancedMesh(pineGeo, new THREE.MeshLambertMaterial({ color: 0x2f5a2c, flatShading: true }), pines.length);
+  const trunks = new THREE.InstancedMesh(trunkGeo, makeMat({ color: 0x5a3e28 }), pines.length);
+  const crowns = new THREE.InstancedMesh(pineGeo, makeMat({ color: 0x2f5a2c, flatShading: true }), pines.length);
   pines.forEach(([x, z, h], k) => {
     const sc = 0.8 + rnd() * 0.6;
     m.compose(v.set(x, h - 0.2, z), q.setFromAxisAngle(up, rnd() * 6.28), s.set(sc, sc, sc));
@@ -1002,7 +1562,7 @@ function buildNature(scene) {
   });
   trunks.castShadow = crowns.castShadow = true;
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshLambertMaterial({ color: 0x8d8a85, flatShading: true }), rocks.length);
+  const rockMesh = new THREE.InstancedMesh(rockGeo, makeMat({ color: 0x8d8a85, flatShading: true }), rocks.length);
   rocks.forEach(([x, z, h], k) => {
     const sc = 1 + rnd() * 1.8;
     m.compose(v.set(x, h + sc * 0.3, z), q.setFromAxisAngle(up, rnd() * 6.28), s.set(sc * 1.3, sc, sc));
@@ -1011,6 +1571,7 @@ function buildNature(scene) {
   });
   rockMesh.castShadow = true;
   scene.add(trunks, crowns, rockMesh);
+  }
 
   // ---- Пляж: песок плавно уходит под воду ----
   const bx0 = BEACH_X, bx1 = SHORE_X + 140, bz0 = -MOUNT_START, bz1 = 700;
@@ -1023,7 +1584,7 @@ function buildNature(scene) {
     suv.setXY(i, suv.getX(i) * (bx1 - bx0) / 8, suv.getY(i) * (bz1 - bz0) / 8);
   }
   sandGeo.computeVertexNormals();
-  const sand = new THREE.Mesh(sandGeo, new THREE.MeshLambertMaterial({ map: texSand() }));
+  const sand = new THREE.Mesh(sandGeo, makeMat({ map: texSand(), normalMap: NORMALS.get('sand'), roughness: 1 }));
   sand.receiveShadow = true;
   scene.add(sand);
 
@@ -1047,12 +1608,23 @@ function buildNature(scene) {
   props.add(boxGeo(tx, ty + 3.4, tz, 2.2, 1.4, 2.2), C('#d62828'), nouv);
   props.add(boxGeo(tx, ty + 4.2, tz, 2.8, 0.2, 2.8), C('#f2f2f2'), nouv);
   BOXES.push({ minX: tx - 1.4, maxX: tx + 1.4, minZ: tz - 1.4, maxZ: tz + 1.4, h: 4.3 });
-  const propMesh = new THREE.Mesh(props.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // пальмы вдоль пляжа и у домов пригорода
+  if (Assets.has('tree_palm')) {
+    const palms = [];
+    for (let z = -235; z < 240; z += 19) {
+      if (Math.abs(z - nodeZ(6)) < 12) continue;
+      const x = BEACH_X + 2 + rnd() * 3;
+      palms.push({ x, y: terrainHeight(x, z) - 0.1, z, s: 5.5 + rnd() * 1.5, ry: rnd() * 6.28 });
+      BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 6 });
+    }
+    new InstancedLOD(scene, 'tree_palm', palms, { hiDist: GFX.treeHideDist, hideDist: GFX.treeHideDist, opts: { roughness: 0.9, natural: true } });
+  }
+  const propMesh = new THREE.Mesh(props.build(), makeMat({ vertexColors: true }));
   propMesh.castShadow = true;
   scene.add(propMesh);
 
   // ---- Океан: плоскость с волнами в шейдере ----
-  const segX = IS_TOUCH ? 50 : 90, segZ = IS_TOUCH ? 80 : 140;
+  const segX = GFX.mode === 'phone' ? 50 : 90, segZ = GFX.mode === 'phone' ? 80 : 140;
   const waterMat = new THREE.MeshPhongMaterial({ color: 0x1d7fa6, specular: 0x9fd4ee, shininess: 70, transparent: true, opacity: 0.86 });
   waterMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = WATER.uTime;
@@ -1191,9 +1763,9 @@ function createGasStation(stone, gx0, gz0, W, D, end) {
 
 // Фасады: витрины магазинов, крыльцо жилых домов, колонны банка, знаки АЗС
 function buildPlaceFronts(scene) {
-  const glassMat = new THREE.MeshLambertMaterial({ color: 0x9fc6de, emissive: 0x1d3442 });
-  const doorMat = new THREE.MeshLambertMaterial({ color: 0x2b2f35, emissive: 0x111111 });
-  const stoneMat = new THREE.MeshLambertMaterial({ color: 0xeee8da });
+  const glassMat = makeMat({ color: 0x9fc6de, emissive: 0x1d3442 });
+  const doorMat = makeMat({ color: 0x2b2f35, emissive: 0x111111 });
+  const stoneMat = makeMat({ color: 0xeee8da });
   const markerGeo = new THREE.ConeGeometry(0.45, 0.9, 4);
   markerGeo.rotateX(Math.PI);   // остриём вниз
   const SH = CONFIG.SIDEWALK_H;
@@ -1211,7 +1783,7 @@ function buildPlaceFronts(scene) {
     if (pl.kind === 'shop') {
       add(new THREE.BoxGeometry(12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
       add(new THREE.BoxGeometry(2.2, 2.7, 0.14), doorMat, 0, 1.35, 0.1);                       // дверь
-      const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), new THREE.MeshLambertMaterial({ color: pl.color }), 0, 3.6, 0.85);
+      const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), makeMat({ color: pl.color }), 0, 3.6, 0.85);
       awning.rotation.x = 0.25; awning.castShadow = true;
       add(new THREE.PlaneGeometry(8, 1.75), new THREE.MeshBasicMaterial({ map: texSign(pl.name, pl.color) }), 0, 5.1, 0.08);
     } else if (pl.kind === 'home' || pl.kind === 'house') {
@@ -1230,13 +1802,13 @@ function buildPlaceFronts(scene) {
       const ped = add(new THREE.BoxGeometry(20.4, 1.5, 3), stoneMat, 0, 9.05, 1.5);
       ped.castShadow = true;
       add(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: texSign(pl.name, pl.color) }), 0, 9.05, 3.02);
-      add(new THREE.BoxGeometry(2.6, 3.4, 0.14), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 0, 1.7, 0.08);
+      add(new THREE.BoxGeometry(2.6, 3.4, 0.14), makeMat({ color: 0x6b4a2f }), 0, 1.7, 0.08);
     }
     scene.add(g);
     DETAILS.push(g);
     // маркер над входом — видно издалека, куда можно зайти
     const mc = pl.kind === 'bank' ? '#ffd23f' : pl.color;
-    const marker = new THREE.Mesh(markerGeo, new THREE.MeshLambertMaterial({ color: mc, emissive: mc, emissiveIntensity: 0.5 }));
+    const marker = new THREE.Mesh(markerGeo, makeMat({ color: mc, emissive: mc, emissiveIntensity: 0.5 }));
     marker.position.set(pl.door.x, pl.baseY + 4.2, pl.door.z);
     marker.userData.baseY = pl.baseY;
     scene.add(marker);
@@ -1246,7 +1818,7 @@ function buildPlaceFronts(scene) {
   // знаки заправок «АЗС» на столбе
   const signTex = texSign('АЗС', '#e8590c');
   for (const st of GAS) {
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 0.3), new THREE.MeshLambertMaterial({ color: 0x555a60 }));
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 0.3), makeMat({ color: 0x555a60 }));
     pole.position.set(st.signX, SH + 3.5, st.signZ);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.4), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
     sign.position.set(st.signX, SH + 7.2, st.signZ);
@@ -1309,7 +1881,8 @@ function buildInteriors(scene) {
       sign.position.set(cx, 3.3, z1 - 0.02);
       sign.rotation.y = Math.PI;
       scene.add(sign);
-      const keeper = makeCharacter(pl.color);                                                // продавец
+      const keeper = makeCharacter('k' + PLACES.indexOf(pl));
+      pl.keeper = keeper;                                                // продавец
       keeper.position.set(cx, 0, z1 - 1.5);
       keeper.rotation.y = Math.PI;
       keeper.traverse((o) => { o.castShadow = false; });
@@ -1350,13 +1923,13 @@ function buildInteriors(scene) {
           cash.add(boxGeo(cx + side + c * 0.7, 0.2 + lvl * 0.38, z1 - 1.0 - r * 0.55, 0.62, 0.1, 0.44), C('#f2e6b8'), nouv);
         }
       }
-      pl.cash = new THREE.Mesh(cash.build(), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0a2614 }));
+      pl.cash = new THREE.Mesh(cash.build(), makeMat({ vertexColors: true, emissive: 0x0a2614 }));
       scene.add(pl.cash);
     }
   }
   // материалы чуть «светятся», чтобы в комнатах было светло без дорогих ламп
-  const solidMesh = new THREE.Mesh(solid.build(), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2a2a }));
-  const floorMesh = new THREE.Mesh(floors.build(), new THREE.MeshLambertMaterial({ map: texWood(), emissive: 0x1a1208 }));
+  const solidMesh = new THREE.Mesh(solid.build(), makeMat({ vertexColors: true, emissive: 0x2a2a2a }));
+  const floorMesh = new THREE.Mesh(floors.build(), makeMat({ map: texWood(), emissive: 0x1a1208 }));
   floorMesh.receiveShadow = true;
   scene.add(solidMesh, floorMesh);
 }
@@ -1399,9 +1972,9 @@ function carBodyGeometry(color, taxi, police) {
   return geo;
 }
 
-function makeCarMesh(color, taxi, police) {
+function makeBoxCar(color, taxi, police) {
   const g = new THREE.Group();
-  if (!carMaterial.has('body')) carMaterial.set('body', new THREE.MeshLambertMaterial({ vertexColors: true }));
+  if (!carMaterial.has('body')) carMaterial.set('body', makeMat({ vertexColors: true }));
   const body = new THREE.Mesh(carBodyGeometry(color, taxi, police), carMaterial.get('body'));
   body.castShadow = true;
   g.add(body);
@@ -1421,12 +1994,12 @@ function makeCarMesh(color, taxi, police) {
   return g;
 }
 
-function makeCharacter(color) {
+function makeBoxCharacter(color) {
   const g = new THREE.Group();
-  const shirt = new THREE.MeshLambertMaterial({ color });
-  const skin = new THREE.MeshLambertMaterial({ color: 0xe0b48c });
-  const jeans = new THREE.MeshLambertMaterial({ color: 0x2d3e5e });
-  const hair = new THREE.MeshLambertMaterial({ color: 0x2b2118 });
+  const shirt = makeMat({ color });
+  const skin = makeMat({ color: 0xe0b48c });
+  const jeans = makeMat({ color: 0x2d3e5e });
+  const hair = makeMat({ color: 0x2b2118 });
   const box = (w, h, d, mat, x, y, z, parent = g) => {
     const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
@@ -1446,7 +2019,7 @@ function makeCharacter(color) {
   return g;
 }
 
-function animateCharacter(ch, phase, amount, inAir) {
+function animateBoxCharacter(ch, phase, amount, inAir) {
   const u = ch.userData;
   const s = Math.sin(phase) * 0.7 * amount;
   u.legL.rotation.x = inAir ? -0.4 : s;
@@ -1574,9 +2147,9 @@ const Peds = {
     const legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22); legGeo.translate(0, -0.4, 0);
     const torsoGeo = new THREE.BoxGeometry(0.5, 0.64, 0.3); torsoGeo.translate(0, 1.13, 0);
     const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); headGeo.translate(0, 1.62, 0);
-    this.legs = new THREE.InstancedMesh(legGeo, new THREE.MeshLambertMaterial(), n * 2);
-    this.torso = new THREE.InstancedMesh(torsoGeo, new THREE.MeshLambertMaterial(), n);
-    this.head = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial(), n);
+    this.legs = new THREE.InstancedMesh(legGeo, makeMat(), n * 2);
+    this.torso = new THREE.InstancedMesh(torsoGeo, makeMat(), n);
+    this.head = new THREE.InstancedMesh(headGeo, makeMat(), n);
     const col = new THREE.Color();
     const shirts = ['#d35400', '#2980b9', '#27ae60', '#8e44ad', '#f39c12', '#c0392b', '#ecf0f1', '#34495e', '#e84393', '#16a085'];
     const pants = ['#2d3e5e', '#3b3b3b', '#5a4632', '#1f2a36', '#6b6b6b'];
@@ -1586,13 +2159,24 @@ const Peds = {
       this.head.setColorAt(i, col.set(skins[(i * 3) % skins.length]));
       const pc = pants[(i * 7) % pants.length];
       this.legs.setColorAt(i * 2, col.set(pc)); this.legs.setColorAt(i * 2 + 1, col.set(pc));
-      this.list.push({ active: false, bx: 0, bz: 0, s: 0, dir: 1, speed: 1.3, x: 0, z: 0, ry: 0, phase: Math.random() * 6, cross: null, push: 0 });
+      this.list.push({ slot: -1, active: false, bx: 0, bz: 0, s: 0, dir: 1, speed: 1.3, x: 0, z: 0, ry: 0, phase: Math.random() * 6, cross: null, push: 0 });
     }
     for (const m of [this.legs, this.torso, this.head]) {
       m.frustumCulled = false;   // экземпляры разбросаны по городу — отсечение по рамке не работает
       m.castShadow = true;
       scene.add(m);
     }
+    // ближние пешеходы рисуются настоящими анимированными моделями (не больше GFX.charModels)
+    this.pool = [];
+    if (Assets.has(MODELS.people[0])) {
+      for (let i = 0; i < GFX.charModels; i++) {
+        const ch = makeCharacter('ped' + i);
+        ch.visible = false;
+        scene.add(ch);
+        this.pool.push({ ch, ped: null });
+      }
+    }
+    this.assignT = 0;
   },
   // точка на «тропинке» квартала по пройденному пути s
   pathPoint(bx, bz, s, out) {
@@ -1619,8 +2203,28 @@ const Peds = {
       return;
     }
   },
+  // Кому из пешеходов дать «полную» модель: ближайшим к камере, в пределах GFX.charLodDist
+  assignModels() {
+    if (!this.pool.length) return;
+    const cx = camera.position.x, cz = camera.position.z, r2 = GFX.charLodDist * GFX.charLodDist;
+    const d2 = (p) => (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz);
+    for (const sl of this.pool) {
+      if (sl.ped && (!sl.ped.active || d2(sl.ped) > r2 * 1.3)) { sl.ped.slot = -1; sl.ped = null; sl.ch.visible = false; }
+    }
+    const free = this.pool.filter((sl) => !sl.ped);
+    if (!free.length) return;
+    const cand = this.list.filter((p) => p.active && p.slot < 0 && d2(p) < r2).sort((a, b) => d2(a) - d2(b));
+    for (let k = 0; k < free.length && k < cand.length; k++) {
+      free[k].ped = cand[k];
+      cand[k].slot = this.pool.indexOf(free[k]);
+      free[k].ch.visible = true;
+    }
+  },
   update(dt) {
     const a = npcAnchor(), R = CONFIG.NPC.PED_RADIUS;
+    this.assignT -= dt;
+    if (this.assignT <= 0) { this.assignT = 0.25; this.assignModels(); }
+    const ZERO = this._zero || (this._zero = new THREE.Matrix4().makeScale(0, 0, 0));
     const m = this._m || (this._m = new THREE.Matrix4());
     const base = this._b || (this._b = new THREE.Matrix4());
     const local = this._l || (this._l = new THREE.Matrix4());
@@ -1684,6 +2288,16 @@ const Peds = {
       if (mdx * mdx + mdz * mdz > 1e-6) p.ry = lerpAngle(p.ry, Math.atan2(mdx, mdz), Math.min(1, dt * 10));
       p.phase += dt * p.speed * 5;
 
+      // этот пешеход нарисован полной моделью — простую фигурку прячем
+      if (p.slot >= 0) {
+        const ch = this.pool[p.slot].ch;
+        ch.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        ch.rotation.y = p.ry;
+        animateCharacter(ch, p.phase, p.speed / 4, false, dt);
+        this.torso.setMatrixAt(i, ZERO); this.head.setMatrixAt(i, ZERO);
+        this.legs.setMatrixAt(i * 2, ZERO); this.legs.setMatrixAt(i * 2 + 1, ZERO);
+        return;
+      }
       // матрицы экземпляров: тело с покачиванием и две ноги с шагом
       const y = groundHeight(p.x, p.z) + Math.abs(Math.sin(p.phase)) * 0.04;
       q.setFromAxisAngle(up, p.ry);
@@ -1713,7 +2327,7 @@ const Traffic = {
   init(scene) {
     for (let k = 0; k < CONFIG.NPC.TRAFFIC; k++) {
       const taxi = k % 2 === 0;   // половина ботов — жёлтые такси
-      const mesh = makeCarMesh(taxi ? '#f6c218' : CAR_COLORS[(k * 3) % CAR_COLORS.length], taxi);
+      const mesh = makeCarMesh(taxi ? '#f6c218' : CAR_COLORS[(k * 3) % CAR_COLORS.length], taxi, false, CAR_MODELS[(k * 3 + 1) % CAR_MODELS.length]);
       mesh.visible = false;
       scene.add(mesh);
       this.list.push({ active: false, mesh, x: 0, z: 0, y: 0, h: 0, speed: 0, steer: 0, wheelRot: 0, i: 0, k: 0, dir: 0, stuck: 0, cruise: 9 });
@@ -1837,7 +2451,7 @@ const game = { started: false, toastTimer: 0, pendingEnter: -1 };
 
 function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
-    const mesh = makeCarMesh(CAR_COLORS[id % CAR_COLORS.length], false);
+    const mesh = makeCarMesh(CAR_COLORS[id % CAR_COLORS.length], false, false, CAR_MODELS[id % CAR_MODELS.length]);
     scene.add(mesh);
     cars.push({ id, mesh, x: s.x, z: s.z, h: s.h, y: 0, speed: 0, steer: 0, wheelRot: 0, driver: null, tx: s.x, tz: s.z, th: s.h, tspeed: 0, tsteer: 0, fuel: 45 + ((id * 37) % 55) });
   });
@@ -1854,7 +2468,7 @@ function spawnPoint(slot) {
 
 function addRemotePlayer(id, slot, name) {
   if (players.has(id)) return players.get(id);
-  const char = makeCharacter(playerColor(slot));
+  const char = makeCharacter('p' + slot);
   const tag = makeNameTag(name, playerColor(slot));
   scene.add(char, tag);
   const sp = spawnPoint(slot);
@@ -2010,7 +2624,7 @@ function updateWalking(dt, ctl) {
   me.char.visible = true;
   me.char.position.set(me.x, me.y, me.z);
   me.char.rotation.y = me.ry;
-  animateCharacter(me.char, me.phase, Math.min(1, me.spd / 4), !me.onGround);
+  animateCharacter(me.char, me.phase, me.spd / 4, !me.onGround);
 }
 
 function updateCarPhysics(c, ctl, dt) {
@@ -2332,8 +2946,9 @@ function makePoliceMesh() {
   }
   const mesh = makeCarMesh('#f4f4f4', false, true);
   const bar = new THREE.BoxGeometry(0.55, 0.16, 0.32);
-  const r = new THREE.Mesh(bar, SIREN_RED); r.position.set(0.3, 1.6, -0.25);
-  const b = new THREE.Mesh(bar, SIREN_BLUE); b.position.set(-0.3, 1.6, -0.25);
+  const ry = (mesh.userData.roofY || 1.55) + 0.04;   // мигалки — на крыше модели
+  const r = new THREE.Mesh(bar, SIREN_RED); r.position.set(0.3, ry, -0.25);
+  const b = new THREE.Mesh(bar, SIREN_BLUE); b.position.set(-0.3, ry, -0.25);
   mesh.add(r, b);
   return mesh;
 }
@@ -2534,6 +3149,8 @@ function updateCamera(dt) {
   if (inside) cy = Math.min(cy, INTERIOR.H - 0.4);
   else cy = Math.max(cy, groundHeight(tx + dx * d, tz + dz * d) + 0.6);
   camera.position.set(tx + dx * d, cy, tz + dz * d);
+  // камера упёрлась в стену вплотную — прячем своего персонажа, чтобы он не закрывал экран
+  if (me.char && me.car < 0) me.char.visible = d > 1.5;
   camera.lookAt(tx, ty, tz);
 
   // солнце (и его тени) следует за игроком; свет издалека, чтобы небоскрёбы попадали в тень
@@ -3125,49 +3742,178 @@ const Sound = {
 };
 
 /* ================================================================
+ * 15б. СВЕТ, НЕБО И ПОСТЭФФЕКТЫ
+ * ПК: физическое небо (атмосфера), HDRI-окружение для отражений,
+ * мягкие тени, bloom (свечение), SSAO (затенение в углах), туман.
+ * Телефон: простое небо-градиент, обычные тени, без постэффектов
+ * (их можно включить галочками, но будет тяжелее).
+ * ================================================================ */
+// Последний проход: тонмаппинг ACES (как в кино) + перевод в sRGB
+const FinalShader = {
+  uniforms: { tDiffuse: { value: null }, exposure: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: [
+    'uniform sampler2D tDiffuse; uniform float exposure; varying vec2 vUv;',
+    'vec3 cdRRTFit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }',
+    'vec3 cdAces(vec3 c) {',
+    '  const mat3 inM = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));',
+    '  const mat3 outM = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));',
+    '  c *= exposure / 0.6; c = inM * c; c = cdRRTFit(c); c = outM * c; return clamp(c, 0.0, 1.0); }',
+    'void main() {',
+    '  vec3 c = cdAces(texture2D(tDiffuse, vUv).rgb);',
+    '  c = mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));',
+    '  gl_FragColor = vec4(c, 1.0); }',
+  ].join('\n'),
+};
+
+const Post = {
+  composer: null, ao: null, bloom: null,
+  build() {
+    this.dispose();
+    if (!(GFX.bloom || GFX.ao)) return;              // без эффектов — рисуем сразу на экран (быстрее)
+    const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio();
+    const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+    const c = new ADDONS.EffectComposer(renderer, rt);
+    if (GFX.ao) {
+      // SSAO сам рисует сцену и затемняет щели и углы
+      const ao = new ADDONS.SSAOPass(scene, camera, w, h);
+      ao.kernelRadius = 1.2;
+      ao.minDistance = 0.0001;
+      ao.maxDistance = 0.004;
+      c.addPass(ao);
+      this.ao = ao;
+    } else c.addPass(new ADDONS.RenderPass(scene, camera));
+    if (GFX.bloom) {
+      this.bloom = new ADDONS.UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.35, 0.55, 0.88);   // сила, радиус, порог
+      c.addPass(this.bloom);
+    }
+    const fin = new ADDONS.ShaderPass(FinalShader);
+    fin.material.toneMapped = false;            // тонмаппинг делаем сами в этом проходе
+    fin.uniforms.exposure.value = renderer.toneMappingExposure;
+    c.addPass(fin);
+    this.composer = c;
+  },
+  dispose() {
+    if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); }
+    this.composer = this.ao = this.bloom = null;
+  },
+  resize() { if (this.composer) this.build(); },
+  render() { if (this.composer) this.composer.render(FRAME_DT); else renderer.render(scene, camera); },
+};
+
+let fogObj = null;
+// Небо, окружение и свет — по режиму
+function setupLighting() {
+  const pc = GFX.mode === 'pc';
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = pc ? 0.58 : 1.0;
+  renderer.shadowMap.enabled = GFX.shadows;
+  renderer.shadowMap.type = pc ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  const sunDir = new THREE.Vector3(90, 170, 60).normalize();
+
+  if (pc && ADDONS.Sky) {
+    // физическое небо: рассеяние света в атмосфере (цвет зависит от положения солнца)
+    const sky = new ADDONS.Sky();
+    sky.scale.setScalar(5000);
+    const u = sky.material.uniforms;
+    u.turbidity.value = 3.2; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.8;
+    u.sunPosition.value.copy(sunDir);
+    scene.add(sky);
+    fogObj = new THREE.Fog(0xa9c2dc, GFX.fogNear, GFX.fogFar);
+  } else {
+    // простое небо: градиентная сфера вокруг камеры
+    const SKY_R = GFX.far * 0.9;
+    const skyGeo = new THREE.SphereGeometry(SKY_R, 24, 12);
+    const top = new THREE.Color(0x4a8fd6), bottom = new THREE.Color(0xd5e6f5), cols = [];
+    for (let i = 0; i < skyGeo.attributes.position.count; i++) {
+      const t = clamp(skyGeo.attributes.position.getY(i) / SKY_R, 0, 1);
+      const c = bottom.clone().lerp(top, Math.pow(t, 0.5)); cols.push(c.r, c.g, c.b);
+    }
+    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
+    sky.onBeforeRender = () => sky.position.copy(camera.position);
+    scene.add(sky);
+    scene.background = new THREE.Color(0xa9cfee);
+    fogObj = new THREE.Fog(0xbcd3e8, GFX.fogNear, GFX.fogFar);
+  }
+  scene.fog = GFX.fog ? fogObj : null;
+
+  // HDRI → окружение для физических материалов (отражения в стёклах и машинах)
+  if (pc && Assets.hdri) {
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(Assets.hdri).texture;
+    pm.dispose();
+  }
+
+  scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x5a5242, pc ? 0.35 : 0.8));
+  sun = new THREE.DirectionalLight(0xfff0d6, pc ? 1.9 : 1.15);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(GFX.shadowMap, GFX.shadowMap);
+  const r = pc ? 60 : 45;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 10, far: 420 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+}
+
+// Переключение галочек прямо в игре
+function applyGfxToggles() {
+  scene.fog = GFX.fog ? fogObj : null;
+  if (renderer.shadowMap.enabled !== GFX.shadows) {
+    renderer.shadowMap.enabled = GFX.shadows;
+    scene.traverse((o) => {                     // материалам нужно пересобраться
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
+    });
+  }
+  Post.build();
+  saveGfx();
+}
+
+// ---------- Панель настроек графики ----------
+function setupGfxPanel() {
+  const panel = $('gfx-panel');
+  const sync = () => {
+    $('gfx-pc').classList.toggle('active', GFX.mode === 'pc');
+    $('gfx-phone').classList.toggle('active', GFX.mode === 'phone');
+    for (const k of ['bloom', 'ao', 'fog', 'shadows']) $('gfx-' + k).checked = GFX[k];
+  };
+  const open = () => { sync(); panel.classList.remove('hidden'); $('gfx-note').textContent = ''; };
+  $('btn-gfx').addEventListener('click', open);
+  $('btn-gfx-menu').addEventListener('click', open);
+  $('gfx-close').addEventListener('click', () => panel.classList.add('hidden'));
+  for (const k of ['bloom', 'ao', 'fog', 'shadows']) {
+    $('gfx-' + k).addEventListener('change', (e) => { GFX[k] = e.target.checked; applyGfxToggles(); });
+  }
+  // режим меняет модели, текстуры и материалы — нужна перезагрузка страницы
+  const setMode = (mode) => {
+    if (mode === GFX.mode) return;
+    const pc = mode === 'pc';
+    GFX.mode = mode; GFX.bloom = pc; GFX.ao = pc;
+    saveGfx(); sync();
+    $('gfx-note').innerHTML = 'Режим применится после перезагрузки. ' +
+      (game.started && Net.mode !== 'offline' ? 'Внимание: ты выйдешь из комнаты. ' : '') +
+      '<button id="gfx-reload" class="btn small-btn">Перезагрузить</button>';
+    $('gfx-reload').addEventListener('click', () => location.reload());
+  };
+  $('gfx-pc').addEventListener('click', () => setMode('pc'));
+  $('gfx-phone').addEventListener('click', () => setMode('phone'));
+}
+
+/* ================================================================
  * 16. ЗАПУСК И ГЛАВНЫЙ ЦИКЛ
  * ================================================================ */
 function initThree() {
   if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
-  renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !IS_TOUCH || devicePixelRatio < 2, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, IS_TOUCH ? 1.5 : 2));
+  renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: GFX.mode === 'pc' || devicePixelRatio < 2, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GFX.pixelRatio));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xa9cfee);
-  // туман скрывает дальние кварталы — и красиво, и меньше нагрузка на глаз
-  scene.fog = new THREE.Fog(0xbcd3e8, 110, IS_TOUCH ? 380 : 480);
-
-  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, IS_TOUCH ? 420 : 520);
-
-  // небо: градиентная сфера
-  const SKY_R = (IS_TOUCH ? 420 : 520) * 0.9;   // меньше дальности камеры, иначе небо обрежется
-  const skyGeo = new THREE.SphereGeometry(SKY_R, 24, 12);
-  const top = new THREE.Color(0x4a8fd6), bottom = new THREE.Color(0xd5e6f5), cols = [];
-  for (let i = 0; i < skyGeo.attributes.position.count; i++) {
-    const t = clamp(skyGeo.attributes.position.getY(i) / SKY_R, 0, 1);
-    const c = bottom.clone().lerp(top, Math.pow(t, 0.5)); cols.push(c.r, c.g, c.b);
-  }
-  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
-  sky.onBeforeRender = () => sky.position.copy(camera.position);   // небо всегда вокруг камеры
-  scene.add(sky);
-
-  scene.add(new THREE.HemisphereLight(0xe3efff, 0x6a6250, 0.8));
-  sun = new THREE.DirectionalLight(0xfff1d8, 1.15);
-  sun.castShadow = true;
-  const sm = IS_TOUCH ? 1024 : 2048;
-  sun.shadow.mapSize.set(sm, sm);
-  Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 420 });
-  sun.shadow.bias = -0.0008;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
+  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, GFX.far);
+  setupLighting();                  // небо, HDRI, солнце и тени — по режиму графики (раздел 15б)
 
   WHEEL_GEO = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
-  TIRE_MAT = new THREE.MeshLambertMaterial({ color: 0x15171a });
+  TIRE_MAT = makeMat({ color: 0x15171a });
 
   buildCity(scene);
   buildPlaceFronts(scene);
@@ -3180,7 +3926,7 @@ function initThree() {
   Police.init(scene);
   Heist.load();
 
-  me.char = makeCharacter(playerColor(0));
+  me.char = makeCharacter('p0');
   scene.add(me.char);
   me.char.visible = false;
 
@@ -3194,8 +3940,11 @@ function initThree() {
   window.addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    Post.resize();
     UI.drawJoystick();
   });
+  Post.build();
+  updateLODs();
   camYaw = 0.8; camPitch = 0.5;
 }
 
@@ -3207,10 +3956,10 @@ function startGame() {
   if (IS_TOUCH) { $('touch').classList.remove('hidden'); UI.drawJoystick(); }
   const sp = spawnPoint(me.slot);
   me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0; me.car = -1; me.inside = -1;
-  me.ry = Math.atan2(-me.x, -me.z);
+  me.ry = Math.atan2(me.x, me.z);       // лицом к магазину, камера — со стороны улицы
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   scene.remove(me.char);
-  me.char = makeCharacter(playerColor(me.slot));
+  me.char = makeCharacter('p' + me.slot);
   scene.add(me.char);
   Heist.reset();
   UI.updateTouchButtons();
@@ -3245,6 +3994,7 @@ function loop() {
   const dt = Math.min((t - lastTime) / 1000, 0.05);
   lastTime = t;
   clockT += dt;
+  FRAME_DT = dt;
 
   if (game.started) {
     const ctl = readControls();
@@ -3280,7 +4030,7 @@ function loop() {
       p.char.position.set(p.x, p.y, p.z);
       p.char.rotation.y = p.ry;
       p.phase += dt * p.spd * 2.2;
-      animateCharacter(p.char, p.phase, Math.min(1, p.spd / 4), false);
+      animateCharacter(p.char, p.phase, p.spd / 4, false);
       const at = inCar ? cars[p.car] : p;
       p.tag.position.set(at.x, (inCar ? at.y + 2.4 : p.y + 2.3), at.z);
     }
@@ -3292,6 +4042,8 @@ function loop() {
     Heist.update(dt);
     Police.update(dt);
     RemotePolice.update(dt);
+    // продавец «дышит» (анимация idle), только когда ты в его магазине
+    if (me.inside >= 0 && PLACES[me.inside].keeper) animateCharacter(PLACES[me.inside].keeper, 0, 0, false, dt);
     // маркеры магазинов покачиваются и вращаются
     placeMarkers.forEach((mk, i) => { mk.rotation.y = clockT * 1.5; mk.position.y = (mk.userData.baseY || 0) + 4.2 + Math.sin(clockT * 2 + i) * 0.25; });
 
@@ -3317,8 +4069,8 @@ function loop() {
   loop.prev = t;
   updateWater();
   detailTimer -= dt;
-  if (detailTimer <= 0) { detailTimer = 0.3; updateDetails(); }
-  renderer.render(scene, camera);
+  if (detailTimer <= 0) { detailTimer = 0.3; updateDetails(); updateLODs(); }
+  Post.render();
 }
 
 function setupMenu() {
@@ -3340,12 +4092,20 @@ function setupMenu() {
   if (room) { $('code-input').value = room.toUpperCase().slice(0, CONFIG.CODE_LENGTH); UI.status('Код подставлен — нажми «Подключиться».', 'ok'); }
 }
 
-// Ждём загрузки Three.js (на случай, если сработал запасной CDN)
-(function boot(tries) {
-  if (window.THREE) { initThree(); setupMenu(); loop(); return; }
-  if (tries > 100) { UI.status('Не удалось загрузить Three.js. Проверь интернет и обнови страницу.', 'error'); UI.setBusy(true); return; }
-  setTimeout(() => boot(tries + 1), 100);
-})(0);
+// Запуск: загружаем модели (с прогрессом), строим город, показываем меню
+(async function boot() {
+  const bar = $('load-bar'), txt = $('load-text');
+  try {
+    await Assets.loadAll((p) => { bar.style.width = Math.round(p * 100) + '%'; txt.textContent = 'ЗАГРУЗКА МОДЕЛЕЙ… ' + Math.round(p * 100) + '%'; });
+  } catch (e) { console.warn(e); }
+  txt.textContent = 'СТРОИМ ГОРОД…';
+  await new Promise((r) => setTimeout(r, 30));
+  initThree();
+  setupMenu();
+  setupGfxPanel();
+  loop();
+  $('loading').classList.add('hidden');
+})();
 </script>
 </body>
 </html>
