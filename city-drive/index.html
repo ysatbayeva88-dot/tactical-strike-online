@@ -165,6 +165,9 @@
   /* ---------- Здоровье, гардероб, автосалон ---------- */
   #hp-box { display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; }
   #hp-box span { color: #ff5a6e; }
+  #hp-box .nb { width: 38px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  #food-bar { height: 100%; background: #f0a830; } #sleep-bar { height: 100%; background: #9f8cff; }
+  #clock { margin-left: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #hp { width: 80px; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; }
   #hp-bar { height: 100%; width: 100%; background: #ff5a6e; transition: width 0.3s; }
   #hp-box.low { animation: blink 0.8s infinite; }
@@ -441,7 +444,8 @@
     <div id="money-box" class="panel"><span id="money">$ 0</span><span id="money-gain"></span></div>
     <div id="mission" class="panel hidden"></div>
     <div id="heist" class="panel hidden"></div>
-    <div id="hp-box" class="panel"><span>❤</span><div id="hp"><div id="hp-bar"></div></div><b id="hp-val">100</b></div>
+    <div id="hp-box" class="panel"><span>❤</span><div id="hp"><div id="hp-bar"></div></div><b id="hp-val">100</b>
+      <span>🍔</span><div class="nb"><div id="food-bar"></div></div><span>💤</span><div class="nb"><div id="sleep-bar"></div></div><b id="clock">09:00</b></div>
     <div id="en-box" class="panel hidden"><span>⚡</span><div id="en"><div id="en-bar"></div></div></div>
     <div id="mods-line" class="panel hidden"></div>
   </div>
@@ -553,6 +557,7 @@
       <button data-dest="guns">Оружие</button>
       <button data-dest="clothes">Одежда</button>
       <button data-dest="cars">Автосалон</button>
+      <button data-dest="school">Школа</button>
       <button data-dest="beach">Пляж</button>
       <button data-dest="mount">Горы</button>
       <button data-dest="clear" class="ghost">Сбросить</button>
@@ -578,6 +583,7 @@
     <button id="pause-arsenal" class="btn">Оружие и моды</button>
     <button id="pause-wardrobe" class="btn">Гардероб</button>
     <button id="pause-car" class="btn">Моя машина</button>
+    <button id="pause-jobs" class="btn">Работа</button>
     <button id="pause-gfx" class="btn ghost">Настройки графики</button>
     <button id="pause-exit" class="btn ghost">Выйти в главное меню</button>
   </div>
@@ -1049,6 +1055,7 @@ const CONFIG = {
     { block: [3, 7], side: -1, kind: 'bank', name: 'Банк',        color: '#1f4e79' },
     { block: [4, 7], side: -1, kind: 'guns', name: 'Оружие',      color: '#9b1d20' },   // оружейный магазин
     { block: [2, 8], side: -1, kind: 'cars', name: 'Автосалон',   color: '#c0392b' },   // автосалон
+    { block: [3, 8], side: -1, kind: 'school', name: 'Школа',      color: '#2e7d32' },   // школа (работа учителем)
     { block: [2, 7], side: -1, kind: 'home', name: 'Дом 7',       color: '#a0604a' },
     { block: [4, 5], side: 1,  kind: 'home', name: 'Дом 15',      color: '#6d7f8c' },
     { block: [1, 6], side: -1, kind: 'home', name: 'Дом 21',      color: '#8a6d4f' },
@@ -2280,8 +2287,10 @@ function buildCity(scene) {
   parkMat.map.repeat.set(1, 1); parkMat.map.needsUpdate = true;
   const parkMesh = new THREE.Mesh(parks.build(), parkMat);
   parkMesh.receiveShadow = true;
-  const stoneMesh = new THREE.Mesh(stone.build(), makeMat({ map: texFacade(), vertexColors: true }));
-  const glassMesh = new THREE.Mesh(glass.build(), makeMat({ map: texGlass(), vertexColors: true, roughness: 0.18, metalness: 0.55, envMapIntensity: 1.2 }));
+  // emissiveMap — светящиеся окна ночью (днём emissive чёрный, раздел 14г)
+  const stoneMesh = new THREE.Mesh(stone.build(), makeMat({ map: texFacade(), vertexColors: true, emissiveMap: DayNight.windowsTex(false), emissive: 0x000000 }));
+  const glassMesh = new THREE.Mesh(glass.build(), makeMat({ map: texGlass(), vertexColors: true, roughness: 0.18, metalness: 0.55, envMapIntensity: 1.2, emissiveMap: DayNight.windowsTex(true), emissive: 0x000000 }));
+  CITY_MATS.push(stoneMesh.material, glassMesh.material);
   stoneMesh.castShadow = stoneMesh.receiveShadow = glassMesh.castShadow = glassMesh.receiveShadow = true;
   scene.add(slabMesh, parkMesh, stoneMesh, glassMesh);
 
@@ -2342,7 +2351,7 @@ function buildCity(scene) {
   const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 5, 5); poleGeo.translate(0, 2.5 + SH, 0);
   const headGeo = new THREE.BoxGeometry(0.35, 0.18, 0.6); headGeo.translate(0, 5 + SH, 0);
   const poles = new THREE.InstancedMesh(poleGeo, makeMat({ color: 0x2f4a3a }), lampPos.length);
-  const heads = new THREE.InstancedMesh(headGeo, makeMat({ color: 0xf2efe0, emissive: 0x333322 }), lampPos.length);
+  const heads = new THREE.InstancedMesh(headGeo, LAMP_MAT = makeMat({ color: 0xf2efe0, emissive: 0x333322 }), lampPos.length);   // ночью фонари горят
   lampPos.forEach(([x, z], k) => {
     m.compose(v.set(x, 0, z), q.identity(), s.set(1, 1, 1));
     poles.setMatrixAt(k, m); heads.setMatrixAt(k, m);
@@ -2564,7 +2573,7 @@ function updateWater() {
  * ================================================================ */
 const INTERIOR = { W: 16, D: 12, H: 4.5, X0: 2000, Z0: 2000, GAP: 60 };
 // размеры зданий по типу: [ширина, глубина, высота]
-const PLACE_SIZE = { shop: [14, 12, 9], guns: [14, 12, 9], clothes: [14, 12, 9], cars: [20, 14, 9], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
+const PLACE_SIZE = { shop: [14, 12, 9], guns: [14, 12, 9], clothes: [14, 12, 9], cars: [20, 14, 9], school: [20, 14, 10], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
 const GAS = [];          // заправки: {x, z, w, d} — зона, где можно заправиться
 let placeMarkers = [];
 // Мелкие детали (фасады, маркеры, знаки АЗС): дальше DETAIL_DIST от камеры их прячем —
@@ -2671,8 +2680,8 @@ function buildPlaceFronts(scene) {
       const wx = pl.fx + lx * Math.cos(rot) + lz * pl.nx, wz = pl.fz - lx * Math.sin(rot) + lz * pl.nz;
       BOXES.push({ minX: wx - w / 2, maxX: wx + w / 2, minZ: wz - d / 2, maxZ: wz + d / 2, h });
     };
-    if (pl.kind === 'shop' || pl.kind === 'guns' || pl.kind === 'clothes' || pl.kind === 'cars') {
-      add(new THREE.BoxGeometry(pl.kind === 'cars' ? 18 : 12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
+    if (pl.kind === 'shop' || pl.kind === 'guns' || pl.kind === 'clothes' || pl.kind === 'cars' || pl.kind === 'school') {
+      add(new THREE.BoxGeometry(pl.kind === 'cars' || pl.kind === 'school' ? 18 : 12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
       add(new THREE.BoxGeometry(2.2, 2.7, 0.14), doorMat, 0, 1.35, 0.1);                       // дверь
       const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), makeMat({ color: pl.color }), 0, 3.6, 0.85);
       awning.rotation.x = 0.25; awning.castShadow = true;
@@ -2819,6 +2828,19 @@ function buildInteriors(scene) {
       keeper.rotation.y = Math.PI;
       keeper.traverse((o) => { o.castShadow = false; });
       scene.add(keeper);
+    } else if (pl.kind === 'school') {
+      // класс: доска, учительский стол, парты со стульями, окна
+      deco(cx, 2.1, z1 - 0.06, 7, 2.2, 0.08, C('#1f4d2e'));                                   // доска
+      deco(cx, 0.95, z1 - 0.08, 7.2, 0.08, 0.15, C('#c9b48e'));
+      wallBox(cx - 1.4, z1 - 2.9, cx + 1.4, z1 - 2.1, 0.8, C('#6b4a2f'));                     // учительский стол
+      for (let i = 0; i < 6; i++) {
+        const sx = cx - 3 + (i % 3) * 3, sz = cz - 2.2 + Math.floor(i / 3) * 2.4;
+        wallBox(sx - 0.6, sz + 0.35, sx + 0.6, sz + 0.95, 0.7, C('#d9c7a2'));                  // парта
+        deco(sx, 0.22, sz - 0.1, 0.45, 0.44, 0.45, C('#3d6fa5'));                              // стул
+      }
+      for (const wz of [cz - 3, cz + 1]) { deco(x0 + 0.02, 2.2, wz, 0.04, 1.4, 2.2, C('#bfe0f5')); deco(x1 - 0.02, 2.2, wz, 0.04, 1.4, 2.2, C('#bfe0f5')); }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.9), new THREE.MeshBasicMaterial({ map: texSign('Урок', '#2e7d32') }));
+      sign.position.set(cx, 3.65, z1 - 0.03); sign.rotation.y = Math.PI; scene.add(sign);
     } else if (pl.kind === 'home' || pl.kind === 'house') {
       // квартира / дом: диван, столик, ТВ, кровать, кухня, ковёр, растение
       deco(cx - 1, 0.015, cz, 6, 0.02, 4, accent.clone().lerp(C('#ffffff'), 0.5));            // ковёр
@@ -3378,8 +3400,8 @@ const Bldg = {
   servicesMenu() {
     const b = this.cur;
     this.showTalk(b.name, 'Наши услуги для гостей и посетителей:', [
-      { label: 'Ресторан — $30 (+40 ❤)', fn: () => this.service(30, () => Health.add(40), 'Ужин в ресторане был великолепен!') },
-      { label: 'Спа — $80 (здоровье 100)', fn: () => this.service(80, () => { Health.hp = 100; Health.save(); }, 'Массаж и сауна. Ты как новенький!') },
+      { label: 'Ресторан — $30 (сытость +60)', fn: () => this.service(30, () => Life.eat(30), 'Ужин в ресторане был великолепен!') },
+      { label: 'Спа — $80 (здоровье 100, бодрость +40)', fn: () => this.service(80, () => { Health.hp = 100; Health.save(); Life.energy = Math.min(100, Life.energy + 40); Life.save(); }, 'Массаж и сауна. Ты как новенький!') },
       { label: 'Парковка — $20 (подать машину ко входу)', fn: () => this.service(20, () => Garage.call({ x: b.door.x, z: b.door.z + b.nz * 3.5, h: Math.PI / 2 }, true), 'Ваша машина ждёт у входа.', () => !!Garage.sel) },
       { label: 'Назад', fn: () => this.talk() },
     ]);
@@ -3428,9 +3450,9 @@ function sleepNow() {
   const fade = $('fade');
   fade.classList.add('on');
   setTimeout(() => fade.classList.remove('on'), 900);
-  Health.hp = 100; Health.save();
+  Life.sleep();                                   // бодрость 100, хозяин — до утра
   if (Heist.state === 'wanted') Heist.end(true);
-  else UI.toast('Ты отлично выспался! Здоровье 100. Zzz…', 2.5);
+  else UI.toast('Ты отлично выспался! ' + DayNight.clock() + ', день ' + DayNight.day + '. Zzz…', 2.5);
   Sound.win();
 }
 
@@ -3446,7 +3468,7 @@ const Property = {
   // точки внутри жилья (у всех квартир и домов одна планировка, раздел 5)
   pts(pl) {
     const { W, D } = INTERIOR, x0 = pl.ix - W / 2, x1 = pl.ix + W / 2, z0 = pl.iz - D / 2, z1 = pl.iz + D / 2;
-    return { bed: { x: x1 - 2.2, z: z1 - 2.9 }, closet: { x: x0 + 1.5, z: z0 + 2.1 }, garage: { x: pl.ix + 3, z: z0 + 1.1 } };
+    return { bed: { x: x1 - 2.2, z: z1 - 2.9 }, closet: { x: x0 + 1.5, z: z0 + 2.1 }, garage: { x: pl.ix + 3, z: z0 + 1.1 }, fridge: { x: x0 + 5.7, z: z1 - 1.5 } };
   },
   // что можно сделать здесь (для кнопки «действие»)
   action() {
@@ -3455,7 +3477,11 @@ const Property = {
     const price = PROPERTY_PRICE[pl.kind], what = pl.kind === 'home' ? 'квартиру' : 'дом';
     if (!this.isMine(pl)) return { btn: 'КУПИТЬ', text: 'купить ' + what + ' за $' + fmt(price), fn: () => this.offer(pl) };
     const p = this.pts(pl), near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) < r;
-    if (near(p.bed, 2.2)) return { btn: 'СПАТЬ', text: 'поспать (здоровье 100)', fn: () => sleepNow() };
+    if (near(p.bed, 2.2)) return { btn: 'СПАТЬ', text: 'поспать (бодрость и здоровье 100)', fn: () => sleepNow() };
+    if (near(p.fridge, 1.6)) return { btn: 'ПОЕСТЬ', text: 'перекусить из холодильника', fn: () => {
+      if (performance.now() < Life.fridgeT) return UI.toast('Холодильник пуст — продукты привезут через минуту', 2);
+      Life.fridgeT = performance.now() + 60000; Life.eat(25); Sound.coin(); UI.toast('Вкусный домашний обед! Сытость ' + Math.round(Life.food), 2);
+    } };
     if (near(p.closet, 1.7)) return { btn: 'ГАРДЕРОБ', text: 'открыть шкаф с одеждой', fn: () => Wardrobe.open('wardrobe') };
     if (near(p.garage, 1.6)) return { btn: 'ГАРАЖ', text: 'подать свою машину к дому', fn: () => { if (Garage.call({ x: pl.door.x + pl.nx * 5, z: pl.door.z + pl.nz * 5, h: pl.nz !== 0 ? Math.PI / 2 : 0 }, true)) UI.toast('Машина выехала из гаража и ждёт у дома', 2.5); } };
     return null;
@@ -3780,7 +3806,17 @@ const Peds = {
     const up = this._up || (this._up = new THREE.Vector3(0, 1, 0));
     const tmp = this._t || (this._t = { x: 0, z: 0 });
 
+    // ночью на улицах вдвое меньше людей: лишние уходят, когда их никто не видит
+    const lim = Math.ceil(this.list.length * (1 - 0.5 * DayNight.night()));
     this.list.forEach((p, i) => {
+      if (i >= lim) {
+        if (p.active && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 35) p.active = false;
+        if (!p.active) {
+          this.torso.setMatrixAt(i, ZERO); this.head.setMatrixAt(i, ZERO);
+          this.legs.setMatrixAt(i * 2, ZERO); this.legs.setMatrixAt(i * 2 + 1, ZERO);
+          return;
+        }
+      }
       if (!p.active) this.spawn(p, false);
       else if (Math.hypot(p.x - a.x, p.z - a.z) > R + 20) this.spawn(p, true);   // ушёл далеко — новый рядом
       const ox = p.x, oz = p.z;
@@ -4223,7 +4259,7 @@ function updateWalking(dt, ctl) {
   let mz = fwdZ * ctl.moveY + rightZ * ctl.moveX;
   const len = Math.hypot(mx, mz);
   if (len > 1) { mx /= len; mz /= len; }
-  const speed = (ctl.run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * Mods.runMul();
+  const speed = (ctl.run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * Mods.runMul() * Life.speedMul();   // усталость замедляет
   const moving = len > 0.1;
 
   me.x += mx * speed * dt;
@@ -4450,6 +4486,7 @@ function enterPlace(pl) {
     : pl.kind === 'guns' ? 'Оружейный магазин! Подойди к прилавку'
     : pl.kind === 'clothes' ? 'Магазин одежды: подойди к прилавку'
     : pl.kind === 'cars' ? 'Автосалон! Выбери машину у прилавка'
+    : pl.kind === 'school' ? 'Школа: учительский стол — у доски'
     : pl.kind === 'bld' ? pl.name + ': ресепшн справа, лифт в глубине слева'
     : 'Добро пожаловать в «' + pl.name + '»!';
   if (Heist.state === 'wanted' && pl.kind !== 'bank') msg = 'Прячься! Через ' + CONFIG.HEIST.HIDE_TIME + ' с полиция потеряет след';
@@ -4505,6 +4542,7 @@ function onExtraPressed() {
   else if (Arsenal.atCounter()) Arsenal.open(true);
   else if (Bldg.canTalk()) Bldg.talk();
   else if (Interact.get()) Interact.get().fn();
+  else if (Jobs.atDesk()) Jobs.lesson();
   else if (Wardrobe.atCounter()) Wardrobe.open('shop');
   else if (Garage.atCounter()) Garage.open();
   else if (Counter.here()) Counter.open(Counter.here());
@@ -5433,6 +5471,11 @@ const Net = {
       case 'fx':                        // удар супергероя гостя — показать у себя и разослать остальным
         if (isFinite(d.x) && isFinite(d.z)) { Hero.shock(+d.x, groundHeight(+d.x, +d.z), +d.z, false); this.broadcast({ t: 'fx', k: d.k, x: d.x, z: d.z, id }); }
         break;
+      case 'mdl': {                     // гость начал смену такси — его машина становится такси
+        const c = cars[d.car];
+        if (c && c.driver === id) setCarModel(c, d.mdl | 0);
+        break;
+      }
       case 'call': {                    // игрок вызвал свою машину (автосалон)
         const c = cars[d.car];
         if (c && c.driver === null && isFinite(d.x) && isFinite(d.z)) Garage.place(c, +d.x, +d.z, +d.h || 0, d.mdl | 0, id);
@@ -5494,6 +5537,7 @@ const Net = {
       case 'w':
         this.applyPlayers(d.p);
         this.applyCars(d.c, false);
+        if (isFinite(d.tm)) { DayNight.t = +d.tm; DayNight.day = d.dy | 0 || 1; }     // время суток — как у хозяина
         break;
       case 'grant':
         game.pendingEnter = -1;
@@ -5611,7 +5655,7 @@ const Net = {
     if (this.sendTimer > 0) return;
     this.sendTimer = 1 / CONFIG.NET_RATE;
     if (this.mode === 'host') {
-      if (this.clients.size) this.broadcast({ t: 'w', p: this.playersSnapshot(), c: this.carsSnapshot() });
+      if (this.clients.size) this.broadcast({ t: 'w', p: this.playersSnapshot(), c: this.carsSnapshot(), tm: Math.round(DayNight.t * 10) / 10, dy: DayNight.day });
     } else {
       const r2 = (v) => Math.round(v * 100) / 100;
       const msg = { t: 's', x: r2(me.x), y: r2(me.y), z: r2(me.z), ry: r2(me.ry), spd: r2(me.spd), car: me.car, w: Heist.state !== 'idle' ? 1 : 0, m: Heist.money, h: Math.round(Health.hp), dd: Combat.dead ? 1 : 0 };
@@ -5862,7 +5906,7 @@ const UI = {
       g.beginPath(); g.arc(px, pz, 8, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#fff'; g.fillText(letter, px, pz + 0.5);
     };
-    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' || Property.owned.has(s.name) ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
+    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' || Property.owned.has(s.name) ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'school' ? 'У' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     // машины игроков (свободные — светлые)
     for (const car of cars) {
@@ -5965,6 +6009,7 @@ const UI = {
     else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
     else if (Bldg.canTalk()) { extra = 'ПОГОВОРИТЬ'; extraText = '<kbd>F</kbd>поговорить с администратором'; }
     else if (Interact.get()) { const ia = Interact.get(); extra = ia.btn; extraText = '<kbd>F</kbd>' + ia.text; }
+    else if (Jobs.atDesk()) { extra = 'УРОК'; extraText = '<kbd>F</kbd>провести урок (работа учителем)'; }
     else if (Wardrobe.atCounter()) { extra = 'ОДЕЖДА'; extraText = '<kbd>F</kbd>выбрать одежду'; }
     else if (Garage.atCounter()) { extra = 'АВТОСАЛОН'; extraText = '<kbd>F</kbd>купить машину'; }
     else if (Counter.here()) { extra = 'ПРИЛАВОК'; extraText = FOOD[Counter.here().name] ? '<kbd>F</kbd>еда и заказы' : '<kbd>F</kbd>взять заказ на доставку'; }
@@ -5991,7 +6036,7 @@ const UI = {
     if (me.inside >= 0) {
       const pl = PLACES[me.inside];
       placeBox.textContent = pl.kind === 'bank' ? 'Банк' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
-        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : pl.kind === 'clothes' ? 'Магазин одежды' : pl.kind === 'cars' ? 'Автосалон'
+        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : pl.kind === 'clothes' ? 'Магазин одежды' : pl.kind === 'cars' ? 'Автосалон' : pl.kind === 'school' ? 'Школа'
         : pl.kind === 'bld' ? (IS_TOUCH ? pl.name.replace(/^[^«]*/, '') + ' · эт. ' + (Bldg.floor + 1) + '/' + (Bldg.cur ? Bldg.cur.floors : 1)   // на телефоне — коротко
           : pl.name + ' · этаж ' + (Bldg.floor + 1) + ' из ' + (Bldg.cur ? Bldg.cur.floors : 1)) : 'Магазин «' + pl.name + '»';
       placeBox.classList.remove('hidden');
@@ -6007,7 +6052,7 @@ const UI = {
     const hs = Heist.status(), hb = $('heist');
     hb.classList.toggle('hidden', !hs);
     if (hs) hb.textContent = hs;
-    const ms = Mission.status(), mb = $('mission');
+    const ms = Mission.status() || Taxi.status(), mb = $('mission');
     mb.classList.toggle('hidden', !ms);
     if (ms) mb.textContent = ms;
     $('money').textContent = '$ ' + fmt(Heist.money);
@@ -6015,6 +6060,10 @@ const UI = {
     $('en-box').classList.toggle('hidden', !Hero.active);
     if (Hero.active) $('en-bar').style.width = Math.round(Hero.energy) + '%';
     if (IS_TOUCH && Hero.active) { const st = Hero.slamCD > 0 ? Math.ceil(Hero.slamCD) + ' с' : 'УДАР'; if ($('btn-slam').textContent !== st) $('btn-slam').textContent = st; }
+    const fv = Math.round(Life.food), sv = Math.round(Life.energy), cl = (DayNight.night() > 0.5 ? '🌙 ' : '☀ ') + DayNight.clock();
+    if (fv !== this._fv) { this._fv = fv; $('food-bar').style.width = fv + '%'; }
+    if (sv !== this._sv) { this._sv = sv; $('sleep-bar').style.width = sv + '%'; }
+    if (cl !== this._cl) { this._cl = cl; $('clock').textContent = cl; }
     const hpv = Math.round(Health.hp);
     if (hpv !== this._hp) { this._hp = hpv; $('hp-bar').style.width = hpv + '%'; $('hp-val').textContent = hpv; $('hp-box').classList.toggle('low', hpv < 30); }
     // оружие в руках и активные моды (тексты меняем, только когда они поменялись)
@@ -6341,7 +6390,7 @@ const FullMap = {
     for (const s of PLACES) {
       if (s.dyn) continue;
       if (s.kind === 'house') icon(s.door.x, s.door.z, Property.owned.has(s.name) ? '#c9a227' : s.color, 'Д', Property.owned.has(s.name) ? 'Мой дом' : '');
-      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' || s.kind === 'clothes' || s.kind === 'cars' ? s.name : '');
+      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'school' ? 'У' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' || s.kind === 'clothes' || s.kind === 'cars' || s.kind === 'school' ? s.name : '');
     }
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
     // полиция и другие игроки
@@ -6393,6 +6442,7 @@ const PauseMenu = {
       ['Доставок', d.deliveries],
       ['Заработано всего', '$ ' + fmt(d.earned)],
       ['Вырубил / выбыл', (d.kills || 0) + ' / ' + (d.deaths || 0)],
+      ['Уроков / поездок такси', (d.lessons || 0) + ' / ' + (d.fares || 0)],
     ];
     $('pause-stats').innerHTML = rows.map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
     $('pause-mission').textContent = Mission.active ? Mission.status() : '';
@@ -6430,7 +6480,7 @@ function setupNavUI() {
     if (k === 'clear') { Nav.clear(); FullMap.draw(); return; }
     let d = null;
     if (k === 'bank') d = { place: Heist.bank() };
-    else if (k === 'guns' || k === 'clothes' || k === 'cars') d = { place: PLACES.find((p) => p.kind === k) };
+    else if (k === 'guns' || k === 'clothes' || k === 'cars' || k === 'school') d = { place: PLACES.find((p) => p.kind === k) };
     else if (k === 'gas') { const st = nearestOf(GAS); d = st && { x: st.x, z: st.z, label: 'Заправка' }; }
     else if (k === 'shop') { const s = nearestOf(PLACES.filter((p) => p.kind === 'shop').map((p) => ({ x: p.door.x, z: p.door.z, p }))); d = s && { place: s.p }; }
     else if (k === 'beach') d = { x: (BEACH_X + SHORE_X) / 2, z: nodeZ(6) + 15, label: 'Пляж' };
@@ -6442,6 +6492,7 @@ function setupNavUI() {
   $('pause-arsenal').addEventListener('click', () => { PauseMenu.hide(); Arsenal.open(Arsenal.atCounter()); });
   $('pause-wardrobe').addEventListener('click', () => { PauseMenu.hide(); Wardrobe.open('wardrobe'); });
   $('pause-car').addEventListener('click', () => { PauseMenu.hide(); Garage.call(); });
+  $('pause-jobs').addEventListener('click', () => { PauseMenu.hide(); Jobs.menu(); });
   // гардероб / магазин одежды
   $('wr-close').addEventListener('click', () => Wardrobe.close());
   $('wardrobe').addEventListener('click', (e) => {
@@ -6534,7 +6585,7 @@ const Health = {
   },
   faint() { Combat.die('Ты потерял(а) сознание'); },
   update(dt) {
-    this.hp = Math.max(0.5, this.hp - dt / 45);          // голод: −1 в 45 секунд (но не до нуля)
+    // здоровье само больше не уходит: при нулевой сытости его отнимает голод (раздел 14г)
     this.saveT -= dt;
     if (this.saveT <= 0) { this.saveT = 10; this.save(); }
   },
@@ -6562,15 +6613,15 @@ const Counter = {
     }
     if (Mission.canTake()) opts.push({ label: 'Взять заказ на доставку', fn: () => { Bldg.closeTalk(); Mission.take(); } });
     opts.push({ label: 'Пока!', fn: () => Bldg.closeTalk() });
-    const text = FOOD[pl.name] ? 'Что будете заказывать? Еда восстанавливает здоровье (сейчас ' + Math.round(Health.hp) + ').'
+    const text = FOOD[pl.name] ? 'Что будете заказывать? Еда утоляет голод (сытость ' + Math.round(Life.food) + ') и немного лечит.'
       : 'Здравствуйте! Можем дать заказ на доставку.';
     Bldg.showTalk('«' + pl.name + '»', text, opts);
   },
   eat(name, price, hp) {
     if (Heist.money < price) return Bldg.say('Не хватает денег: нужно $' + price + '.');
     addMoney(-price); Sound.coin();
-    Health.add(hp);
-    Bldg.say('Вкусно! ' + name + ' съеден. Здоровье: ' + Math.round(Health.hp) + '.');
+    Life.eat(hp);
+    Bldg.say('Вкусно! ' + name + ' съеден. Сытость: ' + Math.round(Life.food) + ', здоровье: ' + Math.round(Health.hp) + '.');
   },
 };
 
@@ -6767,6 +6818,265 @@ const Garage = {
 };
 
 /* ================================================================
+ * 14г. ЖИЗНЬ ПЕРСОНАЖА: СЫТОСТЬ, БОДРОСТЬ, ДЕНЬ И НОЧЬ, РАБОТЫ
+ * Сытость падает со временем, на нуле уходит здоровье. Бодрость падает
+ * медленнее; когда она кончается — персонаж замедляется и засыпает прямо
+ * на месте. Время в игре идёт в 60 раз быстрее (сутки — 24 минуты); его
+ * считает хозяин комнаты и рассылает остальным.
+ * ================================================================ */
+const Life = {
+  food: 100, energy: 100, saveT: 5, slowWarn: false, fridgeT: 0,
+  load() { try { const d = JSON.parse(localStorage.getItem('cityDriveLife') || '{}'); this.food = clamp(+d.food || 100, 5, 100); this.energy = clamp(+d.energy || 100, 5, 100); } catch (e) {} },
+  save() { try { localStorage.setItem('cityDriveLife', JSON.stringify({ food: Math.round(this.food), energy: Math.round(this.energy) })); } catch (e) {} },
+  // поел: сытость + немного здоровья
+  eat(v) { this.food = Math.min(100, this.food + v * 2); Health.hp = Math.min(100, Health.hp + v / 2); Health.save(); this.save(); },
+  // выспался (кровать): бодрость и здоровье 100, время — до утра (только хозяин двигает время)
+  sleep() {
+    this.energy = 100; Health.hp = 100; Health.save(); this.save();
+    if (Net.mode !== 'client') DayNight.skipTo(7 * 60);
+  },
+  speedMul() { return this.energy < 15 ? 0.6 : 1; },
+  // заснул от усталости прямо на месте (ночью могут обокрасть)
+  collapse() {
+    if (me.car >= 0) cars[me.car].speed = 0;
+    const fade = $('fade'); fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 1500);
+    this.energy = 35; this.save();
+    if (Net.mode !== 'client') DayNight.advance(90);
+    let msg = 'Ты уснул(а) прямо на улице…';
+    if (DayNight.night() > 0.5 && Math.random() < 0.4 && Heist.money > 50) { const lost = Math.round(Heist.money * 0.1); addMoney(-lost); msg += ' Пока ты спал(а), тебя обокрали: −$' + fmt(lost); }
+    UI.toast(msg, 4);
+  },
+  update(dt) {
+    if (Combat.dead) return;
+    this.food = Math.max(0, this.food - dt / 25);                          // ≈ 40 минут от полной до нуля
+    this.energy = Math.max(0, this.energy - dt / (me.car >= 0 ? 45 : 35));
+    if (this.food <= 0) { Health.hp = Math.max(0, Health.hp - dt / 3); if (Health.hp <= 0) Combat.die('Ты потерял(а) сознание от голода'); }
+    if (this.energy < 15 && !this.slowWarn) { this.slowWarn = true; UI.toast('Ты очень устал(а) — найди кровать (дом или отель)', 3); }
+    if (this.energy >= 15) this.slowWarn = false;
+    if (this.energy <= 0) this.collapse();
+    this.saveT -= dt;
+    if (this.saveT <= 0) { this.saveT = 10; this.save(); }
+  },
+};
+
+// ---------- День и ночь ----------
+let HEMI = null, LAMP_MAT = null;
+const CITY_MATS = [];                  // материалы домов: ночью у них светятся окна
+const DayNight = {
+  t: 9 * 60, day: 1, lastN: -1, applyT: 0,
+  load() { try { const d = JSON.parse(localStorage.getItem('cityDriveTime') || '{}'); if (isFinite(d.t)) { this.t = d.t; this.day = d.day || 1; } } catch (e) {} },
+  save() { try { localStorage.setItem('cityDriveTime', JSON.stringify({ t: Math.round(this.t), day: this.day })); } catch (e) {} },
+  hours() { return this.t / 60; },
+  clock() { const h = Math.floor(this.t / 60), m = Math.floor(this.t % 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); },
+  // 0 — день, 1 — ночь (сумерки 18–21 и рассвет 5–7)
+  night() {
+    const h = this.hours();
+    if (h >= 21 || h < 5) return 1;
+    if (h >= 18) return (h - 18) / 3;
+    if (h < 7) return 1 - (h - 5) / 2;
+    return 0;
+  },
+  advance(min) { this.t += min; while (this.t >= 1440) { this.t -= 1440; this.day++; } this.save(); },
+  skipTo(min) { let d = min - this.t; if (d <= 0) d += 1440; if (this.hours() >= 7 && this.hours() < 20) d = 360; this.advance(d); },
+  // окна домов: светлые прямоугольники в тех же местах, что на фасадной текстуре
+  windowsTex(glass) {
+    const c = makeCanvas(256), g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    const rnd = makeRandom(glass ? 77 : 33);
+    if (glass) {
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (rnd() < 0.45) { g.fillStyle = `rgb(${200 + rnd() * 55 | 0},${170 + rnd() * 50 | 0},${100 + rnd() * 60 | 0})`; g.fillRect(x * 64 + 6, y * 64 + 6, 52, 52); }
+    } else {
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) if (rnd() < 0.7) { g.fillStyle = `rgb(255,${190 + rnd() * 50 | 0},${110 + rnd() * 60 | 0})`; g.fillRect(k * 128 + 32, r * 128 + 26, 64, 76); }
+    }
+    return toTexture(c);
+  },
+  // применить освещение для «ночности» n (0..1): солнце, небо, туман, фонари, окна
+  apply(n) {
+    const pc = GFX.mode === 'pc';
+    if (!sun) return;
+    sun.intensity = (pc ? 1.9 : 1.15) * (1 - 0.88 * n);
+    sun.color.setRGB(1 - 0.4 * n, 0.94 - 0.25 * n, 0.84 + 0.1 * n);
+    if (HEMI) { HEMI.intensity = (pc ? 0.35 : 0.8) * (1 - 0.55 * n); HEMI.color.setRGB(0.86 - 0.5 * n, 0.91 - 0.45 * n, 1 - 0.3 * n); }
+    const dayFog = pc ? 0xa9c2dc : 0xbcd3e8, nightFog = 0x0d1626;
+    if (fogObj) fogObj.color.set(dayFog).lerp(new THREE.Color(nightFog), n);
+    if (scene.background && scene.background.isColor) scene.background.set(0xa9cfee).lerp(new THREE.Color(0x0a1220), n);
+    if (SKY_MESH) {
+      if (SKY_MESH.material.uniforms) {              // физическое небо (ПК): солнце уходит за горизонт
+        const el = 0.9 - n * 1.15;
+        SKY_MESH.material.uniforms.sunPosition.value.set(0.45, el, 0.3).normalize();
+      } else SKY_MESH.material.color.setScalar(1 - 0.85 * n);
+    }
+    if (pc) renderer.toneMappingExposure = 0.58 - 0.26 * n;
+    if (LAMP_MAT) LAMP_MAT.emissive.setRGB(0.2 + 0.8 * n, 0.2 + 0.7 * n, 0.13 + 0.45 * n);
+    for (const m of CITY_MATS) m.emissive.setRGB(0.95 * n, 0.8 * n, 0.5 * n);
+  },
+  update(dt) {
+    if (Net.mode !== 'client') this.advance(dt);             // 1 секунда = 1 игровая минута
+    // внутри зданий всегда светло (горит свет); снаружи — по времени суток
+    const n = me.inside >= 0 ? 0 : this.night();
+    this.applyT -= dt;
+    if (Math.abs(n - this.lastN) > 0.01 || this.applyT <= 0) { this.lastN = n; this.applyT = 2; this.apply(n); }
+  },
+};
+let SKY_MESH = null;
+
+// ---------- Работы: учитель и таксист ----------
+const QUIZ = [
+  ['Сколько дней в неделе?', '7', ['5', '6', '8']], ['Сколько месяцев в году?', '12', ['10', '11', '13']],
+  ['Самая большая планета Солнечной системы?', 'Юпитер', ['Марс', 'Земля', 'Венера']], ['Сколько ног у паука?', '8', ['6', '10', '4']],
+  ['Какой газ мы вдыхаем для жизни?', 'Кислород', ['Азот', 'Гелий', 'Углекислый']], ['Сколько минут в часе?', '60', ['100', '30', '90']],
+  ['Сколько сторон у треугольника?', '3', ['4', '5', '6']], ['Вода замерзает при…', '0 °C', ['10 °C', '−10 °C', '100 °C']],
+  ['Сколько континентов на Земле?', '6', ['5', '7', '4']], ['Какой цвет получится из синего и жёлтого?', 'Зелёный', ['Фиолетовый', 'Оранжевый', 'Розовый']],
+];
+const Jobs = {
+  lessonT: -999, students: [], q: null, qi: 0, right: 0, timer: null,
+  school() { return PLACES.find((p) => p.kind === 'school'); },
+  deskPoint(pl) { return { x: pl.ix, z: pl.iz + INTERIOR.D / 2 - 3.4 }; },
+  atDesk() {
+    if (me.inside < 0) return false;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'school') return false;
+    const d = this.deskPoint(pl);
+    return Math.hypot(d.x - me.x, d.z - me.z) < 2.2;
+  },
+  // ученики за партами — создаются при первом входе, видны только в школе
+  showStudents(on) {
+    const pl = this.school();
+    if (on && !this.students.length) {
+      for (let i = 0; i < 6; i++) {
+        const l = randomLook(500 + i); l.h = 1.35 + (i % 3) * 0.05;
+        const ch = makeCharacter('st' + i, l);
+        ch.position.set(pl.ix - 3 + (i % 3) * 3, 0.1, pl.iz - 2.2 + Math.floor(i / 3) * 2.4);
+        ch.rotation.y = 0; ch.userData.sit = true;
+        scene.add(ch); this.students.push(ch);
+      }
+    }
+    for (const ch of this.students) ch.visible = on;
+  },
+  lesson() {
+    const h = DayNight.hours();
+    if (h < 8 || h >= 17) return Bldg.showTalk('Школа', 'Уроки идут с 8:00 до 17:00. Сейчас ' + DayNight.clock() + '. Приходи утром!', [{ label: 'Понятно', fn: () => Bldg.closeTalk() }]);
+    if (DayNight.t - this.lessonT < 60 && DayNight.t >= this.lessonT) return Bldg.showTalk('Школа', 'Перемена! Следующий урок через ' + Math.ceil(60 - (DayNight.t - this.lessonT)) + ' игровых минут.', [{ label: 'Хорошо', fn: () => Bldg.closeTalk() }]);
+    this.lessonT = DayNight.t; this.qi = 0; this.right = 0;
+    Life.energy = Math.max(0, Life.energy - 8);
+    this.ask();
+  },
+  // вопрос урока: арифметика или викторина, 4 ответа, 12 секунд
+  ask() {
+    if (this.qi >= 5) return this.finish();
+    let q, ans, wrong;
+    if (Math.random() < 0.6) {
+      const a = 2 + (Math.random() * 11 | 0), b = 2 + (Math.random() * 11 | 0), op = ['+', '−', '×'][Math.random() * 3 | 0];
+      const v = op === '+' ? a + b : op === '−' ? a * 3 - b : a * b, A = op === '−' ? a * 3 : a;
+      q = 'Ученики спрашивают: ' + A + ' ' + op + ' ' + b + ' = ?'; ans = String(v);
+      wrong = [v + 1, v - 2, v + 10].map(String);
+    } else { const z = QUIZ[Math.random() * QUIZ.length | 0]; q = 'Вопрос класса: ' + z[0]; ans = z[1]; wrong = z[2]; }
+    const opts = [ans, ...wrong].sort(() => Math.random() - 0.5);
+    this.left = 12;
+    const show = () => Bldg.showTalk('Урок · вопрос ' + (this.qi + 1) + ' из 5 · осталось ' + this.left + ' с', q, opts.map((o) => ({ label: o, fn: () => this.answer(o === ans) })));
+    show();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      this.left--;
+      if (this.left <= 0) { this.answer(false); return; }
+      $('talk-title').textContent = 'Урок · вопрос ' + (this.qi + 1) + ' из 5 · осталось ' + this.left + ' с';
+    }, 1000);
+  },
+  answer(ok) {
+    clearInterval(this.timer);
+    if (ok) { this.right++; Sound.coin(); } else Sound.blip(200, 0.2, 0.2, 'square');
+    this.qi++;
+    this.ask();
+  },
+  finish() {
+    clearInterval(this.timer);
+    const pay = this.right * 60 + (this.right === 5 ? 120 : 0);
+    if (pay > 0) addMoney(pay);
+    Stats.data.lessons = (Stats.data.lessons || 0) + 1;
+    Bldg.showTalk('Урок окончен!', 'Правильных ответов: ' + this.right + ' из 5. Зарплата: $' + pay + (this.right === 5 ? ' (с премией за отличный урок!)' : '') + '.', [{ label: 'Отлично', fn: () => Bldg.closeTalk() }]);
+  },
+  menu() {
+    const opts = [
+      { label: 'Учитель — показать школу (уроки 8:00–17:00)', fn: () => { Nav.set({ place: this.school() }); Nav.route = Nav.compute(); Bldg.closeTalk(); UI.toast('Навигатор ведёт к школе', 2); } },
+      Taxi.on ? { label: 'Закончить смену такси', fn: () => { Taxi.end('Смена окончена'); Bldg.closeTalk(); } }
+        : { label: 'Таксист — начать смену (сядь в машину)', fn: () => { Bldg.closeTalk(); Taxi.start(); } },
+      { label: 'Закрыть', fn: () => Bldg.closeTalk() },
+    ];
+    Bldg.showTalk('Работа', 'Учитель: проведи урок — отвечай на вопросы учеников, получи зарплату. Таксист: забирай пассажиров и вези по навигатору. Ночью такси платит больше.', opts);
+  },
+};
+
+const Taxi = {
+  on: false, stage: '', pick: null, dest: null, pass: null, t0: 0,
+  start() {
+    if (me.car < 0) { UI.toast('Сначала сядь в машину', 2.5); return; }
+    const c = cars[me.car], idx = MODELS.cars.indexOf('taxi');
+    setCarModel(c, idx);
+    if (Net.mode === 'client') Net.sendToHost({ t: 'mdl', car: c.id, mdl: idx });
+    this.on = true;
+    if (!this.pass) { this.pass = makeCharacter('taxi-pass'); scene.add(this.pass); }
+    UI.toast('Смена такси началась! Забирай пассажира по навигатору', 3);
+    this.next();
+  },
+  // новый пассажир: машет рукой на тротуаре в 60–220 м
+  next() {
+    const c = cars[me.car];
+    for (let k = 0; k < 40; k++) {
+      const bx = Math.random() * NX | 0, bz = Math.random() * NZ | 0;
+      if (isPark(bx, bz)) continue;
+      const p = Peds.pathPoint(bx, bz, Math.random() * PED_P, { x: 0, z: 0 }), d = Math.hypot(p.x - c.x, p.z - c.z);
+      if (d < 60 || d > 220) continue;
+      this.pick = p; break;
+    }
+    if (!this.pick) this.pick = { x: c.x + 50, z: c.z };
+    setCharacterLook(this.pass, randomLook(Math.random() * 1e6 | 0));
+    this.pass.position.set(this.pick.x, groundHeight(this.pick.x, this.pick.z), this.pick.z);
+    this.pass.visible = true;
+    this.stage = 'pick';
+    Nav.set({ x: this.pick.x, z: this.pick.z, label: 'Пассажир' }); Nav.route = Nav.compute();
+  },
+  status() {
+    if (!this.on) return '';
+    const c = me.car >= 0 ? cars[me.car] : me, tg = this.stage === 'pick' ? this.pick : this.dest;
+    return 'ТАКСИ · ' + (this.stage === 'pick' ? 'забери пассажира' : 'вези: ' + this.dest.label) + ' · ' + Math.round(Math.hypot(tg.x - c.x, tg.z - c.z)) + ' м';
+  },
+  end(msg) {
+    if (!this.on) return;
+    this.on = false;
+    if (this.pass) this.pass.visible = false;
+    Nav.clear();
+    UI.toast(msg, 2.5);
+  },
+  update(dt) {
+    if (!this.on) return;
+    if (me.car < 0) { this.end('Смена такси окончена — ты вышел из машины'); return; }
+    const c = cars[me.car], slow = Math.abs(c.speed) < 2.5;
+    if (this.stage === 'pick') {
+      this.pass.rotation.y = Math.atan2(c.x - this.pass.position.x, c.z - this.pass.position.z);
+      this.pass.userData.punchT = Math.sin(clockT * 6) > 0 ? 0.2 : 0;            // машет рукой
+      animateCharacter(this.pass, 0, 0, false, dt);
+      if (Math.hypot(this.pick.x - c.x, this.pick.z - c.z) < 7 && slow) {
+        this.pass.visible = false;
+        const far = PLACES.filter((p) => !p.dyn && Math.hypot(p.door.x - c.x, p.door.z - c.z) > 200);
+        const pl = far.length ? far[Math.random() * far.length | 0] : PLACES[0];
+        this.dest = { x: pl.door.x + pl.nx * 4, z: pl.door.z + pl.nz * 4, label: pl.name, d: Math.hypot(pl.door.x - c.x, pl.door.z - c.z) };
+        this.stage = 'ride'; this.t0 = clockT;
+        Nav.set({ x: this.dest.x, z: this.dest.z, label: this.dest.label }); Nav.route = Nav.compute();
+        UI.toast('Пассажир: «Мне в ' + this.dest.label + ', пожалуйста!»', 3);
+        Sound.door();
+      }
+    } else if (Math.hypot(this.dest.x - c.x, this.dest.z - c.z) < 9 && slow) {
+      const fast = clockT - this.t0 < this.dest.d / 9 + 15;
+      const pay = Math.round((25 + this.dest.d * 0.18) * (fast ? 1.3 : 1) * (DayNight.night() > 0.5 ? 1.5 : 1));
+      addMoney(pay); Sound.coin();
+      Stats.data.fares = (Stats.data.fares || 0) + 1;
+      UI.toast('Поездка оплачена: $' + pay + (fast ? ' (чаевые за скорость!)' : ''), 3);
+      this.next();
+    }
+  },
+};
+
+/* ================================================================
  * 15. ЗВУК (синтез, без файлов): мотор, сирена, сигнализация, монеты
  * ================================================================ */
 const Sound = {
@@ -6915,7 +7225,7 @@ function setupLighting() {
     const u = sky.material.uniforms;
     u.turbidity.value = 3.2; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.8;
     u.sunPosition.value.copy(sunDir);
-    scene.add(sky);
+    scene.add(sky); SKY_MESH = sky;
     fogObj = new THREE.Fog(0xa9c2dc, GFX.fogNear, GFX.fogFar);
   } else {
     // простое небо: градиентная сфера вокруг камеры
@@ -6929,7 +7239,7 @@ function setupLighting() {
     skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
     sky.onBeforeRender = () => sky.position.copy(camera.position);
-    scene.add(sky);
+    scene.add(sky); SKY_MESH = sky;
     scene.background = new THREE.Color(0xa9cfee);
     fogObj = new THREE.Fog(0xbcd3e8, GFX.fogNear, GFX.fogFar);
   }
@@ -6942,7 +7252,7 @@ function setupLighting() {
     pm.dispose();
   }
 
-  scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x5a5242, pc ? 0.35 : 0.8));
+  scene.add(HEMI = new THREE.HemisphereLight(0xdbe8ff, 0x5a5242, pc ? 0.35 : 0.8));
   sun = new THREE.DirectionalLight(0xfff0d6, pc ? 1.9 : 1.15);
   sun.castShadow = true;
   sun.shadow.mapSize.set(GFX.shadowMap, GFX.shadowMap);
@@ -7034,6 +7344,8 @@ function initThree() {
   Garage.load();
   Health.load();
   Property.load();
+  Life.load();
+  DayNight.load();
 
   me.char = makeCharacter('p0', Outfit.myLook(0));
   scene.add(me.char);
@@ -7186,8 +7498,14 @@ function loop() {
     Hero.update(dt);
     // двери домов: стрелка над ближайшей; уборка интерьера после выхода
     Bldg.update(dt);
-    // доставки, навигатор, статистика, здоровье
+    // доставки, навигатор, статистика, здоровье, сытость и сон, время суток, такси
     Health.update(dt);
+    Life.update(dt);
+    DayNight.update(dt);
+    Taxi.update(dt);
+    const inSchool = me.inside >= 0 && PLACES[me.inside].kind === 'school';
+    if (inSchool !== !!Jobs.inS) { Jobs.inS = inSchool; Jobs.showStudents(inSchool); }
+    if (inSchool) for (const ch of Jobs.students) animateCharacter(ch, 0, 0, false, dt);
     Mission.update(dt);
     Nav.update(dt);
     Stats.update(dt);
