@@ -25,6 +25,7 @@
    2. Город: сетка улиц      11. Здания, заправки, ограбление, полиция
    3. Текстуры               12. Камера
    0. Графика: режимы ПК / Телефон
+   13б. Телефон-пульт (приём на экране; сам пульт — в лёгком скрипте выше)
    3б. Готовые 3D-модели, LOD
    4. Постройка города       13. Сеть (PeerJS)
    4б. Горы, пляж, океан
@@ -193,6 +194,52 @@
   #status.error { color: var(--danger); }
   #status.ok { color: var(--ok); }
   .help { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  /* ---------- Выбор режима ---------- */
+  .btn.big { padding: 16px 14px; font-size: 18px; }
+  .btn.big small { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; opacity: 0.75; }
+  .pult-menu { margin: -8px 0 14px; font-size: 13px; color: var(--muted); }
+  .pult-menu b, #pult-line b { color: var(--accent); letter-spacing: 3px; font-size: 15px; user-select: text; }
+  #pult-line { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  #pult-line b.ok, .pult-menu b.ok { color: var(--ok); letter-spacing: 0; }
+
+  /* ---------- Телефон-пульт (только кнопки, без 3D) ---------- */
+  #pult-pad { position: fixed; inset: 0; background: radial-gradient(ellipse at 30% 40%, #26323f, #12171d); overflow: hidden; }
+  #pult-code-input { font-size: 24px; letter-spacing: 8px; text-transform: uppercase; }
+  #pult-status { min-height: 20px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+  #pult-status.error { color: var(--danger); }
+  #pult-info {
+    position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right));
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; font-weight: 700;
+  }
+  #pi-conn { color: var(--accent); }
+  #pb-leave { margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: transparent; color: var(--text); font-size: 13px; }
+  #pi-wanted {
+    position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 52px); left: 50%; transform: translateX(-50%);
+    max-width: 90vw; text-align: center; font-size: 13px; font-weight: 800; background: rgba(130,20,24,0.85);
+  }
+  #pi-hint { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 15px; pointer-events: none; }
+  #pl-hint { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 56px); right: 16px; color: rgba(255,255,255,0.35); font-size: 12px; pointer-events: none; }
+  #pj-base {
+    position: absolute; left: 0; top: 0; width: 140px; height: 140px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.06); pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #pj-base.on { background: rgba(255,255,255,0.12); }
+  #pj-knob { width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.55); }
+  .pbtn {
+    position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
+    border-radius: 50%; border: 2px solid rgba(255,255,255,0.45); color: #fff;
+    font-family: inherit; font-weight: 800; font-size: 13px; letter-spacing: 1px; touch-action: none;
+    background: rgba(255,255,255,0.08);
+  }
+  .pbtn.down { background: rgba(255,194,26,0.6); }
+  .pbtn.dim { opacity: 0.45; }
+  #pb-gas    { width: 104px; height: 104px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); background: rgba(79,208,138,0.35); }
+  #pb-brake  { width: 84px; height: 84px; right: calc(140px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); background: rgba(255,90,90,0.35); }
+  #pb-action { width: 84px; height: 84px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(148px + env(safe-area-inset-bottom)); }
+  #pb-extra  { width: 84px; height: 84px; right: calc(136px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.45); font-size: 11px; }
+  #pb-jump   { width: 70px; height: 70px; right: calc(236px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); font-size: 11px; }
+
   /* ---------- Загрузка и настройки графики ---------- */
   .load-track { height: 8px; margin-top: 10px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.12); }
   #load-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
@@ -238,6 +285,7 @@
 <div id="hud" class="hidden">
   <div id="info" class="panel">
     <div id="room-line"></div>
+    <div id="pult-line"></div>
     <div id="players"></div>
     <div id="money">$ 0</div>
     <div id="fps"></div>
@@ -262,10 +310,11 @@
 </div>
 
 <!-- ================= Меню ================= -->
-<div id="menu" class="overlay">
+<div id="menu" class="overlay hidden">
   <div class="card">
     <h1>CITY <span>DRIVE</span></h1>
     <div class="tag">МЕГАПОЛИС · ДО 4 ИГРОКОВ</div>
+    <div id="pult-menu" class="pult-menu">Готовим код для телефона-пульта…</div>
 
     <label for="name-input">Твоё имя</label>
     <input id="name-input" maxlength="12" placeholder="Игрок" autocomplete="off" spellcheck="false">
@@ -287,6 +336,47 @@
   </div>
 </div>
 
+<!-- ================= Выбор режима: экран или пульт ================= -->
+<div id="mode-pick" class="overlay">
+  <div class="card">
+    <h1>CITY <span>DRIVE</span></h1>
+    <div class="tag">ЧЕМ БУДЕТ ЭТО УСТРОЙСТВО?</div>
+    <button id="pick-screen" class="btn primary big">Играть на этом экране<small>ЭКРАН · компьютер, ноутбук, планшет</small></button>
+    <button id="pick-pult" class="btn big">Стать джойстиком<small>ПУЛЬТ · телефон управляет игрой на другом экране</small></button>
+    <div class="help">Пульт ничего не рисует — только кнопки. Картинка — на экране, к которому он подключён по коду.</div>
+  </div>
+</div>
+
+<!-- ================= Телефон-пульт ================= -->
+<div id="pult" class="hidden">
+  <div id="pult-connect" class="overlay">
+    <div class="card">
+      <h1>ПУЛЬТ</h1>
+      <div class="tag">ВВЕДИ КОД С ЭКРАНА ИГРЫ</div>
+      <input id="pult-code-input" maxlength="5" placeholder="КОД" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Код экрана">
+      <button id="pult-go" class="btn primary">Подключиться</button>
+      <button id="pult-back" class="btn ghost">Назад</button>
+      <div id="pult-status"></div>
+      <div class="help">Код написан на экране игры: в меню и слева вверху во время игры.</div>
+    </div>
+  </div>
+  <div id="pult-pad" class="hidden">
+    <div id="pult-info" class="panel">
+      <span id="pi-conn">Экран</span><span id="pi-speed"></span><span id="pi-fuel"></span><span id="pi-money"></span>
+      <button id="pb-leave">Отключить</button>
+    </div>
+    <div id="pi-wanted" class="panel hidden"></div>
+    <div id="pi-hint"></div>
+    <div id="pl-hint">← джойстик &nbsp;·&nbsp; здесь свайп — камера</div>
+    <div id="pj-base"><div id="pj-knob"></div></div>
+    <button id="pb-action" class="pbtn dim">СЕСТЬ</button>
+    <button id="pb-extra" class="pbtn dim">ДЕЙСТВИЕ</button>
+    <button id="pb-jump" class="pbtn">ПРЫЖОК</button>
+    <button id="pb-brake" class="pbtn dim">ТОРМОЗ</button>
+    <button id="pb-gas" class="pbtn dim">ГАЗ</button>
+  </div>
+</div>
+
 <!-- ================= Настройки графики ================= -->
 <div id="gfx-panel" class="overlay hidden">
   <div class="card">
@@ -305,7 +395,7 @@
 </div>
 
 <!-- ================= Загрузка ================= -->
-<div id="loading" class="overlay">
+<div id="loading" class="overlay hidden">
   <div class="card">
     <h1>CITY <span>DRIVE</span></h1>
     <div id="load-text" class="tag">ЗАГРУЗКА МОДЕЛЕЙ… 0%</div>
@@ -319,34 +409,252 @@
 
 <!-- three.js и его модули лежат рядом с игрой, в папке lib/ (без внешних CDN) -->
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
-<script type="module">
-  import * as THREE from 'three';
-  import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
-  import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
-  import { EXRLoader } from './lib/jsm/loaders/EXRLoader.js';
-  import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
-  import { mergeBufferGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
-  import { EffectComposer } from './lib/jsm/postprocessing/EffectComposer.js';
-  import { RenderPass } from './lib/jsm/postprocessing/RenderPass.js';
-  import { ShaderPass } from './lib/jsm/postprocessing/ShaderPass.js';
-  import { UnrealBloomPass } from './lib/jsm/postprocessing/UnrealBloomPass.js';
-  import { SSAOPass } from './lib/jsm/postprocessing/SSAOPass.js';
-  import { Sky } from './lib/jsm/objects/Sky.js';
-  window.THREE = THREE;
-  window.ADDONS = { GLTFLoader, MeshoptDecoder, EXRLoader, SkeletonUtils, mergeBufferGeometries, EffectComposer, RenderPass, ShaderPass, UnrealBloomPass, SSAOPass, Sky };
-  // Код игры ниже — обычный скрипт (глобальные переменные). Запускаем его, когда модули готовы.
-  const code = document.getElementById('game-code').textContent;
-  const el = document.createElement('script');
-  el.textContent = code;
-  document.body.appendChild(el);
+<script>
+/* ================================================================
+ * ВЫБОР РЕЖИМА И ТЕЛЕФОН-ПУЛЬТ — лёгкая часть (без three.js и моделей)
+ *  ЭКРАН — подгружает three.js, модели и запускает 3D-игру.
+ *  ПУЛЬТ — только кнопки и связь PeerJS: шлёт нажатия на экран,
+ *          сам ничего не рисует (батарея и телефон не нагружаются).
+ * Ссылки для быстрого старта: ?mode=screen, ?mode=pult, ?pult=КОД
+ * ================================================================ */
+(function () {
+  'use strict';
+  const PULT_PREFIX = 'citydrive-pult-';     // такой же префикс у экрана (раздел 13б кода игры)
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+
+  // ---------- ЭКРАН: подгружаем three.js и модули, затем код игры ----------
+  async function startScreen() {
+    $('mode-pick').classList.add('hidden');
+    $('loading').classList.remove('hidden');
+    try {
+      const m = await Promise.all([
+        import('./lib/three.module.js'),
+        import('./lib/jsm/loaders/GLTFLoader.js'),
+        import('./lib/jsm/libs/meshopt_decoder.module.js'),
+        import('./lib/jsm/loaders/EXRLoader.js'),
+        import('./lib/jsm/utils/SkeletonUtils.js'),
+        import('./lib/jsm/utils/BufferGeometryUtils.js'),
+        import('./lib/jsm/postprocessing/EffectComposer.js'),
+        import('./lib/jsm/postprocessing/RenderPass.js'),
+        import('./lib/jsm/postprocessing/ShaderPass.js'),
+        import('./lib/jsm/postprocessing/UnrealBloomPass.js'),
+        import('./lib/jsm/postprocessing/SSAOPass.js'),
+        import('./lib/jsm/objects/Sky.js'),
+      ]);
+      window.THREE = m[0];
+      window.ADDONS = {
+        GLTFLoader: m[1].GLTFLoader, MeshoptDecoder: m[2].MeshoptDecoder, EXRLoader: m[3].EXRLoader,
+        SkeletonUtils: m[4], mergeBufferGeometries: m[5].mergeBufferGeometries,
+        EffectComposer: m[6].EffectComposer, RenderPass: m[7].RenderPass, ShaderPass: m[8].ShaderPass,
+        UnrealBloomPass: m[9].UnrealBloomPass, SSAOPass: m[10].SSAOPass, Sky: m[11].Sky,
+      };
+    } catch (e) {
+      console.error(e);
+      $('load-text').textContent = 'НЕ УДАЛОСЬ ЗАГРУЗИТЬ ФАЙЛЫ ИГРЫ. ОБНОВИ СТРАНИЦУ.';
+      return;
+    }
+    // код игры — обычный скрипт с глобальными переменными (см. <script id="game-code">)
+    const el = document.createElement('script');
+    el.textContent = $('game-code').textContent;
+    document.body.appendChild(el);
+  }
+
+  // ---------- ПУЛЬТ ----------
+  const Pult = {
+    peer: null, conn: null, code: '', timer: null, leaving: false,
+    joy: { id: null, bx: 0, by: 0, dx: 0, dy: 0, r: 70 },
+    look: { id: null, lx: 0, ly: 0, ax: 0, ay: 0 },
+    gas: false, brake: false,
+
+    peerOptions() {
+      const opts = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] }, debug: 1 };
+      if (q.get('peerhost')) {   // только для тестов со своим сервером PeerJS
+        opts.host = q.get('peerhost'); opts.port = Number(q.get('peerport') || 9000);
+        opts.path = q.get('peerpath') || '/'; opts.secure = q.get('peersecure') === '1';
+      }
+      return opts;
+    },
+    status(text, kind) { const s = $('pult-status'); s.textContent = text || ''; s.className = kind || ''; },
+
+    connect(code) {
+      code = (code || '').trim().toUpperCase();
+      if (code.length !== 5) return this.status('Код состоит из 5 символов.', 'error');
+      if (!window.Peer) return this.status('Не загрузилась библиотека PeerJS. Проверь интернет.', 'error');
+      this.disconnect();
+      this.code = code;
+      this.status('Подключаемся…');
+      $('pult-go').disabled = true;
+      this.peer = new Peer(this.peerOptions());
+      this.peer.on('open', () => {
+        const c = this.peer.connect(PULT_PREFIX + code, { reliable: true, serialization: 'json' });
+        this.conn = c;
+        c.on('open', () => this.onOpen());
+        c.on('data', (d) => this.onData(d));
+        c.on('close', () => this.onLost());
+        c.on('error', () => this.onLost());
+        setTimeout(() => { if (!this.conn || !this.conn.open) { this.status('Экран не отвечает. Проверь код и что игра на экране открыта.', 'error'); $('pult-go').disabled = false; } }, 12000);
+      });
+      this.peer.on('error', (err) => {
+        const t = { 'peer-unavailable': 'Экран с таким кодом не найден.', network: 'Нет связи с сервером PeerJS.', 'socket-error': 'Нет связи с сервером PeerJS.' };
+        this.status(t[err.type] || ('Ошибка: ' + err.type), 'error');
+        $('pult-go').disabled = false;
+      });
+    },
+    onOpen() {
+      $('pult-go').disabled = false;
+      $('pult-connect').classList.add('hidden');
+      $('pult-pad').classList.remove('hidden');
+      $('pi-conn').textContent = 'Экран ' + this.code;
+      try { localStorage.setItem('cityDrivePult', this.code); } catch (e) {}
+      // 30 раз в секунду — состояние джойстика и кнопок (заодно «я жив» для экрана)
+      this.timer = setInterval(() => this.tick(), 33);
+      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+      const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (fs && !document.fullscreenElement) { try { const p = fs.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    },
+    onData(d) {
+      if (!d) return;
+      if (d.t === 'busy') { this.status('К этому экрану уже подключён другой пульт.', 'error'); this.disconnect(); this.showConnect(); }
+      else if (d.t === 'buzz') { if (navigator.vibrate) navigator.vibrate(Math.min(400, d.ms | 0)); }
+      else if (d.t === 'st') this.showState(d);
+    },
+    onLost() {
+      if (this.leaving) return;
+      this.disconnect();
+      this.showConnect();
+      this.status('Связь с экраном потеряна. Нажми «Подключиться», чтобы вернуться.', 'error');
+    },
+    disconnect() {
+      this.leaving = true;
+      clearInterval(this.timer);
+      if (this.conn) { try { this.conn.close(); } catch (e) {} }
+      if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
+      this.conn = this.peer = null;
+      this.leaving = false;
+    },
+    showConnect() { $('pult-pad').classList.add('hidden'); $('pult-connect').classList.remove('hidden'); },
+    send(m) { if (this.conn && this.conn.open) { try { this.conn.send(m); } catch (e) {} } },
+    tick() {
+      const j = this.joy, l = this.look;
+      this.send({ t: 'in', x: +j.dx.toFixed(3), y: +j.dy.toFixed(3), g: this.gas, b: this.brake, lx: Math.round(l.ax), ly: Math.round(l.ay) });
+      l.ax = l.ay = 0;
+    },
+    // состояние игры с экрана: подписи кнопок, скорость, бензин, розыск
+    showState(d) {
+      $('pi-speed').textContent = d.car ? d.sp + ' км/ч' : 'пешком';
+      $('pi-fuel').textContent = d.car && d.fuel >= 0 ? 'бензин ' + d.fuel + '%' : '';
+      $('pi-money').textContent = '$ ' + (d.money || 0).toLocaleString('ru-RU');
+      const act = $('pb-action'), ex = $('pb-extra');
+      act.textContent = d.act || (d.car ? 'ВЫЙТИ' : 'СЕСТЬ');
+      act.classList.toggle('dim', !d.act);
+      ex.textContent = d.ex || 'ДЕЙСТВИЕ';
+      ex.classList.toggle('dim', !d.ex);
+      $('pb-gas').classList.toggle('dim', !d.car);
+      $('pb-brake').classList.toggle('dim', !d.car);
+      $('pb-jump').classList.toggle('dim', d.car);
+      const w = $('pi-wanted');
+      w.textContent = d.wanted || '';
+      w.classList.toggle('hidden', !d.wanted);
+      $('pi-hint').textContent = d.started ? '' : 'Начни игру на экране (одиночную или в комнате)';
+    },
+
+    setupPad() {
+      const pad = $('pult-pad'), base = $('pj-base'), knob = $('pj-knob');
+      const placeJoy = () => {
+        const j = this.joy, active = j.id !== null;
+        const bx = active ? j.bx : 110, by = active ? j.by : innerHeight - 120;
+        base.style.transform = `translate(${bx - j.r}px, ${by - j.r}px)`;
+        knob.style.transform = `translate(${j.dx * j.r}px, ${j.dy * j.r}px)`;
+        base.classList.toggle('on', active);
+      };
+      placeJoy();
+      window.addEventListener('resize', placeJoy);
+      // левая часть — джойстик, правая (свободная от кнопок) — поворот камеры
+      pad.addEventListener('touchstart', (e) => {
+        if (e.target.closest('.pbtn')) return;
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.clientX < innerWidth * 0.45 && this.joy.id === null) {
+            Object.assign(this.joy, { id: t.identifier, bx: t.clientX, by: t.clientY, dx: 0, dy: 0 });
+          } else if (this.look.id === null) {
+            Object.assign(this.look, { id: t.identifier, lx: t.clientX, ly: t.clientY });
+          }
+        }
+        placeJoy();
+      }, { passive: false });
+      pad.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.joy.id) {
+            const j = this.joy;
+            let dx = t.clientX - j.bx, dy = t.clientY - j.by;
+            const len = Math.hypot(dx, dy);
+            if (len > j.r) { j.bx = t.clientX - dx / len * j.r; j.by = t.clientY - dy / len * j.r; dx = dx / len * j.r; dy = dy / len * j.r; }
+            j.dx = dx / j.r; j.dy = dy / j.r;
+          } else if (t.identifier === this.look.id) {
+            this.look.ax += t.clientX - this.look.lx; this.look.ay += t.clientY - this.look.ly;
+            this.look.lx = t.clientX; this.look.ly = t.clientY;
+          }
+        }
+        placeJoy();
+      }, { passive: false });
+      const end = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.joy.id) { this.joy.id = null; this.joy.dx = this.joy.dy = 0; }
+          if (t.identifier === this.look.id) this.look.id = null;
+        }
+        placeJoy();
+      };
+      pad.addEventListener('touchend', end);
+      pad.addEventListener('touchcancel', end);
+      // кнопки: газ/тормоз — пока держишь; остальные — одно нажатие
+      const hold = (id, prop) => {
+        const el = $(id);
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); this[prop] = true; el.classList.add('down'); });
+        const off = () => { this[prop] = false; el.classList.remove('down'); };
+        el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
+      };
+      const tap = (id, key) => {
+        const el = $(id);
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          el.classList.add('down');
+          this.send({ t: 'btn', k: key });
+          if (navigator.vibrate) navigator.vibrate(15);
+        });
+        const off = () => el.classList.remove('down');
+        el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
+      };
+      hold('pb-gas', 'gas'); hold('pb-brake', 'brake');
+      tap('pb-action', 'action'); tap('pb-extra', 'extra'); tap('pb-jump', 'jump');
+      $('pb-leave').addEventListener('click', () => { this.disconnect(); this.showConnect(); this.status(''); });
+    },
+  };
+
+  function startPult(code) {
+    $('mode-pick').classList.add('hidden');
+    $('pult').classList.remove('hidden');
+    let saved = '';
+    try { saved = localStorage.getItem('cityDrivePult') || ''; } catch (e) {}
+    $('pult-code-input').value = (code || saved).toUpperCase().slice(0, 5);
+    Pult.setupPad();
+    $('pult-go').addEventListener('click', () => Pult.connect($('pult-code-input').value));
+    $('pult-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') Pult.connect($('pult-code-input').value); });
+    $('pult-back').addEventListener('click', () => { Pult.disconnect(); location.href = location.pathname; });
+    if (code) Pult.connect(code);
+  }
+  window.CityDrivePult = Pult;   // для отладки
+
+  // ---------- Выбор режима ----------
+  $('pick-screen').addEventListener('click', startScreen);
+  $('pick-pult').addEventListener('click', () => startPult(''));
+  if (q.get('pult')) startPult(q.get('pult'));
+  else if (q.get('mode') === 'pult') startPult('');
+  else if (q.get('mode') === 'screen') startScreen();
+})();
 </script>
 
-<script>
-  // если файлы игры не загрузились (нет сети / ошибка) — пишем об этом, а не висим на 0%
-  setTimeout(function () {
-    if (!window.ADDONS) { var t = document.getElementById('load-text'); if (t) t.textContent = 'НЕ УДАЛОСЬ ЗАГРУЗИТЬ ФАЙЛЫ ИГРЫ. ОБНОВИ СТРАНИЦУ.'; }
-  }, 20000);
-</script>
 
 <script type="text/plain" id="game-code">
 'use strict';
@@ -2581,12 +2889,15 @@ function readControls() {
   let fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
   let fy = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
   if (Input.joy.id !== null) { fx = Input.joy.dx; fy = -Input.joy.dy; }
+  // телефон-пульт (раздел 13б): его джойстик и кнопки работают так же, как свои
+  const pult = PultHost.live() ? PultHost.input : null;
+  if (pult && Math.hypot(pult.x, pult.y) > 0.08) { fx = pult.x; fy = -pult.y; }
   let throttle = fy;
-  if (Input.gas) throttle = 1;
-  if (Input.brake) throttle = -1;
+  if (Input.gas || (pult && pult.g)) throttle = 1;
+  if (Input.brake || (pult && pult.b)) throttle = -1;
   return {
     moveX: fx, moveY: fy,
-    run: k.ShiftLeft || k.ShiftRight || (Input.joy.id !== null && Math.hypot(Input.joy.dx, Input.joy.dy) > 0.92),
+    run: k.ShiftLeft || k.ShiftRight || (Input.joy.id !== null && Math.hypot(Input.joy.dx, Input.joy.dy) > 0.92) || (!!pult && Math.hypot(pult.x, pult.y) > 0.92),
     throttle, steer: fx,
     handbrake: !!k.Space,
   };
@@ -2867,6 +3178,7 @@ const Heist = {
       Sound.win();
     } else {
       UI.toast('Тебя поймали! Добыча $' + fmt(this.loot) + ' конфискована', 4);
+      PultHost.buzz(400);
       Sound.blip(200, 0.8, 0.5, 'sawtooth');
     }
     this.state = 'idle';
@@ -3464,6 +3776,100 @@ function hostTryEnter(id, carId) {
 }
 
 /* ================================================================
+ * 13б. ТЕЛЕФОН-ПУЛЬТ: приём на ЭКРАНЕ
+ * Экран всегда открывает отдельную «комнату для пульта» со своим кодом
+ * (независимо от мультиплеера: одиночная игра, хост или клиент).
+ * Пульт → экран: in {x, y, g, b, lx, ly} 30 раз/с — джойстик, газ, тормоз, камера;
+ *                btn {k: 'action' | 'extra' | 'jump'} — нажатия кнопок.
+ * Экран → пульт: st {...} 4 раза/с — подписи кнопок, скорость, бензин, розыск;
+ *                buzz {ms} — вибрация (удар, поимка); busy — пульт уже есть.
+ * ================================================================ */
+const PULT_PREFIX = 'citydrive-pult-';
+const PultHost = {
+  peer: null, conn: null, code: '', tries: 0, lastIn: 0, stTimer: 0,
+  input: { x: 0, y: 0, g: false, b: false },
+  labels: { act: '', ex: '' },
+
+  start() {
+    if (!window.Peer) { this.setLine('Пульт недоступен: не загрузилась библиотека PeerJS'); return; }
+    this.code = Net.makeCode();
+    this.peer = new Peer(PULT_PREFIX + this.code, Net.peerOptions());
+    this.peer.on('open', () => { this.tries = 0; this.updateLine(); });
+    this.peer.on('connection', (c) => this.onConnection(c));
+    this.peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') { try { this.peer.destroy(); } catch (e) {} this.start(); return; }   // код занят — другой
+      if (err.type === 'peer-unavailable') return;
+      this.setLine('Пульт недоступен: нет связи с сервером PeerJS');
+    });
+    this.peer.on('disconnected', () => {
+      const p = this.peer;
+      if (p && !p.destroyed && this.tries < 3) { this.tries++; setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 1500 * this.tries); }
+    });
+  },
+  onConnection(c) {
+    c.on('open', () => {
+      if (this.conn && this.conn.open) { c.send({ t: 'busy' }); setTimeout(() => c.close(), 400); return; }   // один пульт на экран
+      this.conn = c;
+      this.lastIn = performance.now();
+      UI.toast('Телефон-пульт подключён', 2.5);
+      this.updateLine();
+    });
+    c.on('data', (d) => this.onData(c, d));
+    const lost = () => {
+      if (this.conn !== c) return;
+      this.conn = null;
+      this.input = { x: 0, y: 0, g: false, b: false };
+      UI.toast('Пульт отключился', 2.5);
+      this.updateLine();
+    };
+    c.on('close', lost);
+    c.on('error', lost);
+  },
+  onData(c, d) {
+    if (c !== this.conn || !d) return;
+    if (d.t === 'in') {
+      const n = (v) => clamp(Number(v) || 0, -1, 1);
+      this.input.x = n(d.x); this.input.y = n(d.y);
+      this.input.g = !!d.g; this.input.b = !!d.b;
+      if (d.lx || d.ly) {                                      // поворот камеры свайпом на пульте
+        Input.mouseDX += clamp(Number(d.lx) || 0, -400, 400) * 1.8;
+        Input.mouseDY += clamp(Number(d.ly) || 0, -400, 400) * 1.8;
+        Input.lastLook = performance.now();
+      }
+      this.lastIn = performance.now();
+    } else if (d.t === 'btn') {
+      if (d.k === 'action') Input.action = true;               // сесть / выйти / войти
+      else if (d.k === 'extra') Input.extra = true;            // заправить / ограбить
+      else if (d.k === 'jump') Input.jump = true;
+      Sound.init();
+    }
+  },
+  // пульт считается «живым», если присылал данные за последнюю секунду
+  live() { return !!this.conn && performance.now() - this.lastIn < 1000; },
+  update() {
+    if (!this.conn || !this.conn.open) return;
+    const now = performance.now();              // по реальному времени, а не по кадрам
+    if (now - this.stTimer < 250) return;
+    this.stTimer = now;
+    const c = me.car >= 0 ? cars[me.car] : null;
+    try {
+      this.conn.send({
+        t: 'st', started: game.started, car: !!c,
+        sp: c ? Math.round(Math.abs(c.speed) * 3.6) : 0, fuel: c ? Math.round(c.fuel) : -1,
+        act: this.labels.act, ex: this.labels.ex,
+        money: Heist.money, wanted: Heist.state !== 'idle' ? Heist.status() : '',
+      });
+    } catch (e) {}
+  },
+  buzz(ms) { if (this.conn && this.conn.open) { try { this.conn.send({ t: 'buzz', ms: Math.round(ms) }); } catch (e) {} } },
+  setLine(html) { $('pult-line').innerHTML = html; $('pult-menu').innerHTML = html; },
+  updateLine() {
+    if (this.conn) this.setLine('Телефон-пульт: <b class="ok">подключён</b>');
+    else if (this.code) this.setLine('Код для телефона-пульта: <b>' + this.code + '</b>');
+  },
+};
+
+/* ================================================================
  * 14. ИНТЕРФЕЙС И МИНИКАРТА
  * ================================================================ */
 const $ = (id) => document.getElementById(id);
@@ -3639,6 +4045,8 @@ const UI = {
     else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
     if (extraText) text = (me.inside >= 0 && !exitHere) || !text ? extraText : text + ' · ' + extraText;
 
+    PultHost.labels.act = active ? btn : (me.inside >= 0 ? 'ВЫЙТИ' : '');
+    PultHost.labels.ex = extra;
     const prompt = $('prompt');
     if (IS_TOUCH) {
       const b = $('btn-action');
@@ -3735,7 +4143,7 @@ const Sound = {
     o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   },
   door() { this.blip(180, 0.12, 0.4); },
-  crash(speed) { this.blip(90, 0.35, Math.min(0.8, speed / 25), 'sawtooth'); },
+  crash(speed) { this.blip(90, 0.35, Math.min(0.8, speed / 25), 'sawtooth'); PultHost.buzz(Math.min(250, speed * 8)); },
   coin() { this.tone(1320, 0.12, 0.2); this.tone(1760, 0.15, 0.18, 0.06); },
   refuel() { this.tone(520, 0.15, 0.25); this.tone(780, 0.25, 0.25, 0.12); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 0.25, i * 0.12)); },
@@ -4067,6 +4475,7 @@ function loop() {
     sun.position.set(90, 170, 0); sun.target.position.set(0, 0, -60);
   }
   loop.prev = t;
+  PultHost.update();
   updateWater();
   detailTimer -= dt;
   if (detailTimer <= 0) { detailTimer = 0.3; updateDetails(); updateLODs(); }
@@ -4105,6 +4514,8 @@ function setupMenu() {
   setupGfxPanel();
   loop();
   $('loading').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  PultHost.start();               // код для телефона-пульта (раздел 13б)
 })();
 </script>
 </body>
