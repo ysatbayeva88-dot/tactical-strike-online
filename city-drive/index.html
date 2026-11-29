@@ -2764,6 +2764,10 @@ function buildInteriors(scene) {
       wallBox(x0 + 5.2, z1 - 0.8, x0 + 6.2, z1, 2.0, C('#f0f0f0'));                            // холодильник
       deco(x1 - 0.6, 0.3, z0 + 1, 0.5, 0.6, 0.5, C('#7a4a2a'));                                // горшок
       deco(x1 - 0.6, 0.95, z0 + 1, 0.8, 0.8, 0.8, C('#3f8a3a'));                               // растение
+      wallBox(x0, z0 + 1.2, x0 + 0.7, z0 + 3.0, 2.2, C('#8a6a48'));                             // шкаф для одежды
+      deco(x0 + 0.71, 1.1, z0 + 2.1, 0.02, 1.9, 0.04, C('#3a2a1a'));
+      deco(cx + 3, 1.4, z0 + 0.05, 0.6, 0.45, 0.06, C('#2b2f36'));                             // ключи от гаража
+      for (let k = 0; k < 3; k++) deco(cx + 2.8 + k * 0.2, 1.35, z0 + 0.1, 0.05, 0.15, 0.03, C('#c9a227'));
       deco(x0 + 0.02, 2.2, cz + 3.5, 0.04, 1.4, 1.8, C('#bfe0f5'));                            // окна
       deco(x1 - 0.02, 2.2, z0 + 3, 0.04, 1.4, 1.8, C('#bfe0f5'));
     } else {
@@ -2821,6 +2825,8 @@ const BLDG_NAMES = {
 };
 // где лежат интерьеры: колонки по X, ряды по Z, этажи сдвинуты по Z (все на высоте 0)
 const DYN = { X0: 9000, Z0: 3000, COLS: 40, GAP_X: 60, GAP_Z: 320, FLOOR_Z: 30 };
+const NIGHT_MS = 10 * 60 * 1000;          // «ночь» в отеле — 10 минут реального времени
+const ROOM_CLASSES = { eco: ['Эконом', 1, 'кровать и тумбочка'], std: ['Стандарт', 2, 'шкаф, душ'], lux: ['Люкс', 4, 'ванна, диван, ТВ, мини-бар'] };
 
 // Вызывается при постройке каждого обычного дома (раздел 4). Тип и этажи —
 // от высоты и «хэша» позиции, поэтому у всех игроков город одинаковый.
@@ -2903,6 +2909,7 @@ const Bldg = {
     this.marker.visible = false;
     scene.add(this.marker);
     try { this.rent = JSON.parse(localStorage.getItem('cityDriveHotel') || 'null'); } catch (e) { this.rent = null; }
+    if (this.rent && !this.rent.until) this.rent.until = Date.now() + NIGHT_MS;   // старое сохранение
   },
   inHere() { return me.inside === this.placeIdx && !!this.cur; },
 
@@ -2982,7 +2989,7 @@ const Bldg = {
     }
     this.recept.visible = false;
     this.place.keeper = null;
-    this.lifts = []; this.desk = null; this.bed = null; this.doorsHere = [];
+    this.lifts = []; this.desk = null; this.bed = null; this.closet = null; this.shower = null; this.doorsHere = [];
   },
 
   // ---- сборка этажа по шаблону ----
@@ -3100,7 +3107,7 @@ const Bldg = {
   buildHotelFloor(b, f, o) {
     const { cx, x0, x1, z0, z1, H, deco, block, C, accent } = o;
     const CW = 1.4;                                      // полуширина коридора
-    const rentHere = this.rent && this.rent.k === b.k && this.rent.floor === f;
+    const rentHere = this.rentActive() && this.rent.k === b.k && this.rent.floor === f;
     deco(cx, 0.012, (z0 + z1) / 2, CW * 2, 0.02, z1 - z0, C('#a33b44'));          // ковровая дорожка
     const roomD = 4, rooms = [];
     for (let z = z0; z + roomD <= z1 - 3.2; z += roomD) { rooms.push([-1, z]); rooms.push([1, z]); }
@@ -3122,8 +3129,45 @@ const Bldg = {
       deco(outer - side * 0.25, 0.75, rz + 1.5, 0.3, 0.3, 1.6, C('#5a3e2b'));     // изголовье
       block(bx - side * 1.6 - 0.3, rz + 0.3, bx - side * 1.6 + 0.3, rz + 0.8, 0.5, C('#6b4a2f'));
       deco(bx - side * 1.6, 0.75, rz + 0.55, 0.2, 0.35, 0.2, C('#ffe9a8'));
-      if (open) this.bed = { x: bx - side * 1.6, z: rz + 1.6, num };
+      if (open) {
+        this.bed = { x: bx - side * 1.6, z: rz + 1.6, num };
+        this.furnishRoom(this.rent.cls || 'std', side, wx, outer, rz, roomD, bx, o);
+      }
     });
+  },
+  // Обстановка снятого номера по классу: эконом — кровать и тумбочка;
+  // стандарт — ещё шкаф и ванная с душем; люкс — двуспальная кровать с золотым
+  // покрывалом, ванна, диван, телевизор, мини-бар и цветы.
+  furnishRoom(cls, side, wx, outer, rz, roomD, bx, o) {
+    const { H, deco, block, C } = o;
+    const back = rz + roomD - 0.1;                                   // стена между номерами (дальняя)
+    if (cls === 'lux') {
+      deco(bx, 0.7, rz + 1.6, 2.15, 0.1, 2.0, C('#c9a227'));        // золотое покрывало поверх кровати
+      deco(bx, 0.8, rz + 0.75, 1.6, 0.18, 0.35, C('#ffffff'));
+    }
+    if (cls === 'eco') return;
+    // шкаф у дальней стены
+    const kx = (wx + outer) / 2 - side * 0.8;                       // между ванной и кроватью
+    block(kx - 0.7, back - 0.6, kx + 0.7, back, 2.2, C(cls === 'lux' ? '#5a3a22' : '#8a6a48'));
+    deco(kx, 1.1, back - 0.61, 0.04, 1.9, 0.02, C('#3a2a1a'));
+    this.closet = { x: kx, z: back - 1.3 };
+    // ванная — плитка у входа в номер: душ (в люксе — ванна), унитаз, раковина
+    const bx0 = wx - side * 0.25, bx1 = wx - side * 2.4, bz0 = back - 1.5;
+    deco((bx0 + bx1) / 2, 0.015, (bz0 + back) / 2, Math.abs(bx1 - bx0), 0.02, back - bz0, C('#dfe9ee'));
+    if (cls === 'lux') block(Math.min(bx0, bx1), back - 0.8, Math.max(bx0, bx1) - 0.4, back, 0.55, C('#fafafa'));    // ванна
+    else {
+      block(bx1 - side * 0.05, back - 0.9, bx1 + side * 0.85, back, 0.08, C('#cfd8dc'));                         // поддон душа
+      deco(bx1 + side * 0.85, 1.1, back - 0.45, 0.03, 2, 0.9, C('#bfe3f2'));                                      // стекло
+      deco(bx1 + side * 0.4, 2.1, back - 0.2, 0.15, 0.06, 0.15, C('#9aa3ab'));                                    // лейка
+    }
+    block(bx0 - side * 0.6, back - 0.55, bx0 - side * 0.15, back, 0.45, C('#ffffff'));                              // унитаз
+    this.shower = { x: (bx0 + bx1) / 2, z: back - 1.2, lux: cls === 'lux' };
+    if (cls === 'lux') {
+      block(wx - side * 0.4, rz + 0.15, wx - side * 2.4, rz + 0.8, 0.45, C('#7a2f35'));                            // диван
+      deco(outer - side * 0.06, 1.6, rz + 3.0, 0.05, 0.6, 1.0, C('#16181c'));                                       // телевизор
+      block(outer - side * 0.5, back - 0.5, outer - side * 0.05, back, 0.9, C('#2b2f36'));                          // мини-бар
+      deco(wx - side * 0.5, 0.9, rz + 1.2, 0.5, 0.9, 0.5, C('#3f8a3a'));                                            // цветы
+    }
   },
 
   // Офисный этаж: кабинеты со стеклянными стенами слева, открытое пространство со столами
@@ -3171,7 +3215,17 @@ const Bldg = {
   // ---- проверки «рядом ли» для кнопок ----
   nearLift() { return this.inHere() && this.lifts.some((l) => Math.hypot(l.x - me.x, l.z - me.z) < 1.7); },
   canTalk() { return this.inHere() && this.floor === 0 && !!this.desk && Math.hypot(this.desk.x - me.x, this.desk.z - me.z) < 2.2; },
-  canRest() { return this.inHere() && !!this.bed && Math.hypot(this.bed.x - me.x, this.bed.z - me.z) < 2; },
+  canRest() { return this.inHere() && !!this.bed && Math.hypot(this.bed.x - me.x, this.bed.z - me.z) < 1.7; },
+  closetNear() { return this.inHere() && !!this.closet && Math.hypot(this.closet.x - me.x, this.closet.z - me.z) < 1.6; },
+  showerNear() { return this.inHere() && !!this.shower && Math.hypot(this.shower.x - me.x, this.shower.z - me.z) < 1.5; },
+  rentActive() {
+    if (this.rent && Date.now() > this.rent.until) { this.rent = null; try { localStorage.removeItem('cityDriveHotel'); } catch (e) {} }
+    return !!this.rent;
+  },
+  takeShower() {
+    Health.add(this.shower.lux ? 20 : 10, this.shower.lux ? 'Ванна с пеной — красота!' : 'Освежающий душ');
+    Sound.blip(300, 0.6, 0.08, 'sine');
+  },
   doorHint() {
     if (!this.inHere()) return '';
     const d = this.doorsHere.find((q) => Math.hypot(q.x - me.x, q.z - me.z) < 1.6);
@@ -3182,7 +3236,7 @@ const Bldg = {
   openLift() {
     const b = this.cur;
     setPaused(true);
-    const rentF = this.rent && this.rent.k === b.k ? this.rent.floor : -1;
+    const rentF = this.rentActive() && this.rent.k === b.k ? this.rent.floor : -1;
     let html = '';
     for (let f = 0; f < b.floors; f++) {
       const label = f === 0 ? 'Холл' : (b.type === 'sky' && f === b.floors - 1 ? 'Смотровая' : f === rentF ? 'Твой номер' : '');
@@ -3221,11 +3275,12 @@ const Bldg = {
     const opts = [];
     let text;
     if (b.type === 'hotel') {
-      const mine = this.rent && this.rent.k === b.k;
-      text = mine ? 'С возвращением! Ваш номер ' + this.roomNum() + ' на ' + (this.rent.floor + 1) + ' этаже. Лифт слева.'
-        : 'Добро пожаловать в «' + b.name.replace(/^Отель «|»$/g, '') + '»! Свободные номера есть: $' + fmt(b.price) + ' за ночь.';
-      if (!mine) opts.push({ label: 'Снять номер — $' + fmt(b.price), fn: () => this.rentRoom() });
-      opts.push({ label: 'Что мне даст номер?', fn: () => this.say('В номере можно отдохнуть на кровати. А если за тобой гонится полиция — она потеряет след, пока ты спишь.') });
+      const mine = this.rentActive() && this.rent.k === b.k;
+      const left = mine ? Math.ceil((this.rent.until - Date.now()) / 60000) : 0;
+      text = mine ? 'С возвращением! Ваш номер ' + this.roomNum() + ' (' + ROOM_CLASSES[this.rent.cls || 'std'][0] + ') на ' + (this.rent.floor + 1) + ' этаже. Ночь закончится через ' + left + ' мин.'
+        : 'Добро пожаловать в «' + b.name.replace(/^Отель «|»$/g, '') + '»! Номера от $' + fmt(b.price) + ' за ночь (ночь — 10 минут).';
+      opts.push({ label: mine ? 'Продлить или сменить номер' : 'Снять номер', fn: () => this.roomMenu() });
+      opts.push({ label: 'Услуги отеля', fn: () => this.servicesMenu() });
     } else {
       text = b.type === 'sky' ? 'Добрый день! Это ' + b.name + ', ' + b.floors + ' этажей. Лифты в глубине холла, слева.'
         : 'Здравствуйте! ' + b.name + '. Кабинеты на этажах 2–' + b.floors + ', лифт слева.';
@@ -3242,28 +3297,45 @@ const Bldg = {
     addMoney(60); Sound.coin();
     this.say(jobs[(Math.random() * jobs.length) | 0]);
   },
-  rentRoom() {
+  // выбор класса номера
+  roomMenu() {
+    const b = this.cur, opts = [];
+    for (const [cls, [name, mul, what]] of Object.entries(ROOM_CLASSES)) opts.push({ label: name + ' — $' + fmt(b.price * mul) + ' (' + what + ')', fn: () => this.rentRoom(cls) });
+    opts.push({ label: 'Назад', fn: () => this.talk() });
+    this.showTalk(b.name, 'Какой номер желаете? Цена — за одну ночь.', opts);
+  },
+  // услуги: ресторан, спа, парковка
+  servicesMenu() {
     const b = this.cur;
-    if (Heist.money < b.price) return this.say('Простите, не хватает денег: номер стоит $' + fmt(b.price) + '.');
-    addMoney(-b.price); Sound.coin();
-    const floor = 1 + ((Math.random() * (b.floors - 1)) | 0);
+    this.showTalk(b.name, 'Наши услуги для гостей и посетителей:', [
+      { label: 'Ресторан — $30 (+40 ❤)', fn: () => this.service(30, () => Health.add(40), 'Ужин в ресторане был великолепен!') },
+      { label: 'Спа — $80 (здоровье 100)', fn: () => this.service(80, () => { Health.hp = 100; Health.save(); }, 'Массаж и сауна. Ты как новенький!') },
+      { label: 'Парковка — $20 (подать машину ко входу)', fn: () => this.service(20, () => Garage.call({ x: b.door.x, z: b.door.z + b.nz * 3.5, h: Math.PI / 2 }, true), 'Ваша машина ждёт у входа.', () => !!Garage.sel) },
+      { label: 'Назад', fn: () => this.talk() },
+    ]);
+  },
+  service(price, fn, text, can) {
+    if (can && !can()) return this.say('Простите, у вас нет своей машины. Её можно купить в автосалоне.');
+    if (Heist.money < price) return this.say('Не хватает денег: нужно $' + price + '.');
+    addMoney(-price); Sound.coin();
+    fn();
+    this.say(text + ' Здоровье: ' + Math.round(Health.hp) + '.');
+  },
+  rentRoom(cls) {
+    const b = this.cur, price = b.price * ROOM_CLASSES[cls][1];
+    if (Heist.money < price) return this.say('Простите, не хватает денег: номер стоит $' + fmt(price) + '.');
+    addMoney(-price); Sound.coin();
+    const same = this.rentActive() && this.rent.k === b.k;
+    const floor = same ? this.rent.floor : 1 + ((Math.random() * (b.floors - 1)) | 0);
     const perFloor = 2 * Math.floor((BLDG_TYPES.hotel.D - 3.2) / 4);
-    this.rent = { k: b.k, floor, room: (Math.random() * perFloor) | 0 };
+    // продление в том же отеле: та же комната, ночь добавляется
+    this.rent = { k: b.k, floor, room: same ? this.rent.room : (Math.random() * perFloor) | 0, cls, until: (same ? this.rent.until : Date.now()) + NIGHT_MS };
     try { localStorage.setItem('cityDriveHotel', JSON.stringify(this.rent)); } catch (e) {}
-    this.say('Готово! Ваш ключ: номер ' + this.roomNum() + ', ' + (floor + 1) + ' этаж. Лифт в глубине холла, дверь отмечена зелёным.');
+    this.showTalk(b.name, 'Готово! ' + ROOM_CLASSES[cls][0] + ', номер ' + this.roomNum() + ', ' + (floor + 1) + ' этаж. Лифт в глубине холла, дверь отмечена зелёным.', [{ label: 'Спасибо!', fn: () => this.closeTalk() }]);
   },
   roomNum() { return (this.rent.floor + 1) * 100 + this.rent.room + 1; },
   // отдых в своём номере
-  rest() {
-    const fade = $('fade');
-    fade.classList.add('on');
-    setTimeout(() => {
-      fade.classList.remove('on');
-      if (Heist.state === 'wanted') Heist.end(true);
-      else UI.toast('Ты отлично выспался! Zzz…', 2.5);
-      Sound.win();
-    }, 900);
-  },
+  rest() { sleepNow(); },
   showTalk(title, text, opts) {
     setPaused(true);
     $('talk-title').textContent = title;
@@ -3272,20 +3344,73 @@ const Bldg = {
     $('talk-opts').innerHTML = opts.map((o, i) => '<button class="btn' + (i === opts.length - 1 ? ' ghost' : '') + '" data-opt="' + i + '">' + o.label + '</button>').join('');
     $('talk').classList.remove('hidden');
   },
-  say(text) { $('talk-text').textContent = text; Sound.blip(520, 0.06, 0.12, 'triangle'); this.talk && this.refreshTalk(); },
-  refreshTalk() {
-    // после покупки номера кнопка «Снять номер» исчезает
-    if (this.cur && this.cur.type === 'hotel' && this.rent && this.rent.k === this.cur.k) {
-      const t = $('talk-text').textContent;
-      this.talk();
-      $('talk-text').textContent = t;
-    }
-  },
+  say(text) { $('talk-text').textContent = text; Sound.blip(520, 0.06, 0.12, 'triangle'); },
   closeTalk() { $('talk').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
 
   update(dt) {
     this.updateMarker();
     if (this.cur && me.inside !== this.placeIdx) this.leave();     // вышли из здания (или из игры)
+  },
+};
+
+// Сон (номер в отеле, своя квартира или дом): здоровье 100, полиция теряет след
+function sleepNow() {
+  const fade = $('fade');
+  fade.classList.add('on');
+  setTimeout(() => fade.classList.remove('on'), 900);
+  Health.hp = 100; Health.save();
+  if (Heist.state === 'wanted') Heist.end(true);
+  else UI.toast('Ты отлично выспался! Здоровье 100. Zzz…', 2.5);
+  Sound.win();
+}
+
+// ---------- Недвижимость: квартира или дом — твоя база ----------
+// Внутри своего жилья: кровать (сон), шкаф (гардероб), ключи от гаража (подать машину к дому).
+const PROPERTY_PRICE = { home: 12000, house: 25000 };
+const Property = {
+  owned: new Set(),
+  load() { try { (JSON.parse(localStorage.getItem('cityDriveProps') || '[]') || []).forEach((n) => this.owned.add(n)); } catch (e) {} },
+  save() { try { localStorage.setItem('cityDriveProps', JSON.stringify([...this.owned])); } catch (e) {} },
+  here() { const pl = me.inside >= 0 ? PLACES[me.inside] : null; return pl && (pl.kind === 'home' || pl.kind === 'house') ? pl : null; },
+  isMine(pl) { return this.owned.has(pl.name); },
+  // точки внутри жилья (у всех квартир и домов одна планировка, раздел 5)
+  pts(pl) {
+    const { W, D } = INTERIOR, x0 = pl.ix - W / 2, x1 = pl.ix + W / 2, z0 = pl.iz - D / 2, z1 = pl.iz + D / 2;
+    return { bed: { x: x1 - 2.2, z: z1 - 2.9 }, closet: { x: x0 + 1.5, z: z0 + 2.1 }, garage: { x: pl.ix + 3, z: z0 + 1.1 } };
+  },
+  // что можно сделать здесь (для кнопки «действие»)
+  action() {
+    const pl = this.here();
+    if (!pl) return null;
+    const price = PROPERTY_PRICE[pl.kind], what = pl.kind === 'home' ? 'квартиру' : 'дом';
+    if (!this.isMine(pl)) return { btn: 'КУПИТЬ', text: 'купить ' + what + ' за $' + fmt(price), fn: () => this.offer(pl) };
+    const p = this.pts(pl), near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) < r;
+    if (near(p.bed, 2.2)) return { btn: 'СПАТЬ', text: 'поспать (здоровье 100)', fn: () => sleepNow() };
+    if (near(p.closet, 1.7)) return { btn: 'ГАРДЕРОБ', text: 'открыть шкаф с одеждой', fn: () => Wardrobe.open('wardrobe') };
+    if (near(p.garage, 1.6)) return { btn: 'ГАРАЖ', text: 'подать свою машину к дому', fn: () => { if (Garage.call({ x: pl.door.x + pl.nx * 5, z: pl.door.z + pl.nz * 5, h: pl.nz !== 0 ? Math.PI / 2 : 0 }, true)) UI.toast('Машина выехала из гаража и ждёт у дома', 2.5); } };
+    return null;
+  },
+  offer(pl) {
+    const price = PROPERTY_PRICE[pl.kind], what = pl.kind === 'home' ? 'Квартира' : 'Дом';
+    Bldg.showTalk(pl.name, what + ' продаётся за $' + fmt(price) + '. Внутри: спальня (сон — здоровье 100), шкаф для одежды и гараж для твоей машины. Это будет твоя база.', [
+      { label: 'Купить за $' + fmt(price), fn: () => {
+        if (Heist.money < price) return Bldg.say('Не хватает денег: нужно $' + fmt(price) + '.');
+        addMoney(-price); Sound.win();
+        this.owned.add(pl.name); this.save();
+        Bldg.showTalk(pl.name, 'Поздравляем! Теперь это твоё жильё. Кровать — у дальней стены, шкаф — слева у входа, ключи от гаража — справа у двери.', [{ label: 'Отлично!', fn: () => Bldg.closeTalk() }]);
+      } },
+      { label: 'Не сейчас', fn: () => Bldg.closeTalk() },
+    ]);
+  },
+};
+
+// Все «действия на месте» этапа 3 в одном месте: кровать, шкаф, душ, покупка жилья
+const Interact = {
+  get() {
+    if (Bldg.canRest()) return { btn: 'СПАТЬ', text: 'поспать в номере ' + Bldg.bed.num + ' (здоровье 100)', fn: () => sleepNow() };
+    if (Bldg.closetNear()) return { btn: 'ГАРДЕРОБ', text: 'открыть шкаф с одеждой', fn: () => Wardrobe.open('wardrobe') };
+    if (Bldg.showerNear()) return { btn: Bldg.shower.lux ? 'ВАННА' : 'ДУШ', text: Bldg.shower.lux ? 'принять ванну' : 'принять душ', fn: () => Bldg.takeShower() };
+    return Property.action();
   },
 };
 
@@ -4276,7 +4401,7 @@ function onExtraPressed() {
   else if (Heist.canRob()) Heist.start();
   else if (Arsenal.atCounter()) Arsenal.open(true);
   else if (Bldg.canTalk()) Bldg.talk();
-  else if (Bldg.canRest()) Bldg.rest();
+  else if (Interact.get()) Interact.get().fn();
   else if (Wardrobe.atCounter()) Wardrobe.open('shop');
   else if (Garage.atCounter()) Garage.open();
   else if (Counter.here()) Counter.open(Counter.here());
@@ -5363,7 +5488,7 @@ const UI = {
       g.beginPath(); g.arc(px, pz, 8, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#fff'; g.fillText(letter, px, pz + 0.5);
     };
-    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
+    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' || Property.owned.has(s.name) ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     // машины игроков (свободные — светлые)
     for (const car of cars) {
@@ -5465,7 +5590,7 @@ const UI = {
     else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
     else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
     else if (Bldg.canTalk()) { extra = 'ПОГОВОРИТЬ'; extraText = '<kbd>F</kbd>поговорить с администратором'; }
-    else if (Bldg.canRest()) { extra = 'ОТДОХНУТЬ'; extraText = '<kbd>F</kbd>отдохнуть в номере ' + Bldg.bed.num; }
+    else if (Interact.get()) { const ia = Interact.get(); extra = ia.btn; extraText = '<kbd>F</kbd>' + ia.text; }
     else if (Wardrobe.atCounter()) { extra = 'ОДЕЖДА'; extraText = '<kbd>F</kbd>выбрать одежду'; }
     else if (Garage.atCounter()) { extra = 'АВТОСАЛОН'; extraText = '<kbd>F</kbd>купить машину'; }
     else if (Counter.here()) { extra = 'ПРИЛАВОК'; extraText = FOOD[Counter.here().name] ? '<kbd>F</kbd>еда и заказы' : '<kbd>F</kbd>взять заказ на доставку'; }
@@ -5816,7 +5941,7 @@ const FullMap = {
     };
     for (const s of PLACES) {
       if (s.dyn) continue;
-      if (s.kind === 'house') icon(s.door.x, s.door.z, s.color, 'Д', '');
+      if (s.kind === 'house') icon(s.door.x, s.door.z, Property.owned.has(s.name) ? '#c9a227' : s.color, 'Д', Property.owned.has(s.name) ? 'Мой дом' : '');
       else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' || s.kind === 'clothes' || s.kind === 'cars' ? s.name : '');
     }
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
@@ -6213,9 +6338,9 @@ const Garage = {
     }).join('');
   },
   // подать свою машину: к точке at {x, z, h} или рядом с игроком
-  call(at) {
+  call(at, fromInside) {
     if (!this.sel) { UI.toast('Своей машины нет. Купи её в автосалоне (значок «С» на карте)', 3); return false; }
-    if (me.inside >= 0 || me.car >= 0) { UI.toast('Выйди на улицу, чтобы вызвать машину', 2.5); return false; }
+    if ((me.inside >= 0 && !fromInside) || me.car >= 0) { UI.toast('Выйди на улицу, чтобы вызвать машину', 2.5); return false; }
     const idx = MODELS.cars.indexOf(this.sel);
     // какая машина: та, что уже твоя, иначе ближайшая свободная
     let c = cars.find((q) => q.owner === me.id && q.driver === null);
@@ -6516,6 +6641,7 @@ function initThree() {
   Wardrobe.load();
   Garage.load();
   Health.load();
+  Property.load();
 
   me.char = makeCharacter('p0', Outfit.myLook(0));
   scene.add(me.char);
