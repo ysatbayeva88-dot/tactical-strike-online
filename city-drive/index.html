@@ -3482,7 +3482,7 @@ const me = {
   inside: -1,          // номер магазина, в котором я (-1 — на улице)
   spd: 0, phase: 0, char: null,
 };
-const game = { started: false, paused: false, toastTimer: 0, pendingEnter: -1, pendingT: 0, leftDoorT: 0 };
+const game = { started: false, paused: false, toastTimer: 0, pendingEnter: -1, pendingT: 0, leftDoorT: 0, leftDoor: null };
 
 function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
@@ -3776,15 +3776,17 @@ function nearestFreeCar() {
 // Что сделает кнопка действия на улице: войти в дверь или сесть в машину.
 // Раньше дверь всегда была важнее машины — и после выхода из банка кнопка
 // снова заводила в банк, а не в машину для побега. Теперь машина выигрывает,
-// если она ближе двери, если игрока ищет полиция или он только что вышел из здания.
+// если она ближе двери, если игрок только что вышел из этой двери или это банк во время розыска.
 function streetTarget() {
   if (me.inside >= 0 || me.car >= 0) return null;
   const door = nearPlaceDoor() || Bldg.nearDoor();
   const car = nearestFreeCar();
   if (!door) return car ? { car } : null;
-  if (!car) return clockT < game.leftDoorT ? null : { door };
+  const justLeft = clockT < game.leftDoorT && door.door === game.leftDoor;     // дверь, из которой только что вышел
+  if (!car) return justLeft ? null : { door };
   const dDoor = Math.hypot(door.door.x - me.x, door.door.z - me.z), dCar = Math.hypot(car.x - me.x, car.z - me.z);
-  const preferCar = Heist.state !== 'idle' || clockT < game.leftDoorT || dCar < dDoor + 1.2;
+  // в розыске банк — не укрытие (там штурм), поэтому у банка машина важнее; в другие дома прятаться можно
+  const preferCar = justLeft || dCar < dDoor + 1.5 || (Heist.state !== 'idle' && door.kind === 'bank');
   return preferCar ? { car } : { door };
 }
 
@@ -3878,7 +3880,7 @@ function exitPlace() {
   me.x = pl.door.x + pl.nx * 0.8; me.z = pl.door.z + pl.nz * 0.8;
   me.y = groundHeight(me.x, me.z); me.vy = 0;
   me.ry = Math.atan2(pl.nx, pl.nz);     // лицом на улицу
-  game.leftDoorT = clockT + 1.5;        // сразу после выхода кнопка — для машины, а не «войти обратно»
+  game.leftDoorT = clockT + 1.5; game.leftDoor = pl.door;   // сразу после выхода кнопка — для машины, а не «войти обратно»
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   Sound.door();
   UI.updateTouchButtons();
