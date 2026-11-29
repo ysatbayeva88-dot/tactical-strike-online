@@ -959,9 +959,9 @@ const GFX = (function () {
   // «Среднее» и «Низкое» — лёгкие материалы, меньше людей и машин, ближе туман.
   const P = {
     //      пиксели тени  текстуры люди дальность-людей пешеходы боты полиция LOD-машин скрытие-машин LOD-домов деревья  даль  туман
-    low:  { pixelRatio: 1,    shadowMap: 512,  texSize: 256, charModels: 4,  charLodDist: 28, peds: 8,  traffic: 4,  police: 2, carLodDist: 25, carHideDist: 150, buildLodDist: 90,  treeHideDist: 110, far: 330, fogNear: 70,  fogFar: 320 },
-    mid:  { pixelRatio: 1.5,  shadowMap: 1024, texSize: 256, charModels: 8,  charLodDist: 45, peds: 14, traffic: 7,  police: 2, carLodDist: 40, carHideDist: 220, buildLodDist: 150, treeHideDist: 190, far: 450, fogNear: 110, fogFar: 430 },
-    high: { pixelRatio: 2,    shadowMap: 2048, texSize: 512, charModels: 16, charLodDist: 70, peds: 26, traffic: 12, police: 3, carLodDist: 60, carHideDist: 330, buildLodDist: 230, treeHideDist: 280, far: 560, fogNear: 150, fogFar: 540 },
+    low:  { pixelRatio: 1,    shadowMap: 512,  texSize: 256, charModels: 5,  charLodDist: 28, peds: 16,  traffic: 4,  police: 2, carLodDist: 25, carHideDist: 150, buildLodDist: 90,  treeHideDist: 110, far: 330, fogNear: 70,  fogFar: 320 },
+    mid:  { pixelRatio: 1.5,  shadowMap: 1024, texSize: 256, charModels: 9,  charLodDist: 45, peds: 30, traffic: 7,  police: 2, carLodDist: 40, carHideDist: 220, buildLodDist: 150, treeHideDist: 190, far: 450, fogNear: 110, fogFar: 430 },
+    high: { pixelRatio: 2,    shadowMap: 2048, texSize: 512, charModels: 16, charLodDist: 70, peds: 50, traffic: 12, police: 3, carLodDist: 60, carHideDist: 330, buildLodDist: 230, treeHideDist: 280, far: 560, fogNear: 150, fogFar: 540 },
   }[level];
   const keep = saved.level === level || (!saved.level && alias[saved.mode] === level);   // галочки сохраняются только для того же уровня
   const pick = (key, def) => (keep && typeof saved[key] === 'boolean' ? saved[key] : def);
@@ -1968,6 +1968,9 @@ function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
     foreL: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air, foreR: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air,
     spine: 0.04 * walk + 0.18 * run + breathe, chest: -breathe * 0.5,
   };
+  // разговор — жестикулирует; звонок — рука у уха
+  if (u.talk) { pose.armR = -0.5 + Math.sin(u.t * 3) * 0.35; pose.foreR = -1.0; pose.armL = -0.2 + Math.sin(u.t * 2.3 + 1) * 0.2; }
+  if (u.phone) { pose.armR = -2.4; pose.foreR = -2.3; }
   // удар рукой: правая рука резко вперёд
   if (u.punchT > 0) {
     u.punchT -= dt;
@@ -3733,6 +3736,22 @@ const Peds = {
       m.castShadow = true;
       scene.add(m);
     }
+    // скамейки: по две на квартал, у стены дома, лицом к улице (одна пачка на весь город)
+    const bg = [new THREE.BoxGeometry(1.6, 0.08, 0.45), new THREE.BoxGeometry(1.6, 0.4, 0.06), new THREE.BoxGeometry(0.08, 0.42, 0.4), new THREE.BoxGeometry(0.08, 0.42, 0.4)];
+    bg[0].translate(0, 0.44, 0); bg[1].translate(0, 0.7, -0.22); bg[2].translate(-0.72, 0.21, 0); bg[3].translate(0.72, 0.21, 0);
+    const bench = ADDONS.mergeBufferGeometries(bg), bt = { x: 0, z: 0 };
+    for (let bz = 0; bz < NZ; bz++) for (let bx = 0; bx < NX; bx++) {
+      if (isPark(bx, bz)) continue;
+      for (const sv of [PED_W * 0.35, PED_W + PED_D + PED_W * 0.6]) {
+        this.pathPoint(bx, bz, sv, bt);
+        const cxb = blockStartX(bx) + CONFIG.BLOCK_X / 2, czb = blockStartZ(bz) + CONFIG.BLOCK_Z / 2, inward = bt.z < czb ? 1 : -1;
+        BENCHES.push({ bx, bz, s: sv, x: bt.x, z: bt.z + inward * 0.75, ry: inward > 0 ? Math.PI : 0, busy: false });
+      }
+    }
+    const bm = new THREE.InstancedMesh(bench, makeMat({ color: 0x7a5a3c }), BENCHES.length), mb = new THREE.Matrix4(), qb = new THREE.Quaternion(), one1 = new THREE.Vector3(1, 1, 1);
+    BENCHES.forEach((b, k) => { mb.compose(new THREE.Vector3(b.x, CONFIG.SIDEWALK_H, b.z), qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.ry), one1); bm.setMatrixAt(k, mb); });
+    bm.receiveShadow = true;
+    scene.add(bm);
     // ближние пешеходы рисуются настоящими анимированными моделями (не больше GFX.charModels)
     this.pool = [];
     for (let i = 0; i < GFX.charModels; i++) {
@@ -3765,6 +3784,14 @@ const Peds = {
       p.dir = Math.random() < 0.5 ? 1 : -1;
       p.speed = 1.1 + Math.random() * 0.6;
       p.cross = null; p.active = true;
+      p.pers = PedAI.pers(); p.mode = 'walk'; p.mugger = false; p.hits = 0; p.reset = false;
+      if (p.bench) { p.bench.busy = false; p.bench = null; }
+      const r = Math.random();
+      if (r < 0.12) {                                   // сидит на свободной скамейке своего квартала
+        const b = BENCHES.find((q) => q.bx === bx && q.bz === bz && !q.busy);
+        if (b) { b.busy = true; p.bench = b; p.mode = 'sit'; p.modeT = 20 + Math.random() * 30; p.x = b.x; p.z = b.z; p.ry = b.ry + Math.PI; p.s = b.s; }
+      } else if (r < 0.22) { p.mode = 'stand'; p.modeT = 8 + Math.random() * 15; p.ry = Math.random() * 6.28; }
+      else if (r < 0.34) p.chatty = true;               // попробует найти собеседника
       return;
     }
   },
@@ -3818,13 +3845,23 @@ const Peds = {
         }
       }
       if (!p.active) this.spawn(p, false);
-      else if (Math.hypot(p.x - a.x, p.z - a.z) > R + 20) this.spawn(p, true);   // ушёл далеко — новый рядом
+      else if (Math.hypot(p.x - a.x, p.z - a.z) > R + 20 || p.reset) this.spawn(p, true);   // ушёл далеко — новый рядом
+      // болтун ищет соседа: оба останавливаются лицом друг к другу
+      if (p.chatty) {
+        p.chatty = false;
+        const q = this.list.find((o) => o !== p && o.active && o.mode === 'walk' && !(o.knock > 0) && Math.hypot(o.x - p.x, o.z - p.z) < 12);
+        if (q) { q.x = p.x + 1; q.z = p.z; q.cross = null; p.mode = q.mode = 'chat'; p.modeT = q.modeT = 15 + Math.random() * 15; p.ry = Math.PI / 2; q.ry = -Math.PI / 2; }
+      }
+      // дальние (> 70 м) считаются реже — раз в 4 кадра, большими шагами
+      const dcam = Math.hypot(p.x - camera.position.x, p.z - camera.position.z), far = dcam > 70;
+      if (far && ((this.frame + i) & 3)) return;
+      const k4 = far ? 4 : 1;
       const ox = p.x, oz = p.z;
 
       // попали из оружия: лежит пару секунд (аркадно, без крови), потом вскакивает и убегает
       if (p.knock > 0) {
-        p.knock -= dt;
-        if (p.knock <= 0) p.panic = 6;
+        p.knock -= dt * k4;
+        if (p.knock <= 0) { if (p.mode === 'walk' || p.mode === 'sit' || p.mode === 'stand' || p.mode === 'chat') p.panic = 6; }
         const gy = groundHeight(p.x, p.z);
         if (p.slot >= 0) {
           const ch = this.pool[p.slot].ch;
@@ -3843,10 +3880,26 @@ const Peds = {
         local.makeTranslation(0.09, 0.9, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2 + 1, m);
         return;
       }
-      const sp = p.panic > 0 ? p.speed * 3.2 : p.speed;          // в панике бегут втрое быстрее
-      if (p.panic > 0) p.panic -= dt;
+      let sp = (p.panic > 0 ? p.speed * 3.2 : p.speed) * k4;     // в панике бегут втрое быстрее
+      if (p.panic > 0) p.panic -= dt * k4;
 
-      if (p.cross) {
+      // не идёт по тротуару: стоит, сидит, болтает, звонит, дерётся или убегает
+      let busy = false;
+      if (p.mode && p.mode !== 'walk') {
+        if (p.mode === 'sit' || p.mode === 'stand' || p.mode === 'chat') { if (p.panic > 0) { if (p.bench) { p.bench.busy = false; p.bench = null; } p.mode = 'walk'; } }
+        const moved = p.mode !== 'walk' && PedAI.step(p, dt * k4);
+        busy = p.mode !== 'walk';
+        if (moved) sp = 4.5;
+        else if (busy) sp = 0;
+      }
+      // задел игрок на бегу — может разозлиться
+      if (!busy && me.car < 0 && me.spd > 6 && Math.abs(me.x - p.x) < 0.7 && Math.abs(me.z - p.z) < 0.7 && !(p.bumpT > clockT)) {
+        p.bumpT = clockT + 3;
+        if (p.pers === 'brave') { p.mode = 'angry'; p.modeT = 15; UI.toast('«Эй, смотри куда бежишь!»', 1.5); }
+      }
+
+      if (busy) { /* свои движения уже сделаны в PedAI.step */ }
+      else if (p.cross) {
         // переходит дорогу по прямой к углу соседнего квартала
         const c = p.cross, dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
         const step = sp * 1.3 * dt;
@@ -3881,45 +3934,195 @@ const Peds = {
         if (Math.abs(c.x - p.x) > 5 || Math.abs(c.z - p.z) > 5) return;
         for (const k of carCircles(c)) {
           const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz);
-          if (d < 1.5 && d > 1e-3) { p.x += dx / d * (1.5 - d); p.z += dz / d * (1.5 - d); p.push = 0.6; }
+          if (d < 1.5 && d > 1e-3) {
+            p.x += dx / d * (1.5 - d); p.z += dz / d * (1.5 - d); p.push = 0.6;
+            if (Math.abs(c.speed) > 5 && !(p.knock > 0) && c.driver === me.id) { p.knock = 3; PedAI.hurt(p); Sound.blip(300, 0.15, 0.3, 'square'); }   // сбил машиной
+          }
         }
       };
       for (const c of cars) if (c.driver !== null) shove(c);
       for (const pc of Police.list) if (pc.active) shove(pc);
       if (p.push > 0) {   // после толчка возвращаемся на тропинку
         p.push -= dt;
-        if (p.push <= 0 && !p.cross) { this.pathPoint(p.bx, p.bz, p.s, tmp); p.x = tmp.x; p.z = tmp.z; }
+        if (p.push <= 0 && !p.cross && !busy) { this.pathPoint(p.bx, p.bz, p.s, tmp); p.x = tmp.x; p.z = tmp.z; }
       }
 
       const mdx = p.x - ox, mdz = p.z - oz;
-      if (mdx * mdx + mdz * mdz > 1e-6) p.ry = lerpAngle(p.ry, Math.atan2(mdx, mdz), Math.min(1, dt * 10));
+      if (!busy && mdx * mdx + mdz * mdz > 1e-6) p.ry = lerpAngle(p.ry, Math.atan2(mdx, mdz), Math.min(1, dt * 10));
+      else if (p.mode === 'flee' && mdx * mdx + mdz * mdz > 1e-6) p.ry = Math.atan2(mdx, mdz);
       p.phase += dt * sp * 5;
+      // иногда останавливается постоять
+      if (!busy && Math.random() < dt * 0.01) { p.mode = 'stand'; p.modeT = 5 + Math.random() * 10; }
 
       // этот пешеход нарисован полной моделью — простую фигурку прячем
       if (p.slot >= 0) {
         const ch = this.pool[p.slot].ch;
-        ch.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        ch.position.set(p.x, groundHeight(p.x, p.z) + (p.mode === 'sit' ? CONFIG.SIDEWALK_H : 0), p.z);
         ch.rotation.set(0, p.ry, 0);
+        const u = ch.userData;
+        u.sit = p.mode === 'sit'; u.talk = p.mode === 'chat'; u.phone = p.mode === 'call';
+        if (p.punch > 0) { u.punchT = p.punch; p.punch = 0; }
         animateCharacter(ch, p.phase, sp / 4, false, dt);
         this.torso.setMatrixAt(i, ZERO); this.head.setMatrixAt(i, ZERO);
         this.legs.setMatrixAt(i * 2, ZERO); this.legs.setMatrixAt(i * 2 + 1, ZERO);
         return;
       }
       // матрицы экземпляров: тело с покачиванием и две ноги с шагом
-      const y = groundHeight(p.x, p.z) + Math.abs(Math.sin(p.phase)) * 0.04;
+      const sitting = p.mode === 'sit';
+      const y = groundHeight(p.x, p.z) + (sitting ? CONFIG.SIDEWALK_H - 0.42 : Math.abs(Math.sin(p.phase)) * 0.04);
       q.setFromAxisAngle(up, p.ry);
       base.compose(pos.set(p.x, y, p.z), q, p.sv);
       this.torso.setMatrixAt(i, base);
       this.head.setMatrixAt(i, base);
-      const swing = Math.sin(p.phase) * 0.5;
+      const swing = sp > 0 ? Math.sin(p.phase) * 0.5 : 0;
       for (let l = 0; l < 2; l++) {
-        local.makeRotationX(l ? -swing : swing);
+        local.makeRotationX(sitting ? -1.45 : (l ? -swing : swing));
         local.setPosition(l ? 0.09 : -0.09, 0.9, 0);
         m.multiplyMatrices(base, local);
         this.legs.setMatrixAt(i * 2 + l, m);
       }
     });
     this.torso.instanceMatrix.needsUpdate = this.head.instanceMatrix.needsUpdate = this.legs.instanceMatrix.needsUpdate = true;
+    this.frame = (this.frame || 0) + 1;
+  },
+};
+
+// ---------- Занятия и характер прохожих ----------
+// Режимы: walk — идёт по тротуару, stand — стоит, chat — болтает с соседом,
+// sit — сидит на скамейке, call — звонит в полицию, angry — злится и дерётся,
+// flee — убегает. Характер: brave (даст сдачи), coward (убежит), snitch (позвонит в полицию).
+const BENCHES = [];
+const PedAI = {
+  muggerT: 60,
+  pers() { const r = Math.random(), brave = DayNight.night() > 0.5 ? 0.45 : 0.3; return r < brave ? 'brave' : r < brave + 0.2 ? 'snitch' : 'coward'; },
+  // свободное движение (злится / убегает): прямо к цели или от неё, огибая дома
+  move(p, tx, tz, speed, away, dt) {
+    let dx = tx - p.x, dz = tz - p.z; const d = Math.hypot(dx, dz) || 1;
+    if (away) { dx = -dx; dz = -dz; }
+    p.x += dx / d * speed * dt; p.z += dz / d * speed * dt;
+    pushOutCircle(p, 0.35, undefined, true);
+    return d;
+  },
+  // пешехода ударили / сбили: реакция по характеру (после того как встанет)
+  hurt(p) {
+    p.hits = (p.hits || 0) + 1;
+    if (p.hits >= 3) { p.knock = 10; p.mode = 'flee'; p.modeT = 8; p.hits = 0; if (p.mugger) { p.mugger = false; const loot = 20 + (Math.random() * 60 | 0); addMoney(loot); UI.toast('Грабитель повержен! Нашёл у него $' + loot, 2.5); } return; }
+    const pr = p.pers || (p.pers = this.pers());
+    if (pr === 'brave' || p.mugger) { p.mode = 'angry'; p.modeT = 25; }
+    else if (pr === 'snitch' && Heist.state === 'idle') { p.mode = 'call'; p.modeT = 4; }
+    else { p.mode = 'flee'; p.modeT = 7; }
+  },
+  // шаг для режимов кроме walk; true — пешеход двигался сам
+  step(p, dt) {
+    p.modeT -= dt;
+    const target = me.car >= 0 ? cars[me.car] : me;
+    if (p.mode === 'angry') {
+      if (Combat.dead || me.inside >= 0) { p.mode = 'flee'; p.modeT = 3; return true; }
+      const d = Math.hypot(target.x - p.x, target.z - p.z);
+      if (me.car >= 0 || d > 45) { p.mode = 'flee'; p.modeT = 4; return true; }       // в машине не достать
+      if (d > 1.1) this.move(p, target.x, target.z, 4.2, false, dt);
+      p.ry = Math.atan2(target.x - p.x, target.z - p.z);
+      p.atk = (p.atk || 0) - dt;
+      if (d < 1.3 && p.atk <= 0) {
+        p.atk = 1.2; p.punch = 0.3;
+        Combat.take(p.mugger ? 9 : 6, null, p.mugger ? 'грабитель' : 'прохожий');
+      }
+      if (p.modeT <= 0) { p.mode = 'flee'; p.modeT = 4; }
+      return true;
+    }
+    if (p.mode === 'flee') {
+      this.move(p, target.x, target.z, 5.5, true, dt);
+      if (p.modeT <= 0) p.reset = true;                     // успокоился — пусть появится заново вдали
+      return true;
+    }
+    if (p.mode === 'call') {
+      p.ry = Math.atan2(target.x - p.x, target.z - p.z);
+      if (p.modeT <= 0) { Heist.alarm('Прохожий вызвал полицию!', p); p.mode = 'flee'; p.modeT = 6; }
+      return false;
+    }
+    if (p.mode === 'sit' && p.modeT <= 0) { if (p.bench) p.bench.busy = false; p.bench = null; p.mode = 'walk'; }
+    if ((p.mode === 'stand' || p.mode === 'chat') && p.modeT <= 0) p.mode = 'walk';
+    return false;
+  },
+  // ночью иногда нападает грабитель (если ты пешком на улице)
+  update(dt) {
+    if (DayNight.night() < 0.6 || me.car >= 0 || me.inside >= 0 || Combat.dead) return;
+    this.muggerT -= dt;
+    if (this.muggerT > 0) return;
+    this.muggerT = 70 + Math.random() * 60;
+    const c = Peds.list.filter((p) => p.active && !(p.knock > 0) && p.mode === 'walk' && Math.hypot(p.x - me.x, p.z - me.z) < 40 && Math.hypot(p.x - me.x, p.z - me.z) > 12);
+    if (!c.length) return;
+    const p = c[Math.random() * c.length | 0];
+    p.mugger = true; p.mode = 'angry'; p.modeT = 30; p.cross = null;
+    UI.toast('Ночь опасна: к тебе бежит грабитель! Бей или убегай', 3);
+  },
+};
+
+// ---------- Люди на пляже: купаются, лежат, играют в мяч, гуляют ----------
+const Beach = {
+  list: [], ball: null, towels: null,
+  init(scene) {
+    const n = GFX.level === 'low' ? 6 : GFX.level === 'mid' ? 10 : 16, z0 = nodeZ(6);
+    const acts = ['swim', 'lie', 'ball', 'ball', 'walk', 'swim', 'lie', 'walk'];
+    const towelGeo = new THREE.BoxGeometry(0.9, 0.03, 1.9);
+    this.towels = new THREE.InstancedMesh(towelGeo, makeMat({ color: 0xffffff }), n);
+    const m = new THREE.Matrix4(), col = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const act = acts[i % acts.length], look = randomLook(900 + i);
+      // пляжная одежда: майки, шорты, платья
+      look.top = ['tank_white', 'tank_orange', 'tshirt_yellow', 'dress_flower'][i % 4]; look.bot = look.top.startsWith('dress') ? '' : ['shorts_red', 'shorts_blue', 'shorts_khaki'][i % 3]; look.hat = i % 5 === 0 ? 'cap_red' : ''; look.acc = i % 3 === 0 ? 'shades_black' : '';
+      const ch = makeCharacter('beach' + i, look);
+      const z = z0 - 60 + (i * 37) % 120, x = act === 'swim' ? SHORE_X + 6 + (i % 4) * 4 : BEACH_X + 5 + (i * 7) % 15;
+      const b = { ch, act, x, z, x0: x, z0: z, t: Math.random() * 10, phase: 0 };
+      if (act === 'ball' && this.list.length && this.list[this.list.length - 1].act === 'ball' && !this.list[this.list.length - 1].mate) {
+        const mate = this.list[this.list.length - 1]; b.mate = mate; mate.mate = b; b.x = mate.x + 6; b.z = mate.z; b.x0 = b.x;
+      }
+      if (act === 'lie') { m.makeTranslation(x, groundHeight(x, z) + 0.02, z); this.towels.setMatrixAt(i, m); this.towels.setColorAt(i, col.setHSL((i * 0.17) % 1, 0.7, 0.55)); }
+      else this.towels.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      ch.visible = false;
+      scene.add(ch); this.list.push(b);
+    }
+    scene.add(this.towels);
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), makeMat({ color: 0xffffff, emissive: 0x222222 }));
+    this.ball.visible = false;
+    scene.add(this.ball);
+    this.ballPair = this.list.find((b) => b.act === 'ball' && b.mate);
+  },
+  update(dt) {
+    const cx = camera.position.x, cz = camera.position.z, z0 = nodeZ(6);
+    const near = Math.hypot(Math.max(0, BEACH_X - cx, cx - SHORE_X - 30), Math.max(0, Math.abs(cz - z0) - 70)) < 170 && me.inside < 0;
+    this.towels.visible = near;
+    this.ball.visible = near && !!this.ballPair;
+    for (const b of this.list) {
+      b.ch.visible = near;
+      if (!near) continue;
+      const close = Math.hypot(b.x - cx, b.z - cz) < 70;          // дальние — без анимации
+      b.t += dt;
+      const ch = b.ch, u = ch.userData;
+      let amt = 0, ry = b.ry || 0, y = groundHeight(b.x, b.z);
+      u.sit = false; u.fly = false;
+      ch.rotation.x = 0; ch.rotation.z = 0;
+      if (b.act === 'swim') {                     // плывёт туда-сюда вдоль берега, видна верхняя часть
+        b.z = b.z0 + Math.sin(b.t * 0.15) * 12; ry = Math.cos(b.t * 0.15) > 0 ? 0 : Math.PI;
+        y = WATER_Y - 0.95 + Math.sin(b.t * 2) * 0.05; amt = 1.2; u.fly = true;
+        ch.rotation.x = 1.1;
+      } else if (b.act === 'lie') {               // загорает на полотенце
+        y += 0.12; ch.rotation.x = -Math.PI / 2; ry = 0;
+      } else if (b.act === 'walk') {               // гуляет по песку
+        b.z = b.z0 + Math.sin(b.t * 0.1) * 25; ry = Math.cos(b.t * 0.1) > 0 ? 0 : Math.PI; amt = 0.35;
+      } else if (b.act === 'ball' && b.mate) {      // перекидывают мяч
+        ry = Math.atan2(b.mate.x - b.x, b.mate.z - b.z);
+        u.punchT = (Math.sin(b.t * 1.6 + (b === this.ballPair ? 0 : Math.PI)) > 0.95) ? 0.3 : u.punchT;
+      }
+      b.phase += dt * amt * 5;
+      ch.position.set(b.x, y, b.z);
+      ch.rotation.y = ry;
+      if (close) animateCharacter(ch, b.phase, amt, false, dt);
+    }
+    if (this.ballPair && near) {                     // мяч летит по дуге между двумя игроками
+      const a = this.ballPair, c = a.mate, k = (Math.sin(a.t * 0.8) + 1) / 2;
+      this.ball.position.set(a.x + (c.x - a.x) * k, groundHeight(a.x, a.z) + 1.5 + Math.sin(k * Math.PI) * 2.5, a.z + (c.z - a.z) * k);
+    }
   },
 };
 
@@ -4831,8 +5034,8 @@ addHittable({
   list(out) { for (const p of Peds.list) if (p.active && !(p.knock > 0)) out.push({ x: p.x, z: p.z, r: 0.5, kind: 'ped', obj: p }); },
   hit(t) {
     const o = t.obj;
-    o.knock = 3.5; o.panic = 0;                         // «вырубило» — полежит и убежит (или разозлится — раздел 8)
-    if (o.onHurt) o.onHurt();
+    o.knock = 3.5; o.panic = 0;                         // «вырубило» — полежит, потом даст сдачи / убежит / позовёт полицию
+    PedAI.hurt(o);
     for (const p of Peds.list) if (p !== o && p.active && Math.hypot(p.x - o.x, p.z - o.z) < 25) p.panic = Math.max(p.panic || 0, 6);
     Sound.blip(500, 0.15, 0.25, 'triangle');
   },
@@ -5024,6 +5227,14 @@ const Heist = {
   vaultEmpty() { return clockT < this.emptyUntil; },
   canRob() { return this.state === 'idle' && this.nearVault() && !this.vaultEmpty(); },
 
+  // вызов полиции без ограбления (прохожий позвонил, сработала тревога): розыск без добычи
+  alarm(text, at) {
+    if (this.state !== 'idle') return;
+    this.state = 'wanted'; this.loot = 0; this.timer = 0;
+    this.hide = this.far = this.catchT = this.siege = this.coinT = 0;
+    Police.spawnAll(at || npcAnchor());
+    UI.toast(text + ' Оторвись или спрячься', 3);
+  },
   start() {
     const H = CONFIG.HEIST;
     this.state = 'robbing';
@@ -5040,8 +5251,8 @@ const Heist = {
   end(success) {
     if (success) {
       addMoney(this.loot);
-      Stats.data.robberies++;
-      UI.toast('Ты ушёл от полиции! +$' + fmt(this.loot), 4);
+      if (this.loot > 0) Stats.data.robberies++;
+      UI.toast(this.loot > 0 ? 'Ты ушёл от полиции! +$' + fmt(this.loot) : 'Ты ушёл от полиции!', 4);
       Sound.win();
     } else {
       UI.toast('Тебя поймали! Добыча $' + fmt(this.loot) + ' конфискована', 4);
@@ -7335,6 +7546,7 @@ function initThree() {
   Nav.init(scene);
   Weapons.init(scene);
   Hero.init(scene);
+  Beach.init(scene);
   Bldg.init(scene);
   Heist.load();
   Stats.load();
@@ -7488,6 +7700,8 @@ function loop() {
 
     // NPC
     Peds.update(dt);
+    PedAI.update(dt);
+    Beach.update(dt);
     Traffic.update(dt);
     // ограбление, полиция (своя и чужих игроков)
     Heist.update(dt);
