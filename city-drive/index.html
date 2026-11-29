@@ -156,6 +156,20 @@
   #btn-extra  { width: 80px; height: 80px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.6); font-size: 11px; }
   #btn-jump   { width: 76px; height: 76px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); }
   #btn-fire   { width: 84px; height: 84px; right: calc(118px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.5); }
+  /* ---------- Лифт, разговор, затемнение ---------- */
+  #lift-floors { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 6px 0 4px; }
+  .lift-btn { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--accent); background: rgba(255,194,26,0.1); color: var(--text); font-size: 22px; font-weight: 900; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+  .lift-btn small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 0; }
+  .lift-btn.cur { border-color: rgba(255,255,255,0.25); opacity: 0.5; }
+  #talk-text { font-size: 16px; line-height: 1.45; background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 14px; text-align: left; min-height: 64px; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 50; }
+  #fade.on { opacity: 1; }
+  @media (max-height: 520px) {
+    .lift-btn { font-size: 18px; }
+    #lift-floors { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
+    #talk-text { font-size: 14px; padding: 8px 10px; min-height: 0; }
+    #talk .btn { padding: 9px; margin-top: 6px; }
+  }
   /* ---------- Оружие, моды, прицел ---------- */
   #weapon-hud { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 13px; font-weight: 800; letter-spacing: 1px; }
   #weapon-hud small { color: var(--muted); font-weight: 600; margin-left: 6px; }
@@ -354,7 +368,8 @@
     input { padding: 8px; }
     .help { display: none; }
     #minimap { width: 110px; height: 110px; }
-    #place { top: calc(max(10px, env(safe-area-inset-top)) + 118px); width: 110px; }
+    /* на низком экране табличка места — слева под инфо-панелью, чтобы не закрывать кнопки справа */
+    #place { top: calc(max(10px, env(safe-area-inset-top)) + 128px); left: max(10px, env(safe-area-inset-left)); right: auto; width: auto; max-width: 200px; }
   }
 </style>
 </head>
@@ -506,6 +521,25 @@
     <button id="pause-exit" class="btn ghost">Выйти в главное меню</button>
   </div>
 </div>
+
+<!-- ================= Лифт ================= -->
+<div id="lift" class="overlay hidden">
+  <div class="card">
+    <h2 class="gfx-h">Лифт</h2>
+    <div id="lift-title" class="tag"></div>
+    <div id="lift-floors"></div>
+    <button id="lift-close" class="btn ghost">Остаться здесь</button>
+  </div>
+</div>
+<!-- ================= Разговор с администратором ================= -->
+<div id="talk" class="overlay hidden">
+  <div class="card">
+    <h2 id="talk-title" class="gfx-h"></h2>
+    <div id="talk-text"></div>
+    <div id="talk-opts"></div>
+  </div>
+</div>
+<div id="fade"></div>
 
 <!-- ================= Оружие и моды ================= -->
 <div id="arsenal" class="overlay hidden">
@@ -1658,6 +1692,7 @@ function placeModelBuilding(stone, name, cx, cz, w, d, rnd) {
   const bw = mx * s, bd = mz * s, bh = my * s;
   BOXES.push({ minX: cx - bw / 2, maxX: cx + bw / 2, minZ: cz - bd / 2, maxZ: cz + bd / 2, h: bh + SH });
   MAP_BUILDINGS.push([cx - bw / 2, cz - bd / 2, bw, bd, bh]);
+  registerBuilding(cx, cz, bw, bd, bh);          // у дома есть дверь и интерьер (раздел 5б)
   if (Assets.has(name)) (BUILD_ITEMS[name] = BUILD_ITEMS[name] || []).push({ x: cx, y: SH, z: cz, s, ry });
   else stone.add(boxGeo(cx, SH + bh / 2, cz, bw, bh, bd), STONE[3], facadeUV(bw, bh, bd, 6));
 }
@@ -1712,6 +1747,7 @@ function addBuilding(stone, glass, cx, cz, w, d, h, rnd) {
   }
   BOXES.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: h + SH });
   MAP_BUILDINGS.push([cx - w / 2, cz - d / 2, w, d, h]);
+  registerBuilding(cx, cz, w, d, h);             // у дома есть дверь и интерьер (раздел 5б)
 }
 
 function buildCity(scene) {
@@ -2415,6 +2451,499 @@ function buildInteriors(scene) {
 }
 
 /* ================================================================
+ * 5б. ВХОДЫ ВО ВСЕ ДОМА: ОФИСЫ, ОТЕЛИ, НЕБОСКРЁБЫ
+ * У каждого обычного здания города есть дверь. Интерьеры НЕ строятся
+ * заранее: этаж собирается из шаблона в момент входа (или поездки на
+ * лифте) и удаляется при выходе — сколько бы домов ни было, игре не
+ * тяжелее. Двери всех домов — две «пачки» InstancedMesh (2 вызова отрисовки).
+ * У каждого здания и этажа свои координаты интерьера (далеко за картой),
+ * поэтому в сетевой игре друзья в одном здании на одном этаже видят друг
+ * друга, а в разных — нет. Синхронизировать ничего дополнительно не нужно.
+ * ================================================================ */
+const BLDGS = [];                 // обычные здания: {k, x, z, w, d, h, nz, fz, door, type, floors, name, seed, price}
+const BLDG_GRID = new Map();      // двери по клеткам сетки — быстрый поиск ближайшей
+const BLDG_TYPES = {
+  //        подпись       размер этажа  высота этажа/холла  цвет козырька
+  office: { title: 'Офис',      W: 18, D: 16, H: 4.5, lobbyH: 4.5, sign: '#2774c9', wall: ['#e8e4dc', '#dfe6ea', '#ece6d8'] },
+  hotel:  { title: 'Отель',     W: 20, D: 19, H: 4.2, lobbyH: 5.2, sign: '#b8862b', wall: ['#efe2cc', '#e9d6d0', '#e2e6d4'] },
+  sky:    { title: 'Небоскрёб', W: 24, D: 20, H: 4.5, lobbyH: 6.5, sign: '#1f8a8a', wall: ['#dfe4ea', '#e6e6e6', '#d9e2e0'] },
+};
+const BLDG_NAMES = {
+  office: ['Атлас', 'Меридиан', 'Гранит', 'Вектор', 'Орбита', 'Пиксель', 'Квадрат', 'Сфера', 'Импульс', 'Сигма', 'Кактус', 'Енот'],
+  hotel: ['Бродвей', 'Манхэттен', 'Гудзон', 'Ривьера', 'Пальмира', 'Ласточка', 'Империал', 'Чайка', 'Подушка', 'Звёздный'],
+  sky: ['Титан', 'Зенит', 'Альфа', 'Олимп', 'Небеса', 'Эверест', 'Шпиль', 'Горизонт', 'Облако'],
+};
+// где лежат интерьеры: колонки по X, ряды по Z, этажи сдвинуты по Z (все на высоте 0)
+const DYN = { X0: 9000, Z0: 3000, COLS: 40, GAP_X: 60, GAP_Z: 320, FLOOR_Z: 30 };
+
+// Вызывается при постройке каждого обычного дома (раздел 4). Тип и этажи —
+// от высоты и «хэша» позиции, поэтому у всех игроков город одинаковый.
+function registerBuilding(cx, cz, w, d, h) {
+  if (w < 6 || d < 6) return;
+  const hs = hashStr(Math.round(cx * 10) + ':' + Math.round(cz * 10));
+  const bz = blockIndexZ(cz);
+  const bc = bz >= 0 ? blockStartZ(bz) + CONFIG.BLOCK_Z / 2 : cz;
+  // вход — со стороны ближайшего к дому края квартала (там тротуар)
+  const nz = cz < bc - 0.5 ? -1 : cz > bc + 0.5 ? 1 : ((hs >> 3) & 1 ? 1 : -1);
+  const type = h > 70 ? 'sky' : (hs % 10 < 4 ? 'hotel' : 'office');
+  const floors = type === 'sky' ? clamp(6 + Math.floor((h - 70) / 25), 6, 10)    // небоскрёбы: 6–10 этажей
+    : clamp(Math.floor(h / 6), 2, 6);                                               // офисы и отели: 2–6
+  const names = BLDG_NAMES[type];
+  const prefix = type === 'office' ? 'БЦ' : type === 'hotel' ? 'Отель' : 'Башня';
+  const fz = cz + nz * d / 2;
+  const b = {
+    k: BLDGS.length, x: cx, z: cz, w, d, h, nz, fz, door: { x: cx, z: fz + nz * 1.3 },
+    type, floors, seed: hs, name: prefix + ' «' + names[(hs >> 5) % names.length] + '»',
+    price: 100 + ((hs >> 7) % 6) * 50,                       // цена номера в отеле
+  };
+  BLDGS.push(b);
+  const key = gridKey(Math.floor(b.door.x / GRID_CELL), Math.floor(b.door.z / GRID_CELL));
+  if (!BLDG_GRID.has(key)) BLDG_GRID.set(key, []);
+  BLDG_GRID.get(key).push(b);
+}
+
+// Двери и козырьки всех домов: одна геометрия, много экземпляров
+function buildBldgDoors(scene) {
+  const n = BLDGS.length;
+  if (!n) return;
+  const SH = CONFIG.SIDEWALK_H, nouv = () => [0.02, 0.02];
+  const g = new GeoBuilder();
+  g.add(boxGeo(0, 1.35, 0.06, 2.2, 2.7, 0.12), new THREE.Color('#2b3846'), nouv);   // стеклянная дверь
+  g.add(boxGeo(0, 1.3, 0.13, 0.06, 2.4, 0.04), new THREE.Color('#d8dde2'), nouv);   // щель между створками
+  g.add(boxGeo(0, 2.85, 0.08, 2.6, 0.3, 0.18), new THREE.Color('#d9d4c8'), nouv);   // рама сверху
+  g.add(boxGeo(-1.2, 1.4, 0.08, 0.2, 2.8, 0.18), new THREE.Color('#d9d4c8'), nouv); // рама слева
+  g.add(boxGeo(1.2, 1.4, 0.08, 0.2, 2.8, 0.18), new THREE.Color('#d9d4c8'), nouv);  // рама справа
+  g.add(boxGeo(0, 0.04, 0.7, 3.0, 0.08, 1.4), new THREE.Color('#8d8a84'), nouv);    // ступенька
+  const doors = new THREE.InstancedMesh(g.build(), makeMat({ vertexColors: true, roughness: 0.5 }), n);
+  const canGeo = new THREE.BoxGeometry(3.4, 0.22, 1.5); canGeo.translate(0, 3.25, 0.75);
+  const canopies = new THREE.InstancedMesh(canGeo, makeMat({ color: 0xffffff, emissive: 0x111111 }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  BLDGS.forEach((b, i) => {
+    q.setFromAxisAngle(up, b.nz > 0 ? 0 : Math.PI);
+    m.compose(v.set(b.x, SH, b.fz), q, one);
+    doors.setMatrixAt(i, m); canopies.setMatrixAt(i, m);
+    canopies.setColorAt(i, col.set(BLDG_TYPES[b.type].sign));
+  });
+  doors.receiveShadow = canopies.castShadow = true;
+  scene.add(doors, canopies);
+}
+
+// ---------- Текущее здание: сборка этажа, лифт, ресепшн, номер в отеле ----------
+const Bldg = {
+  place: null, placeIdx: -1,  // общий «слот» в PLACES: им пользуются вход/выход, полиция, мини-карта
+  cur: null, floor: 0,        // здание и этаж, где игрок
+  group: null, boxes: [],     // меши и препятствия этого этажа (удаляются при выходе)
+  lifts: [], desk: null, bed: null, doorsHere: [],
+  recept: null, marker: null, near: null,
+  rent: null,                 // снятый номер {k, floor, room}
+  jobT: 0,                    // «подработка» у администратора — не чаще раза в минуту
+
+  init(scene) {
+    this.scene = scene;
+    this.place = {
+      kind: 'bld', dyn: true, type: 'office', name: '', color: '#888', nx: 0, nz: 1, fx: 0, fz: 0, baseY: 0,
+      door: { x: 0, z: 0 }, x: 0, inside: { x: 0, z: 0 }, exit: { x: 1e9, z: 1e9 }, vault: null, cash: null, ix: 0, iz: 0, H: 4.5, keeper: null,
+    };
+    PLACES.push(this.place);
+    this.placeIdx = PLACES.length - 1;
+    // администратор — одна модель на всю игру, переставляется в нужный холл
+    this.recept = makeCharacter('recept-7');
+    this.recept.visible = false;
+    this.recept.traverse((o) => { o.castShadow = false; });
+    scene.add(this.recept);
+    // стрелка над ближайшей дверью
+    const mg = new THREE.ConeGeometry(0.4, 0.8, 4); mg.rotateX(Math.PI);
+    this.marker = new THREE.Mesh(mg, makeMat({ color: 0xffd23f, emissive: 0xffd23f, emissiveIntensity: 0.5 }));
+    this.marker.visible = false;
+    scene.add(this.marker);
+    try { this.rent = JSON.parse(localStorage.getItem('cityDriveHotel') || 'null'); } catch (e) { this.rent = null; }
+  },
+  inHere() { return me.inside === this.placeIdx && !!this.cur; },
+
+  // ближайшая дверь обычного дома (в своей и соседних клетках сетки)
+  nearDoor() {
+    if (me.inside >= 0 || me.car >= 0) return null;
+    if (me.y - groundHeight(me.x, me.z) > 2.5) return null;
+    const gx = Math.floor(me.x / GRID_CELL), gz = Math.floor(me.z / GRID_CELL);
+    let best = null, bd = 2.2;
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      const list = BLDG_GRID.get(gridKey(gx + i, gz + k));
+      if (!list) continue;
+      for (const b of list) { const d = Math.hypot(b.door.x - me.x, b.door.z - me.z); if (d < bd) { bd = d; best = b; } }
+    }
+    return best;
+  },
+  // стрелка-подсказка над ближайшей дверью в радиусе 14 м (одна на всех)
+  updateMarker() {
+    let best = null;
+    if (me.inside < 0 && me.car < 0) {
+      const gx = Math.floor(me.x / GRID_CELL), gz = Math.floor(me.z / GRID_CELL);
+      let bd = 14;
+      for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+        const list = BLDG_GRID.get(gridKey(gx + i, gz + k));
+        if (list) for (const b of list) { const d = Math.hypot(b.door.x - me.x, b.door.z - me.z); if (d < bd) { bd = d; best = b; } }
+      }
+    }
+    this.marker.visible = !!best;
+    if (best) {
+      this.marker.position.set(best.door.x, CONFIG.SIDEWALK_H + 3.9 + Math.sin(clockT * 2.5) * 0.2, best.door.z);
+      this.marker.rotation.y = clockT * 1.5;
+      this.marker.material.color.set(BLDG_TYPES[best.type].sign);
+      this.marker.material.emissive.set(BLDG_TYPES[best.type].sign);
+    }
+  },
+
+  enter(b) {
+    this.cur = b; this.floor = 0;
+    const pl = this.place;
+    pl.name = b.name; pl.type = b.type; pl.color = BLDG_TYPES[b.type].sign;
+    pl.door = b.door; pl.nx = 0; pl.nz = b.nz; pl.fx = b.x; pl.fz = b.fz; pl.x = b.x;
+    this.build();
+    enterPlace(pl);
+  },
+  // вышли на улицу (или вернулись в меню) — этаж больше не нужен
+  leave() { this.clear(); this.cur = null; },
+
+  // ---- препятствия этажа: добавляем в общую сетку столкновений и убираем при выходе ----
+  addBox(x0, z0, x1, z1, h) {
+    const b = { minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1), h, cells: [] };
+    for (let ix = Math.floor((b.minX - 2) / GRID_CELL); ix <= Math.floor((b.maxX + 2) / GRID_CELL); ix++) {
+      for (let iz = Math.floor((b.minZ - 2) / GRID_CELL); iz <= Math.floor((b.maxZ + 2) / GRID_CELL); iz++) {
+        const k = gridKey(ix, iz);
+        if (!GRID.has(k)) GRID.set(k, []);
+        GRID.get(k).push(b);
+        b.cells.push(k);
+      }
+    }
+    this.boxes.push(b);
+  },
+  clear() {
+    for (const b of this.boxes) for (const k of b.cells) {
+      const list = GRID.get(k);
+      if (!list) continue;
+      const i = list.indexOf(b);
+      if (i >= 0) list.splice(i, 1);
+      if (!list.length) GRID.delete(k);
+    }
+    this.boxes = [];
+    if (this.group) {
+      this.scene.remove(this.group);
+      this.group.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+      });
+      this.group = null;
+    }
+    this.recept.visible = false;
+    this.place.keeper = null;
+    this.lifts = []; this.desk = null; this.bed = null; this.doorsHere = [];
+  },
+
+  // ---- сборка этажа по шаблону ----
+  build() {
+    this.clear();
+    const b = this.cur, T = BLDG_TYPES[b.type], f = this.floor, pl = this.place, top = f === b.floors - 1;
+    const W = T.W, D = T.D, H = f === 0 ? T.lobbyH : T.H;
+    const cx = DYN.X0 + (b.k % DYN.COLS) * DYN.GAP_X;
+    const cz = DYN.Z0 + Math.floor(b.k / DYN.COLS) * DYN.GAP_Z + f * DYN.FLOOR_Z;
+    const x0 = cx - W / 2, x1 = cx + W / 2, z0 = cz - D / 2, z1 = cz + D / 2, TH = 0.3;
+    pl.ix = cx; pl.iz = cz; pl.H = H;
+    pl.inside = { x: cx, z: z0 + 1.6 };
+    pl.exit = f === 0 ? { x: cx, z: z0 + 0.6 } : { x: 1e9, z: 1e9 };      // выход на улицу — только из холла
+    const rnd = makeRandom(b.seed + f * 7919);
+    const C = (c) => new THREE.Color(c);
+    const pick = (arr) => arr[(rnd() * arr.length) | 0];
+    const solid = new GeoBuilder(), nouv = () => [0.02, 0.02];
+    const wallC = C(pick(T.wall)), accent = C(T.sign);
+    // deco — только вид; block — ещё и препятствие
+    const deco = (x, y, z, w, h, d, color) => solid.add(boxGeo(x, y, z, w, h, d), color, nouv);
+    const block = (ax, az, bx, bz, h, color, y0 = 0) => {
+      deco((ax + bx) / 2, y0 + h / 2, (az + bz) / 2, Math.abs(bx - ax), h, Math.abs(bz - az), color);
+      this.addBox(ax, az, bx, bz, y0 + h);
+    };
+    const group = new THREE.Group();
+
+    // пол, потолок, стены (в холле — проём входной двери), окна-полосы, светильники
+    const floorC = f === 0 ? C(b.type === 'hotel' ? '#b48a5a' : '#d8d4cc') : C(b.type === 'hotel' ? '#7a2f35' : '#9aa3ab');
+    deco(cx, -0.05, cz, W + 0.6, 0.1, D + 0.6, floorC);
+    deco(cx, H + 0.1, cz, W + 0.6, 0.2, D + 0.6, wallC.clone().multiplyScalar(0.92));
+    block(x0 - TH, z1, x1 + TH, z1 + TH, H, wallC);
+    block(x0 - TH, z0 - TH, x0, z1, H, wallC);
+    block(x1, z0 - TH, x1 + TH, z1, H, wallC);
+    if (f === 0) {
+      block(x0, z0 - TH, cx - 1.3, z0, H, wallC);
+      block(cx + 1.3, z0 - TH, x1, z0, H, wallC);
+      deco(cx, 1.5, z0 - TH - 0.02, 2.6, 3, 0.02, C('#cfe6f7'));                  // «улица» за дверью
+      deco(cx, 0.01, z0 + 1.2, 3, 0.02, 2, C('#55504a'));                         // коврик у входа
+    } else block(x0, z0 - TH, x1, z0, H, wallC);
+    const winC = C(top && b.type === 'sky' ? '#bfe3ff' : '#a9cde8');
+    const winY = top && b.type === 'sky' ? H * 0.5 : 2, winH = top && b.type === 'sky' ? H - 0.8 : 1.4;
+    for (let z = z0 + 2; z < z1 - 1.5; z += 3.2) { deco(x0 + 0.02, winY, z, 0.04, winH, 2.2, winC); deco(x1 - 0.02, winY, z, 0.04, winH, 2.2, winC); }
+    if (f > 0) for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) deco(x, winY, z0 + 0.02, 2.2, winH, 0.04, winC);
+    for (let x = x0 + 3; x < x1 - 1; x += 5) for (let z = z0 + 3; z < z1 - 1; z += 5) deco(x, H - 0.04, z, 1.6, 0.06, 0.6, C('#fffbe8'));
+
+    // лифт(ы) — всегда у задней стены, слева от входящего (на каждом этаже в одном месте)
+    const liftXs = b.type === 'sky' ? [cx + W / 4 - 1.7, cx + W / 4 + 1.7] : [cx + W / 4];
+    for (const lx of liftXs) {
+      deco(lx, 1.45, z1 - 0.08, 2.5, 2.9, 0.14, C('#59606a'));                 // рама
+      deco(lx - 0.55, 1.3, z1 - 0.17, 1.05, 2.5, 0.06, C('#b9c0c7'));          // створки
+      deco(lx + 0.55, 1.3, z1 - 0.17, 1.05, 2.5, 0.06, C('#aab1b8'));
+      deco(lx + 1.55, 1.3, z1 - 0.1, 0.25, 0.45, 0.1, C('#30343a'));           // кнопки
+      deco(lx + 1.55, 1.3, z1 - 0.16, 0.08, 0.08, 0.04, C('#ffd23f'));
+      deco(lx, 3.05, z1 - 0.16, 0.9, 0.3, 0.05, C('#1b1e22'));                 // табло этажа
+      deco(lx, 3.05, z1 - 0.19, 0.3, 0.18, 0.02, C('#ff7a3d'));
+      this.lifts.push({ x: lx, z: z1 - 1.3 });
+    }
+
+    if (f === 0) this.buildLobby(b, { cx, cz, x0, x1, z0, z1, W, D, H, deco, block, C, rnd, group, accent });
+    else if (b.type === 'hotel') this.buildHotelFloor(b, f, { cx, cz, x0, x1, z0, z1, W, D, H, deco, block, C, rnd, group, accent });
+    else if (b.type === 'sky' && top) this.buildDeck({ cx, cz, x0, x1, z0, z1, W, D, H, deco, block, C, rnd });
+    else this.buildOfficeFloor({ cx, cz, x0, x1, z0, z1, W, D, H, deco, block, C, rnd });
+
+    // табличка «этаж N» у лифта
+    const label = f === 0 ? b.name : (b.type === 'sky' && top ? 'Смотровая' : 'Этаж ' + (f + 1));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(f === 0 ? 5 : 2.6, f === 0 ? 1.1 : 0.6), new THREE.MeshBasicMaterial({ map: texSign(label, T.sign) }));
+    sign.position.set(f === 0 ? cx - W / 4 : liftXs[0] - 2.6, f === 0 ? H - 1.2 : 2.6, z1 - 0.03);
+    sign.rotation.y = Math.PI;
+    group.add(sign);
+
+    const mesh = new THREE.Mesh(solid.build(), makeMat({ vertexColors: true, emissive: 0x2a2a2a }));
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    this.scene.add(group);
+    this.group = group;
+  },
+
+  // Холл: ресепшн с администратором (справа от входа), лифт в глубине слева, диваны и растения
+  buildLobby(b, o) {
+    const { cx, cz, x0, x1, z0, z1, deco, block, C, rnd, accent } = o;
+    const dx = x0 + 4.2, dz = cz + 1.2;
+    block(dx - 2.4, dz - 0.4, dx + 2.4, dz + 0.4, 1.1, accent.clone().multiplyScalar(0.7));   // стойка
+    block(dx - 2.4, dz - 0.4, dx - 1.6, dz + 2.2, 1.1, accent.clone().multiplyScalar(0.7));
+    deco(dx, 1.15, dz, 5, 0.08, 1, C('#f2efe8'));                                             // столешница
+    deco(dx + 1.2, 1.35, dz + 0.1, 0.5, 0.35, 0.05, C('#1b1e22'));                            // монитор
+    deco(dx - 0.8, 1.22, dz, 0.25, 0.06, 0.2, C('#ffd23f'));                                   // звонок
+    this.desk = { x: dx, z: dz - 1.4 };                                                        // где стоять, чтобы поговорить
+    this.recept.position.set(dx + 0.3, 0, dz + 1.3);
+    this.recept.rotation.set(0, Math.PI, 0);
+    this.recept.visible = true;
+    this.place.keeper = this.recept;
+    // диваны, столик, растения, ковёр
+    deco(cx + 2, 0.015, cz - 1.5, 6, 0.02, 4, C(b.type === 'hotel' ? '#8a2f3a' : '#5a6b7a'));
+    block(x1 - 1.1, cz - 3.5, x1, cz + 0.5, 0.5, C('#4a6fa5'));
+    deco(x1 - 0.25, 0.9, cz - 1.5, 0.35, 0.8, 4, C('#3d5d8c'));
+    block(cx + 1.2, cz - 2.4, cx + 2.6, cz - 1.2, 0.45, C('#3b2f2a'));
+    for (const [px, pz] of [[x0 + 0.7, z0 + 0.7], [x1 - 0.7, z0 + 0.7], [x1 - 0.7, z1 - 0.7], [x0 + 0.7, z1 - 0.7]]) {
+      block(px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, 0.6, C('#7a4a2a'));
+      deco(px, 1.2, pz, 0.9, 1.1, 0.9, C(rnd() < 0.5 ? '#3f8a3a' : '#2f7a4a'));
+    }
+    if (b.type === 'sky') {
+      // колонны и «фонтан» в высоком холле
+      for (const px of [cx - 4, cx + 4]) block(px - 0.4, cz + 3, px + 0.4, cz + 3.8, o.H, C('#cfd4da'));
+      block(cx - 1.4, cz - 0.4, cx + 1.4, cz + 1.4, 0.5, C('#9aa3ab'));
+      deco(cx, 0.52, cz + 0.5, 2.4, 0.04, 1.4, C('#5fb6e6'));
+    } else if (b.type === 'hotel') {
+      // тележка для багажа и чемоданы
+      deco(cx - 1, 0.6, z1 - 3, 1.2, 0.08, 0.7, C('#c9a227'));
+      deco(cx - 1.2, 0.95, z1 - 3, 0.5, 0.6, 0.4, C('#8a3b2e'));
+      deco(cx - 0.7, 0.85, z1 - 3, 0.35, 0.45, 0.3, C('#2f5d62'));
+    }
+  },
+
+  // Этаж отеля: коридор от входа к лифту, по бокам номера с кроватями
+  buildHotelFloor(b, f, o) {
+    const { cx, x0, x1, z0, z1, H, deco, block, C, accent } = o;
+    const CW = 1.4;                                      // полуширина коридора
+    const rentHere = this.rent && this.rent.k === b.k && this.rent.floor === f;
+    deco(cx, 0.012, (z0 + z1) / 2, CW * 2, 0.02, z1 - z0, C('#a33b44'));          // ковровая дорожка
+    const roomD = 4, rooms = [];
+    for (let z = z0; z + roomD <= z1 - 3.2; z += roomD) { rooms.push([-1, z]); rooms.push([1, z]); }
+    rooms.forEach(([side, rz], idx) => {
+      const num = (f + 1) * 100 + idx + 1, open = rentHere && this.rent.room === idx;
+      const wx = cx + side * CW, outer = side < 0 ? x0 : x1, mz = rz + roomD / 2;
+      // стена коридора с дверным проёмом 1.2 м
+      block(wx - 0.1, rz, wx + 0.1, mz - 0.6, H, C('#e9dcc6'));
+      block(wx - 0.1, mz + 0.6, wx + 0.1, rz + roomD, H, C('#e9dcc6'));
+      block(Math.min(wx, outer), rz + roomD - 0.1, Math.max(wx, outer), rz + roomD + 0.1, H, C('#e9dcc6'));   // стена между номерами
+      if (open) deco(wx - side * 0.7, 0.02, mz, 1, 0.03, 1.4, C('#3fae6a'));          // зелёный коврик — твой номер
+      else block(wx - 0.08, mz - 0.6, wx + 0.08, mz + 0.6, 2.3, accent.clone().multiplyScalar(0.6));   // закрытая дверь
+      deco(wx - side * 0.12, 2.55, mz, 0.03, 0.22, 0.5, C(open ? '#3fae6a' : '#c9a227'));             // табличка
+      this.doorsHere.push({ x: wx - side * 0.6, z: mz, num, open });
+      // мебель номера: кровать, тумбочка с лампой
+      const bx = outer - side * 1.3;
+      block(bx - 1.1, rz + 0.5, bx + 1.1, rz + 2.6, 0.55, C('#f3f0ea'));
+      deco(bx, 0.62, rz + 1.8, 2.1, 0.12, 1.5, C(idx % 2 ? '#3d6fa5' : '#b0533c'));
+      deco(outer - side * 0.25, 0.75, rz + 1.5, 0.3, 0.3, 1.6, C('#5a3e2b'));     // изголовье
+      block(bx - side * 1.6 - 0.3, rz + 0.3, bx - side * 1.6 + 0.3, rz + 0.8, 0.5, C('#6b4a2f'));
+      deco(bx - side * 1.6, 0.75, rz + 0.55, 0.2, 0.35, 0.2, C('#ffe9a8'));
+      if (open) this.bed = { x: bx - side * 1.6, z: rz + 1.6, num };
+    });
+  },
+
+  // Офисный этаж: кабинеты со стеклянными стенами слева, открытое пространство со столами
+  buildOfficeFloor(o) {
+    const { cx, x0, x1, z0, z1, H, W, deco, block, C, rnd } = o;
+    const glass = C('#bfe3f2'), frame = C('#59606a');
+    const cabX = x0 + 5, n = 3, cd = (z1 - z0 - 3) / n;
+    for (let i = 0; i < n; i++) {
+      const a = z0 + i * cd, m = a + cd / 2;
+      block(cabX - 0.05, a, cabX + 0.05, m - 0.6, H, glass);                // стеклянная стена с дверью
+      block(cabX - 0.05, m + 0.6, cabX + 0.05, a + cd, H, glass);
+      deco(cabX, H - 0.1, a + cd / 2, 0.12, 0.2, cd, frame);
+      block(x0, a + cd - 0.05, cabX, a + cd + 0.05, H, glass);              // между кабинетами
+      block(x0 + 1, m - 0.8, x0 + 2.6, m + 0.8, 0.75, C('#6b4a2f'));        // стол начальника
+      deco(x0 + 1.8, 1.0, m, 0.08, 0.4, 0.6, C('#1b1e22'));
+      deco(x0 + 0.6, 0.5, m, 0.5, 1, 0.5, C('#2b2f36'));                     // кресло
+      deco(x0 + 4.4, 0.6, a + 0.5, 0.5, 1.2, 0.5, C('#3f8a3a'));             // растение
+    }
+    // ряды столов с мониторами и стульями
+    const deskC = C(rnd() < 0.5 ? '#e9e2d5' : '#d7dde3');
+    for (let x = cabX + 2; x < x1 - 1.5; x += 3) {
+      for (let z = z0 + 1.6; z < z1 - 4.2; z += 2.6) {
+        block(x - 0.8, z - 0.4, x + 0.8, z + 0.4, 0.75, deskC);
+        deco(x, 1.0, z + 0.15, 0.6, 0.38, 0.05, C('#1b1e22'));
+        deco(x, 1.0, z + 0.12, 0.54, 0.32, 0.02, C(rnd() < 0.5 ? '#4aa3df' : '#6fd08a'));
+        deco(x, 0.45, z - 0.75, 0.5, 0.9, 0.5, C(rnd() < 0.5 ? '#2b2f36' : '#a33b44'));
+      }
+    }
+    block(x1 - 0.8, z1 - 3, x1 - 0.2, z1 - 2.4, 1.3, C('#e6eef5'));           // кулер с водой
+    deco(x1 - 0.5, 1.5, z1 - 2.7, 0.35, 0.4, 0.35, C('#5fb6e6'));
+    block(cx - W / 4 - 1, z1 - 0.6, cx - W / 4 + 1, z1, 1.2, C('#cfcfcf'));    // принтер
+  },
+
+  // Верхний этаж небоскрёба — смотровая: окна во всю стену, скамейки, телескопы
+  buildDeck(o) {
+    const { cx, cz, x0, x1, z0, deco, block, C } = o;
+    for (const bx of [cx - 5, cx + 1]) block(bx, cz - 0.4, bx + 3, cz + 0.4, 0.45, C('#6b4a2f'));
+    for (const [tx, tz] of [[x0 + 1.5, cz], [x1 - 1.5, cz], [cx, z0 + 1.5]]) {
+      block(tx - 0.2, tz - 0.2, tx + 0.2, tz + 0.2, 1.1, C('#30343a'));
+      deco(tx, 1.3, tz, 0.25, 0.25, 0.7, C('#c9a227'));
+    }
+    deco(cx, 0.015, cz, 10, 0.02, 6, C('#2f5d62'));
+  },
+
+  // ---- проверки «рядом ли» для кнопок ----
+  nearLift() { return this.inHere() && this.lifts.some((l) => Math.hypot(l.x - me.x, l.z - me.z) < 1.7); },
+  canTalk() { return this.inHere() && this.floor === 0 && !!this.desk && Math.hypot(this.desk.x - me.x, this.desk.z - me.z) < 2.2; },
+  canRest() { return this.inHere() && !!this.bed && Math.hypot(this.bed.x - me.x, this.bed.z - me.z) < 2; },
+  doorHint() {
+    if (!this.inHere()) return '';
+    const d = this.doorsHere.find((q) => Math.hypot(q.x - me.x, q.z - me.z) < 1.6);
+    return d ? 'Номер ' + d.num + (d.open ? ' — твой, заходи!' : ' — заперто') : '';
+  },
+
+  // ---- лифт ----
+  openLift() {
+    const b = this.cur;
+    setPaused(true);
+    const rentF = this.rent && this.rent.k === b.k ? this.rent.floor : -1;
+    let html = '';
+    for (let f = 0; f < b.floors; f++) {
+      const label = f === 0 ? 'Холл' : (b.type === 'sky' && f === b.floors - 1 ? 'Смотровая' : f === rentF ? 'Твой номер' : '');
+      html += '<button class="lift-btn' + (f === this.floor ? ' cur' : '') + '" data-floor="' + f + '"' + (f === this.floor ? ' disabled' : '') + '>'
+        + (f + 1) + (label ? '<small>' + label + '</small>' : '') + '</button>';
+    }
+    $('lift-floors').innerHTML = html;
+    $('lift-title').textContent = b.name + ' · сейчас ' + (this.floor + 1) + ' этаж';
+    $('lift').classList.remove('hidden');
+  },
+  closeLift() { $('lift').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
+  // поехали: затемнение → новый этаж → игрок у дверей лифта
+  goFloor(f) {
+    this.closeLift();
+    if (!this.cur || f === this.floor || f < 0 || f >= this.cur.floors) return;
+    const fade = $('fade');
+    fade.classList.add('on');
+    Sound.blip(660, 0.15, 0.2, 'sine');
+    setTimeout(() => {
+      if (!this.inHere()) { fade.classList.remove('on'); return; }
+      const li = this.lifts.findIndex((l) => Math.hypot(l.x - me.x, l.z - me.z) < 2);
+      this.floor = f;
+      this.build();
+      const l = this.lifts[Math.max(0, li)] || this.lifts[0];
+      me.x = l.x; me.z = l.z - 0.4; me.y = 0; me.vy = 0;
+      me.ry = Math.PI; camYaw = 0; camPitch = 0.3;
+      Sound.tone(880, 0.25, 0.25); Sound.tone(1175, 0.3, 0.2, 0.12);       // «дзынь»
+      UI.toast(f === 0 ? 'Холл. Выход — впереди' : (this.cur.type === 'sky' && f === this.cur.floors - 1 ? 'Смотровая площадка! Отличный вид' : 'Этаж ' + (f + 1)), 1.8);
+      setTimeout(() => fade.classList.remove('on'), 60);
+    }, 380);
+  },
+
+  // ---- разговор с администратором ----
+  talk() {
+    const b = this.cur;
+    const opts = [];
+    let text;
+    if (b.type === 'hotel') {
+      const mine = this.rent && this.rent.k === b.k;
+      text = mine ? 'С возвращением! Ваш номер ' + this.roomNum() + ' на ' + (this.rent.floor + 1) + ' этаже. Лифт слева.'
+        : 'Добро пожаловать в «' + b.name.replace(/^Отель «|»$/g, '') + '»! Свободные номера есть: $' + fmt(b.price) + ' за ночь.';
+      if (!mine) opts.push({ label: 'Снять номер — $' + fmt(b.price), fn: () => this.rentRoom() });
+      opts.push({ label: 'Что мне даст номер?', fn: () => this.say('В номере можно отдохнуть на кровати. А если за тобой гонится полиция — она потеряет след, пока ты спишь.') });
+    } else {
+      text = b.type === 'sky' ? 'Добрый день! Это ' + b.name + ', ' + b.floors + ' этажей. Лифты в глубине холла, слева.'
+        : 'Здравствуйте! ' + b.name + '. Кабинеты на этажах 2–' + b.floors + ', лифт слева.';
+      if (b.type === 'sky') opts.push({ label: 'Как попасть на смотровую?', fn: () => this.say('На лифте, ' + b.floors + ' этаж. Оттуда виден весь город!') });
+      opts.push({ label: 'Есть работа?', fn: () => this.job() });
+    }
+    opts.push({ label: 'Пока!', fn: () => this.closeTalk() });
+    this.showTalk(b.name, text, opts);
+  },
+  job() {
+    if (clockT < this.jobT) return this.say('Пока работы нет. Загляните чуть позже!');
+    this.jobT = clockT + 60;
+    const jobs = ['Спасибо, что починили принтер! Вот $60.', 'Вы полили все фикусы на этаже. Держите $60!', 'Вы нашли потерянный пропуск директора. Награда — $60!', 'Помогли донести коробку с пиццей. Чаевые — $60!'];
+    addMoney(60); Sound.coin();
+    this.say(jobs[(Math.random() * jobs.length) | 0]);
+  },
+  rentRoom() {
+    const b = this.cur;
+    if (Heist.money < b.price) return this.say('Простите, не хватает денег: номер стоит $' + fmt(b.price) + '.');
+    addMoney(-b.price); Sound.coin();
+    const floor = 1 + ((Math.random() * (b.floors - 1)) | 0);
+    const perFloor = 2 * Math.floor((BLDG_TYPES.hotel.D - 3.2) / 4);
+    this.rent = { k: b.k, floor, room: (Math.random() * perFloor) | 0 };
+    try { localStorage.setItem('cityDriveHotel', JSON.stringify(this.rent)); } catch (e) {}
+    this.say('Готово! Ваш ключ: номер ' + this.roomNum() + ', ' + (floor + 1) + ' этаж. Лифт в глубине холла, дверь отмечена зелёным.');
+  },
+  roomNum() { return (this.rent.floor + 1) * 100 + this.rent.room + 1; },
+  // отдых в своём номере
+  rest() {
+    const fade = $('fade');
+    fade.classList.add('on');
+    setTimeout(() => {
+      fade.classList.remove('on');
+      if (Heist.state === 'wanted') Heist.end(true);
+      else UI.toast('Ты отлично выспался! Zzz…', 2.5);
+      Sound.win();
+    }, 900);
+  },
+  showTalk(title, text, opts) {
+    setPaused(true);
+    $('talk-title').textContent = title;
+    $('talk-text').textContent = text;
+    this.talkOpts = opts;
+    $('talk-opts').innerHTML = opts.map((o, i) => '<button class="btn' + (i === opts.length - 1 ? ' ghost' : '') + '" data-opt="' + i + '">' + o.label + '</button>').join('');
+    $('talk').classList.remove('hidden');
+  },
+  say(text) { $('talk-text').textContent = text; Sound.blip(520, 0.06, 0.12, 'triangle'); this.talk && this.refreshTalk(); },
+  refreshTalk() {
+    // после покупки номера кнопка «Снять номер» исчезает
+    if (this.cur && this.cur.type === 'hotel' && this.rent && this.rent.k === this.cur.k) {
+      const t = $('talk-text').textContent;
+      this.talk();
+      $('talk-text').textContent = t;
+    }
+  },
+  closeTalk() { $('talk').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
+
+  update(dt) {
+    this.updateMarker();
+    if (this.cur && me.inside !== this.placeIdx) this.leave();     // вышли из здания (или из игры)
+  },
+};
+
+/* ================================================================
  * 6. МОДЕЛИ: машина, человечек, табличка с именем
  * Все модели смотрят «вперёд» по оси +Z.
  * Кузов машины — одна склеенная геометрия (1 вызов отрисовки) + 4 колеса.
@@ -3010,7 +3539,7 @@ function setupInput() {
     if (e.code === 'Space') { Input.jump = true; e.preventDefault(); }
     // 1…5 — быстрый выбор купленного оружия
     const wk = { Digit1: 'none', Digit2: 'pistol', Digit3: 'shotgun', Digit4: 'rifle', Digit5: 'laser' }[e.code];
-    if (wk && game.started) Arsenal.select(wk);
+    if (wk && game.started && $('lift').classList.contains('hidden')) Arsenal.select(wk);
   });
   document.addEventListener('keyup', (e) => { Input.keys[e.code] = false; });
   window.addEventListener('blur', () => { Input.keys = {}; Input.mouseFire = false; });
@@ -3149,7 +3678,7 @@ function updateWalking(dt, ctl) {
   me.y += me.vy * dt;
   if (me.y <= gh) { me.y = gh; me.vy = 0; me.onGround = true; }
   else if (me.y > gh + 0.6 && me.vy <= 0 && me.onGround) me.onGround = false;     // сошёл с крыши — падаем
-  if (inside && me.y > INTERIOR.H - 2) { me.y = INTERIOR.H - 2; me.vy = Math.min(me.vy, 0); }   // в комнате — не выше потолка
+  if (inside && me.y > roomH() - 2) { me.y = roomH() - 2; me.vy = Math.min(me.vy, 0); }   // в комнате — не выше потолка
 
   if (moving) me.ry = lerpAngle(me.ry, Math.atan2(mx, mz), Math.min(1, dt * 12));
   me.spd = moving ? speed * Math.min(1, len) : 0;
@@ -3248,9 +3777,15 @@ function nearestFreeCar() {
 // войти в магазин → сесть в машину
 function onActionPressed() {
   if (me.car >= 0) { exitCar(); return; }
-  if (me.inside >= 0) { if (nearPlaceExit()) exitPlace(); return; }
+  if (me.inside >= 0) {
+    if (nearPlaceExit()) exitPlace();
+    else if (Bldg.nearLift()) Bldg.openLift();       // лифт: выбор этажа
+    return;
+  }
   const shop = nearPlaceDoor();
   if (shop) { enterPlace(shop); return; }
+  const bd = Bldg.nearDoor();                        // любой обычный дом города
+  if (bd) { Bldg.enter(bd); return; }
   const c = nearestFreeCar();
   if (!c) return;
   if (Net.isAuthority()) {
@@ -3294,10 +3829,12 @@ function exitCar() {
 const fmt = (v) => Math.round(v).toLocaleString('ru-RU');
 
 // ---------- Вход и выход из зданий ----------
+// высота комнаты, где игрок (холл небоскрёба выше обычной)
+function roomH() { return me.inside >= 0 ? (PLACES[me.inside].H || INTERIOR.H) : INTERIOR.H; }
 function nearPlaceDoor() {
   if (me.inside >= 0 || me.car >= 0) return null;
   if (me.y - groundHeight(me.x, me.z) > 2.5) return null;       // летишь над дверью — войти нельзя
-  return PLACES.find((s) => Math.hypot(s.door.x - me.x, s.door.z - me.z) < 2.2) || null;
+  return PLACES.find((s) => !s.dyn && Math.hypot(s.door.x - me.x, s.door.z - me.z) < 2.2) || null;
 }
 function nearPlaceExit() {
   if (me.inside < 0) return false;
@@ -3314,6 +3851,7 @@ function enterPlace(pl) {
     : pl.kind === 'home' ? 'Ты в здании «' + pl.name + '»'
     : pl.kind === 'house' ? 'Ты дома: ' + pl.name
     : pl.kind === 'guns' ? 'Оружейный магазин! Подойди к прилавку'
+    : pl.kind === 'bld' ? pl.name + ': ресепшн справа, лифт в глубине слева'
     : 'Добро пожаловать в «' + pl.name + '»!';
   if (Heist.state === 'wanted' && pl.kind !== 'bank') msg = 'Прячься! Через ' + CONFIG.HEIST.HIDE_TIME + ' с полиция потеряет след';
   UI.toast(msg, 2.5);
@@ -3322,6 +3860,7 @@ function enterPlace(pl) {
 function exitPlace() {
   const pl = PLACES[me.inside];
   me.inside = -1;
+  if (pl.dyn) Bldg.leave();             // интерьер обычного дома больше не нужен
   me.x = pl.door.x + pl.nx * 0.8; me.z = pl.door.z + pl.nz * 0.8;
   me.y = groundHeight(me.x, me.z); me.vy = 0;
   me.ry = Math.atan2(pl.nx, pl.nz);     // лицом на улицу
@@ -3360,6 +3899,8 @@ function onExtraPressed() {
   if (canRefuel()) refuel();
   else if (Heist.canRob()) Heist.start();
   else if (Arsenal.atCounter()) Arsenal.open(true);
+  else if (Bldg.canTalk()) Bldg.talk();
+  else if (Bldg.canRest()) Bldg.rest();
   else if (Mission.canTake()) Mission.take();
 }
 
@@ -3926,7 +4467,7 @@ function updateCamera(dt) {
     if (blocked) { d = Math.max(0.6, s - 0.5); break; }
   }
   let cy = Math.max(0.4, ty + dy * d);
-  if (inside) cy = Math.min(cy, INTERIOR.H - 0.4);
+  if (inside) cy = Math.min(cy, roomH() - 0.4);
   else cy = Math.max(cy, groundHeight(tx + dx * d, tz + dz * d) + 0.6);
   camera.position.set(tx + dx * d, cy, tz + dz * d);
   // камера упёрлась в стену вплотную — прячем своего персонажа, чтобы он не закрывал экран
@@ -4428,7 +4969,7 @@ const UI = {
       g.beginPath(); g.arc(px, pz, 8, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#fff'; g.fillText(letter, px, pz + 0.5);
     };
-    for (const s of PLACES) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
+    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     // машины игроков (свободные — светлые)
     for (const car of cars) {
@@ -4512,11 +5053,14 @@ const UI = {
     }
 
     // основное действие (E): выйти / войти / сесть
-    const place = nearPlaceDoor(), exitHere = nearPlaceExit(), car = !inCar && !place && nearestFreeCar();
+    const place = nearPlaceDoor() || Bldg.nearDoor(), exitHere = nearPlaceExit(), car = !inCar && !place && nearestFreeCar();
+    const lift = Bldg.nearLift(), upstairs = Bldg.inHere() && Bldg.floor > 0;
     let text = '', btn = 'СЕСТЬ', active = false;
     if (inCar) { text = '<kbd>E</kbd>выйти · <kbd>Пробел</kbd>ручник'; btn = 'ВЫЙТИ'; active = true; }
     else if (exitHere) { text = '<kbd>E</kbd>выйти на улицу'; btn = 'ВЫЙТИ'; active = true; }
-    else if (me.inside >= 0) { text = 'Выход — у двери позади'; btn = 'ВЫЙТИ'; }
+    else if (lift) { text = '<kbd>E</kbd>лифт: выбрать этаж'; btn = 'ЛИФТ'; active = true; }
+    else if (upstairs) { text = Bldg.doorHint() || ('Этаж ' + (Bldg.floor + 1) + ' · выход — на 1 этаже, лифт у задней стены'); btn = 'ЛИФТ'; }
+    else if (me.inside >= 0) { text = Bldg.doorHint() || 'Выход — у двери позади'; btn = 'ВЫЙТИ'; }
     else if (place) { text = '<kbd>E</kbd>войти: ' + place.name; btn = 'ВОЙТИ'; active = true; }
     else if (car) { text = '<kbd>E</kbd>сесть в машину' + (car.fuel <= 0 ? ' (бак пуст)' : ''); active = true; }
     // дополнительное действие (F): заправить / ограбить
@@ -4526,10 +5070,12 @@ const UI = {
     else if (Heist.canRob()) { extra = 'ОГРАБИТЬ'; extraText = '<kbd>F</kbd>ограбить банк'; }
     else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
     else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
+    else if (Bldg.canTalk()) { extra = 'ПОГОВОРИТЬ'; extraText = '<kbd>F</kbd>поговорить с администратором'; }
+    else if (Bldg.canRest()) { extra = 'ОТДОХНУТЬ'; extraText = '<kbd>F</kbd>отдохнуть в номере ' + Bldg.bed.num; }
     else if (Mission.canTake()) { extra = 'ВЗЯТЬ ЗАКАЗ'; extraText = '<kbd>F</kbd>взять заказ на доставку'; }
-    if (extraText) text = (me.inside >= 0 && !exitHere) || !text ? extraText : text + ' · ' + extraText;
+    if (extraText) text = (me.inside >= 0 && !exitHere && !lift) || !text ? extraText : text + ' · ' + extraText;
 
-    PultHost.labels.act = active ? btn : (me.inside >= 0 ? 'ВЫЙТИ' : '');
+    PultHost.labels.act = active ? btn : (me.inside >= 0 && !upstairs ? 'ВЫЙТИ' : '');
     PultHost.labels.ex = extra;
     const prompt = $('prompt');
     if (IS_TOUCH) {
@@ -4539,7 +5085,9 @@ const UI = {
       ex.classList.toggle('hidden', !extra);
       if (extra) ex.textContent = extra;
       // на телефоне — короткая подсказка без клавиш
-      const plain = place ? place.name : (extraText && !extra ? extraText : (me.inside >= 0 && !exitHere ? 'Выход — у двери позади' : ''));
+      const plain = place ? place.name : (extraText && !extra ? extraText
+        : upstairs && !lift ? (Bldg.doorHint() || 'Этаж ' + (Bldg.floor + 1) + ' · к выходу — на лифте')
+        : (me.inside >= 0 && !exitHere && !lift ? (Bldg.doorHint() || 'Выход — у двери позади') : ''));
       if (plain) { prompt.textContent = plain; prompt.classList.remove('hidden'); } else prompt.classList.add('hidden');
     } else if (text) { prompt.innerHTML = text; prompt.classList.remove('hidden'); }
     else prompt.classList.add('hidden');
@@ -4548,7 +5096,9 @@ const UI = {
     if (me.inside >= 0) {
       const pl = PLACES[me.inside];
       placeBox.textContent = pl.kind === 'bank' ? 'Банк' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
-        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : 'Магазин «' + pl.name + '»';
+        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин'
+        : pl.kind === 'bld' ? (IS_TOUCH ? pl.name.replace(/^[^«]*/, '') + ' · эт. ' + (Bldg.floor + 1) + '/' + (Bldg.cur ? Bldg.cur.floors : 1)   // на телефоне — коротко
+          : pl.name + ' · этаж ' + (Bldg.floor + 1) + ' из ' + (Bldg.cur ? Bldg.cur.floors : 1)) : 'Магазин «' + pl.name + '»';
       placeBox.classList.remove('hidden');
     } else {
       // район за городом
@@ -4867,6 +5417,7 @@ const FullMap = {
       }
     };
     for (const s of PLACES) {
+      if (s.dyn) continue;
       if (s.kind === 'house') icon(s.door.x, s.door.z, s.color, 'Д', '');
       else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' ? s.name : '');
     }
@@ -4892,7 +5443,7 @@ const FullMap = {
     const px = (clientX - r.left) * this.dpr, py = (clientY - r.top) * this.dpr;
     const x = (px - this.ox) / this.scale + MAP_MIN_X, z = (py - this.oy) / this.scale + MAP_MIN_Z;
     let best = null, bd = 22 * this.dpr;
-    for (const s of PLACES) { const d = Math.hypot(this.toX(s.door.x) - px, this.toZ(s.door.z) - py); if (d < bd) { bd = d; best = { place: s }; } }
+    for (const s of PLACES) { if (s.dyn) continue; const d = Math.hypot(this.toX(s.door.x) - px, this.toZ(s.door.z) - py); if (d < bd) { bd = d; best = { place: s }; } }
     for (const st of GAS) { const d = Math.hypot(this.toX(st.x) - px, this.toZ(st.z) - py); if (d < bd) { bd = d; best = { x: st.x, z: st.z, label: 'Заправка' }; } }
     Nav.set(best || { x: clamp(x, WORLD.minX, WORLD.maxX), z: clamp(z, WORLD.minZ, WORLD.maxZ), label: 'Точка на карте' });
     Nav.route = Nav.compute();
@@ -4966,6 +5517,10 @@ function setupNavUI() {
   $('pause-continue').addEventListener('click', () => PauseMenu.hide());
   $('pause-map').addEventListener('click', () => { PauseMenu.hide(); FullMap.show(); });
   $('pause-arsenal').addEventListener('click', () => { PauseMenu.hide(); Arsenal.open(Arsenal.atCounter()); });
+  // лифт и разговор
+  $('lift-close').addEventListener('click', () => Bldg.closeLift());
+  $('lift-floors').addEventListener('click', (e) => { const b = e.target.closest('[data-floor]'); if (b && !b.disabled) Bldg.goFloor(+b.dataset.floor); });
+  $('talk-opts').addEventListener('click', (e) => { const b = e.target.closest('[data-opt]'); if (b && Bldg.talkOpts) Bldg.talkOpts[+b.dataset.opt].fn(); });
   // кнопки в окне «Арсенал»
   $('ars-close').addEventListener('click', () => Arsenal.close());
   $('arsenal').addEventListener('click', (e) => {
@@ -4986,6 +5541,14 @@ function setupNavUI() {
   // клавиши: M — карта, P или Esc — пауза
   document.addEventListener('keydown', (e) => {
     if (!game.started || e.target.tagName === 'INPUT' || e.repeat) return;
+    // лифт: цифры — этаж (0 — десятый), Esc — закрыть; разговор: Esc — закрыть
+    if (!$('lift').classList.contains('hidden')) {
+      const dm = /^Digit(\d)$/.exec(e.code);
+      if (dm) Bldg.goFloor((+dm[1] + 9) % 10);
+      else if (e.code === 'Escape' || e.code === 'KeyE') Bldg.closeLift();
+      return;
+    }
+    if (!$('talk').classList.contains('hidden')) { if (e.code === 'Escape') Bldg.closeTalk(); return; }
     const arsOpen = !$('arsenal').classList.contains('hidden');
     if (arsOpen && (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyG')) { Arsenal.close(); return; }
     if (e.code === 'KeyG') { Arsenal.open(Arsenal.atCounter()); return; }          // G — оружие и моды
@@ -5247,6 +5810,7 @@ function initThree() {
   buildPlaceFronts(scene);
   buildNature(scene);
   buildInteriors(scene);
+  buildBldgDoors(scene);
   indexBoxes();
   createCars();
   Peds.init(scene);
@@ -5254,6 +5818,7 @@ function initThree() {
   Police.init(scene);
   Nav.init(scene);
   Weapons.init(scene);
+  Bldg.init(scene);
   Heist.load();
   Stats.load();
   Arsenal.load();
@@ -5387,6 +5952,8 @@ function loop() {
     RemotePolice.update(dt);
     // оружие: стрельба, трассеры, эффекты
     Weapons.update(dt, ctl);
+    // двери домов: стрелка над ближайшей; уборка интерьера после выхода
+    Bldg.update(dt);
     // доставки, навигатор, статистика
     Mission.update(dt);
     Nav.update(dt);
