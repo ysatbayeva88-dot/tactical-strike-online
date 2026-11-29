@@ -641,6 +641,7 @@
     <label class="chk"><input type="checkbox" id="gfx-fog"><span>Туман</span></label>
     <label class="chk"><input type="checkbox" id="gfx-shadows"><span>Тени</span></label>
     <label class="chk"><input type="checkbox" id="gfx-fps"><span>Показывать FPS</span></label>
+    <label class="chk"><input type="checkbox" id="gfx-fx"><span>Эффекты (вспышки, волны, тряска)</span></label>
     <div id="gfx-note"></div>
     <button id="gfx-close" class="btn primary">Готово</button>
   </div>
@@ -954,10 +955,11 @@ const GFX = (function () {
     fog: pick('fog', true),
     shadows: pick('shadows', level !== 'low'),
     fps: typeof saved.fps === 'boolean' ? saved.fps : true,      // счётчик FPS в углу
+    fx: typeof saved.fx === 'boolean' ? saved.fx : true,         // тяжёлые эффекты: вспышки, волны, тряска, свечение битвы
   }, P);
 })();
 function saveGfx() {
-  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ level: GFX.level, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows, fps: GFX.fps })); } catch (e) {}
+  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ level: GFX.level, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows, fps: GFX.fps, fx: GFX.fx })); } catch (e) {}
 }
 
 // Материал по режиму: на ПК — физический (PBR, отражает небо), на телефоне — простой Lambert.
@@ -4653,6 +4655,7 @@ const Hero = {
     if (mine) PultHost.buzz(300);
   },
   ring(x, y, z, color) {
+    if (!GFX.fx) return;                                   // эффекты выключены в настройках
     const m = this.rings[this.ri++ % this.rings.length];
     m.position.set(x, y, z); m.scale.setScalar(1);
     m.material.color.setHex(color); m.material.opacity = 1;
@@ -5140,6 +5143,7 @@ function updateCamera(dt) {
   if (me.char && me.car < 0) me.char.visible = d > 1.5;
   camera.lookAt(tx, ty, tz);
   // тряска камеры после удара супергероя
+  if (camShake > 0 && !GFX.fx) camShake = 0;
   if (camShake > 0) {
     camera.position.x += (Math.random() - 0.5) * camShake; camera.position.y += (Math.random() - 0.5) * camShake * 0.6;
     camShake = Math.max(0, camShake - dt * 1.6);
@@ -6785,7 +6789,7 @@ function setupGfxPanel() {
   const panel = $('gfx-panel');
   const sync = () => {
     for (const l of ['low', 'mid', 'high']) $('gfx-' + l).classList.toggle('active', GFX.level === l);
-    for (const k of ['bloom', 'ao', 'fog', 'shadows', 'fps']) $('gfx-' + k).checked = GFX[k];
+    for (const k of ['bloom', 'ao', 'fog', 'shadows', 'fps', 'fx']) $('gfx-' + k).checked = GFX[k];
   };
   const open = () => { sync(); panel.classList.remove('hidden'); $('gfx-note').textContent = ''; };
   $('btn-gfx').addEventListener('click', open);
@@ -6795,6 +6799,7 @@ function setupGfxPanel() {
     $('gfx-' + k).addEventListener('change', (e) => { GFX[k] = e.target.checked; applyGfxToggles(); });
   }
   $('gfx-fps').addEventListener('change', (e) => { GFX.fps = e.target.checked; $('fps').classList.toggle('hidden', !GFX.fps); saveGfx(); });
+  $('gfx-fx').addEventListener('change', (e) => { GFX.fx = e.target.checked; saveGfx(); });
   // режим меняет модели, текстуры и материалы — нужна перезагрузка страницы
   const setLevel = (level) => {
     if (level === GFX.level) return;
