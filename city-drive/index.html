@@ -25,6 +25,7 @@
    2. Город: сетка улиц      11. Здания, заправки, ограбление, полиция
    3. Текстуры               12. Камера
    0. Графика: режимы ПК / Телефон
+   14б. Деньги, статистика, доставки, навигатор, полная карта, пауза
    13б. Телефон-пульт (приём на экране; сам пульт — в лёгком скрипте выше)
    3б. Готовые 3D-модели, LOD
    4. Постройка города       13. Сеть (PeerJS)
@@ -194,6 +195,48 @@
   #status.error { color: var(--danger); }
   #status.ok { color: var(--ok); }
   .help { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  /* ---------- Баланс, кнопки, полная карта, пауза ---------- */
+  #top-center {
+    position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 46vw;
+  }
+  #top-center #heist { position: static; transform: none; max-width: 46vw; }
+  #money-box { position: relative; padding: 6px 16px; }
+  #money { font-size: 22px; font-weight: 900; color: var(--ok); font-variant-numeric: tabular-nums; }
+  #money-gain { position: absolute; left: 100%; top: 4px; margin-left: 8px; font-weight: 900; color: var(--ok); opacity: 0; white-space: nowrap; }
+  #money-gain.pop { animation: gain 1.6s ease-out; }
+  @keyframes gain { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+  #mission { font-size: 13px; font-weight: 800; text-align: center; background: rgba(20, 70, 110, 0.82); border-color: rgba(120, 190, 255, 0.5); }
+  .gear.hudbtn { font-size: 9px; font-weight: 800; letter-spacing: 0.3px; padding: 0; }
+  #btn-pause.hudbtn { font-size: 20px; }
+  #btn-map { top: calc(max(14px, env(safe-area-inset-top)) + 48px); width: 44px; border-radius: 12px; right: calc(max(10px, env(safe-area-inset-right)) + 160px); }
+  #btn-pause { top: calc(max(14px, env(safe-area-inset-top)) + 96px); font-size: 20px; }
+  #map-overlay { position: fixed; inset: 0; background: #12202c; display: flex; flex-direction: column; }
+  #map-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    background: var(--card); border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  #map-bar b { font-size: 16px; letter-spacing: 2px; }
+  #map-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  #map-chips button, #map-close {
+    padding: 8px 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.06); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer;
+  }
+  #map-chips button.ghost { color: var(--muted); }
+  #map-close { background: var(--accent); color: #1a1a1a; border: none; }
+  #fullmap { flex: 1; width: 100%; min-height: 0; touch-action: none; cursor: crosshair; }
+  #map-zoom { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+  #map-zoom button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: var(--card); color: var(--text); font-size: 22px; font-weight: 800; }
+  #map-dest { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 14px; font-weight: 700; text-align: center; max-width: 92vw; }
+  #pause-money { font-size: 34px; font-weight: 900; color: var(--ok); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+  #pause .card { max-width: 560px; }
+  #pause-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; margin-bottom: 8px; text-align: left; }
+  #pause-stats div { background: rgba(255,255,255,0.05); border-radius: 8px; padding: 6px 10px; }
+  #pause-stats span { display: block; font-size: 11px; color: var(--muted); }
+  #pause-stats b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  #pause-mission { font-size: 13px; color: #9fd0ff; min-height: 4px; }
+
   /* ---------- Выбор режима ---------- */
   .btn.big { padding: 16px 14px; font-size: 18px; }
   .btn.big small { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; opacity: 0.75; }
@@ -266,6 +309,11 @@
 
   @media (max-height: 520px) {
     .gear { right: calc(max(10px, env(safe-area-inset-right)) + 122px); }
+    #btn-map { right: calc(max(10px, env(safe-area-inset-right)) + 120px); }
+    #money { font-size: 18px; }
+    #pause-money { font-size: 26px; margin-bottom: 6px; }
+    #pause-stats div { padding: 4px 8px; }
+    #pause-stats b { font-size: 14px; }
     .card { padding: 14px 18px; }
     h1 { font-size: 26px; }
     .tag { margin: 4px 0 10px; }
@@ -287,17 +335,23 @@
     <div id="room-line"></div>
     <div id="pult-line"></div>
     <div id="players"></div>
-    <div id="money">$ 0</div>
     <div id="fps"></div>
   </div>
   <canvas id="minimap" width="300" height="300"></canvas>
   <div id="place" class="panel hidden"></div>
-  <div id="heist" class="panel hidden"></div>
+  <!-- сверху по центру: баланс (всегда виден), текущий заказ, розыск -->
+  <div id="top-center">
+    <div id="money-box" class="panel"><span id="money">$ 0</span><span id="money-gain"></span></div>
+    <div id="mission" class="panel hidden"></div>
+    <div id="heist" class="panel hidden"></div>
+  </div>
   <div id="speedo" class="panel hidden"><div id="speed-value">0</div><small>КМ/Ч</small><div id="fuel"><div id="fuel-bar"></div></div><small id="fuel-label">БЕНЗИН</small></div>
   <div id="prompt" class="panel hidden"></div>
   <div id="toast" class="panel"></div>
   <div id="lock-hint" class="panel hidden">Кликни по экрану, чтобы управлять мышью</div>
   <button id="btn-gfx" class="gear" aria-label="Настройки графики">⚙</button>
+  <button id="btn-map" class="gear hudbtn" aria-label="Карта">КАРТА</button>
+  <button id="btn-pause" class="gear hudbtn" aria-label="Пауза и меню">☰</button>
 </div>
 
 <!-- ================= Сенсорные кнопки ================= -->
@@ -331,6 +385,7 @@
       Телефон: джойстик слева — ходьба и руль, кнопки справа — газ, тормоз, сесть/выйти, войти, заправить, ограбить.
       Проведи пальцем по правой части экрана, чтобы повернуть камеру.<br>
       За городом: на севере горы, на востоке пригород и пляж.<br>
+      Кнопки КАРТА и ☰ (или M и P) — карта с навигатором и меню-пауза.<br>
       ПК: WASD — движение, мышь — камера, Shift — бег, Пробел — прыжок / ручник, E — сесть / войти, F — заправить / ограбить.
     </div>
   </div>
@@ -374,6 +429,41 @@
     <button id="pb-jump" class="pbtn">ПРЫЖОК</button>
     <button id="pb-brake" class="pbtn dim">ТОРМОЗ</button>
     <button id="pb-gas" class="pbtn dim">ГАЗ</button>
+  </div>
+</div>
+
+<!-- ================= Полная карта города + навигатор ================= -->
+<div id="map-overlay" class="hidden">
+  <div id="map-bar">
+    <b>Карта</b>
+    <div id="map-chips">
+      <button data-dest="bank">Банк</button>
+      <button data-dest="gas">Заправка</button>
+      <button data-dest="shop">Магазин</button>
+      <button data-dest="beach">Пляж</button>
+      <button data-dest="mount">Горы</button>
+      <button data-dest="clear" class="ghost">Сбросить</button>
+    </div>
+    <button id="map-close">Закрыть</button>
+  </div>
+  <canvas id="fullmap"></canvas>
+  <div id="map-zoom"><button id="map-zin" aria-label="Приблизить">+</button><button id="map-zout" aria-label="Отдалить">−</button></div>
+  <div id="map-dest" class="panel"></div>
+</div>
+
+<!-- ================= Пауза / меню ================= -->
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h2 class="gfx-h">Меню</h2>
+    <div id="pause-note" class="tag"></div>
+    <div id="pause-money">$ 0</div>
+    <div id="pause-stats"></div>
+    <div id="pause-mission"></div>
+    <button id="btn-cancel-mission" class="btn ghost hidden">Отменить заказ</button>
+    <button id="pause-continue" class="btn primary">Продолжить</button>
+    <button id="pause-map" class="btn">Карта и навигатор</button>
+    <button id="pause-gfx" class="btn ghost">Настройки графики</button>
+    <button id="pause-exit" class="btn ghost">Выйти в главное меню</button>
   </div>
 </div>
 
@@ -2755,7 +2845,7 @@ const me = {
   inside: -1,          // номер магазина, в котором я (-1 — на улице)
   spd: 0, phase: 0, char: null,
 };
-const game = { started: false, toastTimer: 0, pendingEnter: -1 };
+const game = { started: false, paused: false, toastTimer: 0, pendingEnter: -1 };
 
 function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
@@ -3133,6 +3223,7 @@ function burnFuel(c, throttle, dt) {
 function onExtraPressed() {
   if (canRefuel()) refuel();
   else if (Heist.canRob()) Heist.start();
+  else if (Mission.canTake()) Mission.take();
 }
 
 // ---------- Ограбление банка ----------
@@ -3172,12 +3263,13 @@ const Heist = {
   },
   end(success) {
     if (success) {
-      this.money += Math.round(this.loot);
-      this.save();
+      addMoney(this.loot);
+      Stats.data.robberies++;
       UI.toast('Ты ушёл от полиции! +$' + fmt(this.loot), 4);
       Sound.win();
     } else {
       UI.toast('Тебя поймали! Добыча $' + fmt(this.loot) + ' конфискована', 4);
+      Stats.data.caught++;
       PultHost.buzz(400);
       Sound.blip(200, 0.8, 0.5, 'sawtooth');
     }
@@ -3990,6 +4082,18 @@ const UI = {
         g.restore();
       }
     }
+    // маршрут навигатора; если цель за краем — жёлтая стрелка на краю
+    Nav.drawOn(g, toX, toZ, 5);
+    if (Nav.dest) {
+      const dx = Nav.dest.x - center.x, dz = Nav.dest.z - center.z;
+      if (Math.hypot(dx, dz) > MAP_VIEW / 2 - 8) {
+        const a = Math.atan2(dz, dx), r = S / 2 - 16;
+        g.save(); g.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); g.rotate(a);
+        g.fillStyle = '#ffc21a'; g.strokeStyle = '#000'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(12, 0); g.lineTo(-7, -8); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }
+    }
     // я — стрелка в центре
     const ang = me.car >= 0 ? cars[me.car].h : me.ry;
     g.save(); g.translate(S / 2, S / 2); g.rotate(-ang);
@@ -4043,6 +4147,7 @@ const UI = {
     else if (inCar && nearGasStation(cars[me.car]) && cars[me.car].fuel < 99.5) extraText = 'Остановись, чтобы заправиться';
     else if (Heist.canRob()) { extra = 'ОГРАБИТЬ'; extraText = '<kbd>F</kbd>ограбить банк'; }
     else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
+    else if (Mission.canTake()) { extra = 'ВЗЯТЬ ЗАКАЗ'; extraText = '<kbd>F</kbd>взять заказ на доставку'; }
     if (extraText) text = (me.inside >= 0 && !exitHere) || !text ? extraText : text + ' · ' + extraText;
 
     PultHost.labels.act = active ? btn : (me.inside >= 0 ? 'ВЫЙТИ' : '');
@@ -4078,11 +4183,414 @@ const UI = {
     const hs = Heist.status(), hb = $('heist');
     hb.classList.toggle('hidden', !hs);
     if (hs) hb.textContent = hs;
+    const ms = Mission.status(), mb = $('mission');
+    mb.classList.toggle('hidden', !ms);
+    if (ms) mb.textContent = ms;
     $('money').textContent = '$ ' + fmt(Heist.money);
 
     if (game.toastTimer > 0) { game.toastTimer -= dt; if (game.toastTimer <= 0) $('toast').classList.remove('show'); }
   },
 };
+
+/* ================================================================
+ * 14б. ДЕНЬГИ, СТАТИСТИКА, ДОСТАВКИ, НАВИГАТОР, ПОЛНАЯ КАРТА, ПАУЗА
+ * ================================================================ */
+// «1 ч 05 мин» / «12 мин»
+function playTime(s) { const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + ' ч ' + String(m % 60).padStart(2, '0') + ' мин' : m + ' мин'; }
+const timeFmt = (s) => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');
+
+// ---------- Статистика (хранится в браузере) ----------
+const Stats = {
+  data: { time: 0, km: 0, maxKmh: 0, robberies: 0, caught: 0, deliveries: 0, earned: 0 },
+  saveT: 5,
+  load() { try { Object.assign(this.data, JSON.parse(localStorage.getItem('cityDriveStats') || '{}')); } catch (e) {} },
+  save() { try { localStorage.setItem('cityDriveStats', JSON.stringify(this.data)); } catch (e) {} },
+  update(dt) {
+    const d = this.data;
+    d.time += dt;
+    if (me.car >= 0) {
+      const sp = Math.abs(cars[me.car].speed);
+      d.km += sp * dt / 1000;
+      d.maxKmh = Math.max(d.maxKmh, Math.round(sp * 3.6));
+    }
+    this.saveT -= dt;
+    if (this.saveT <= 0) { this.saveT = 5; this.save(); }
+  },
+};
+
+// Деньги: все начисления — через эту функцию (баланс сверху + всплывающее «+$»)
+function addMoney(n) {
+  n = Math.round(n);
+  if (!n) return;
+  Heist.money += n;
+  Heist.save();
+  if (n > 0) Stats.data.earned += n;
+  Stats.save();
+  const el = $('money-gain');
+  el.textContent = (n > 0 ? '+$' : '−$') + fmt(Math.abs(n));
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
+
+// ---------- Миссии доставки ----------
+// В магазине у прилавка: «ВЗЯТЬ ЗАКАЗ» → навигатор ведёт к случайному дому,
+// успел до конца таймера — получаешь деньги.
+const Mission = {
+  active: null,                              // { target, reward, timeLeft }
+  counterPoint(pl) { return { x: pl.ix, z: pl.iz + INTERIOR.D / 2 - 4.2 }; },
+  canTake() {
+    if (this.active || me.inside < 0) return false;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'shop') return false;
+    const c = this.counterPoint(pl);
+    return Math.hypot(c.x - me.x, c.z - me.z) < 2.8;
+  },
+  take() {
+    const shop = PLACES[me.inside];
+    const homes = PLACES.filter((p) => p.kind === 'home' || p.kind === 'house');
+    const target = homes[(Math.random() * homes.length) | 0];
+    const d = Math.abs(shop.door.x - target.door.x) + Math.abs(shop.door.z - target.door.z);   // путь по улицам
+    const reward = Math.round((150 + d * 1.2) / 10) * 10;
+    const time = Math.round(45 + d / 7);
+    this.active = { target, reward, timeLeft: time };
+    Nav.set({ place: target });
+    Sound.coin();
+    UI.toast('Заказ: «' + target.name + '» за ' + time + ' с — награда $' + fmt(reward) + '. Маршрут проложен', 4);
+  },
+  update(dt) {
+    const m = this.active;
+    if (!m) return;
+    m.timeLeft -= dt;
+    const p = me.car >= 0 ? cars[me.car] : me;
+    if (me.inside < 0 && Math.hypot(p.x - m.target.door.x, p.z - m.target.door.z) < (me.car >= 0 ? 9 : 3)) {
+      addMoney(m.reward);
+      Stats.data.deliveries++;
+      Sound.win();
+      UI.toast('Доставлено! +$' + fmt(m.reward), 3);
+      this.active = null;
+      Nav.clear();
+      return;
+    }
+    if (m.timeLeft <= 0) {
+      UI.toast('Заказ просрочен — клиент отказался', 3);
+      Sound.blip(200, 0.6, 0.4, 'sawtooth');
+      this.active = null;
+      Nav.clear();
+    }
+  },
+  cancel() { if (this.active) { this.active = null; Nav.clear(); UI.toast('Заказ отменён', 2); } },
+  status() { const m = this.active; return m ? 'ДОСТАВКА → ' + m.target.name + ' · ' + timeFmt(m.timeLeft) + ' · $' + fmt(m.reward) : ''; },
+};
+
+// ---------- Навигатор ----------
+// Маршрут идёт по сетке улиц (перекрёсток → перекрёсток, с одним поворотом),
+// рисуется полосой на дороге, линией на мини-карте и стрелкой над игроком.
+const Nav = {
+  dest: null, route: [], key: '', timer: 0,
+  ribbon: null, arrow: null,
+  init(scene) {
+    this.ribbon = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    this.ribbon.frustumCulled = false;
+    this.ribbon.renderOrder = 2;
+    this.ribbon.visible = false;
+    // плоская стрелка над игроком (лежит горизонтально, остриём вперёд по +Z)
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 1.1); sh.lineTo(0.8, 0.1); sh.lineTo(0.3, 0.1); sh.lineTo(0.3, -0.8);
+    sh.lineTo(-0.3, -0.8); sh.lineTo(-0.3, 0.1); sh.lineTo(-0.8, 0.1); sh.closePath();
+    const ag = new THREE.ShapeGeometry(sh);
+    ag.rotateX(Math.PI / 2);
+    this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffc21a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+    this.arrow.visible = false;
+    scene.add(this.ribbon, this.arrow);
+  },
+  // d: { place } или { x, z, label }
+  set(d) {
+    const p = d.place;
+    this.dest = { x: p ? p.door.x : d.x, z: p ? p.door.z : d.z, label: d.label || (p ? p.name : 'Точка на карте') };
+    this.key = '';
+    this.timer = 0;
+  },
+  clear() {
+    this.dest = null; this.route = []; this.key = '';
+    if (this.ribbon) this.ribbon.visible = false;
+    if (this.arrow) this.arrow.visible = false;
+  },
+  from() { return me.inside >= 0 ? PLACES[me.inside].door : (me.car >= 0 ? cars[me.car] : me); },
+  compute() {
+    const p = this.from(), d = this.dest;
+    if (Math.hypot(p.x - d.x, p.z - d.z) < 30) return [{ x: d.x, z: d.z }];
+    const [ti, tk] = nodeOf(d.x, d.z);
+    let [i, k] = Police.goalNode({ x: p.x, z: p.z }, d.x, d.z);   // ближайший разумный перекрёсток
+    const pts = [{ x: nodeX(i), z: nodeZ(k) }];
+    const onAve = Math.abs(p.x - nodeX(nodeOf(p.x, p.z)[0])) < CONFIG.AVENUE / 2 + 1;
+    const stepI = () => { while (i !== ti) { i += Math.sign(ti - i); pts.push({ x: nodeX(i), z: nodeZ(k) }); } };
+    const stepK = () => { while (k !== tk) { k += Math.sign(tk - k); pts.push({ x: nodeX(i), z: nodeZ(k) }); } };
+    if (onAve) { stepK(); stepI(); } else { stepI(); stepK(); }
+    pts.push({ x: d.x, z: d.z });
+    // оставляем только повороты (точки на прямой не нужны)
+    const out = [pts[0]];
+    for (let n = 1; n < pts.length - 1; n++) {
+      const a = out[out.length - 1], b = pts[n], c = pts[n + 1];
+      if (Math.abs((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)) > 1e-6) out.push(b);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  },
+  // полоса на дороге: квадратики по 8 м, повторяют рельеф. Пересобирается, только когда меняется маршрут
+  buildRibbon() {
+    const pos = [], idx = [], W = 0.8;
+    const from = this.from(), pts = [{ x: from.x, z: from.z }].concat(this.route);
+    for (let s = 0; s < pts.length - 1; s++) {
+      const a = pts[s], b = pts[s + 1], len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 0.5) continue;
+      const nx = -(b.z - a.z) / len * W, nz = (b.x - a.x) / len * W, steps = Math.max(1, Math.ceil(len / 8));
+      for (let j = 0; j <= steps; j++) {
+        const x = a.x + (b.x - a.x) * j / steps, z = a.z + (b.z - a.z) * j / steps, y = groundHeight(x, z) + 0.07;
+        const base = pos.length / 3;
+        pos.push(x + nx, y, z + nz, x - nx, y, z - nz);
+        if (j > 0) idx.push(base - 2, base - 1, base, base - 1, base + 1, base);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    this.ribbon.geometry.dispose();
+    this.ribbon.geometry = g;
+  },
+  update(dt) {
+    if (!this.dest) return;
+    const p = this.from();
+    // прибыли
+    if (!Mission.active && me.inside < 0 && Math.hypot(p.x - this.dest.x, p.z - this.dest.z) < (me.car >= 0 ? 9 : 4)) {
+      UI.toast('Вы прибыли: ' + this.dest.label, 2.5);
+      Sound.coin();
+      this.clear();
+      return;
+    }
+    this.timer -= dt;
+    if (this.timer <= 0) {
+      this.timer = 0.8;
+      this.route = this.compute();
+      const f = this.from();
+      const key = Math.round(f.x / 6) + ',' + Math.round(f.z / 6) + '|' + this.route.map((q) => Math.round(q.x) + ',' + Math.round(q.z)).join('|');
+      if (key !== this.key) { this.key = key; this.buildRibbon(); }
+    }
+    this.ribbon.visible = me.inside < 0;
+    // стрелка над игроком смотрит на ближайшую точку маршрута (дальше 8 м)
+    let tgt = this.route[0];
+    for (const q of this.route) { tgt = q; if (Math.hypot(q.x - p.x, q.z - p.z) > 8) break; }
+    this.arrow.visible = me.inside < 0 && !!tgt;
+    if (tgt) {
+      this.arrow.position.set(p.x, (me.car >= 0 ? cars[me.car].y + 2.9 : me.y + 2.6) + Math.sin(clockT * 3) * 0.1, p.z);
+      this.arrow.rotation.y = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+    }
+  },
+  // линия маршрута для любой 2D-карты (toX/toZ — перевод в пиксели)
+  drawOn(g, toX, toZ, width) {
+    if (!this.dest || !this.route.length) return;
+    const p = this.from();
+    g.lineJoin = g.lineCap = 'round';
+    for (const [w, c] of [[width + 3, 'rgba(0,0,0,0.55)'], [width, '#ffc21a']]) {
+      g.strokeStyle = c; g.lineWidth = w;
+      g.beginPath(); g.moveTo(toX(p.x), toZ(p.z));
+      for (const q of this.route) g.lineTo(toX(q.x), toZ(q.z));
+      g.stroke();
+    }
+    // флажок цели
+    const fx = toX(this.dest.x), fz = toZ(this.dest.z);
+    g.fillStyle = '#ffc21a'; g.strokeStyle = '#000'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(fx, fz); g.lineTo(fx, fz - 18); g.lineTo(fx + 12, fz - 13); g.lineTo(fx, fz - 8); g.closePath(); g.fill(); g.stroke();
+  },
+};
+
+// ---------- Пауза и полная карта ----------
+// В одиночной игре мир останавливается. В сетевой — нет (другие игроки продолжают).
+function setPaused(on) {
+  game.paused = on && Net.mode === 'offline';
+  if (on) { Input.keys = {}; Input.gas = Input.brake = false; if (document.pointerLockElement) document.exitPointerLock(); }
+}
+function nearestOf(list) {
+  const p = Nav.from();
+  let best = null, bd = Infinity;
+  for (const it of list) { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < bd) { bd = d; best = it; } }
+  return best;
+}
+
+const FullMap = {
+  open: false, scale: 1, ox: 0, oy: 0, timer: 0,
+  zoom: 1, cx: 0, cz: 0,          // масштаб (1 = весь мир) и центр карты (мировые координаты)
+  show() {
+    this.open = true;
+    $('map-overlay').classList.remove('hidden');
+    setPaused(true);
+    // при открытии: карта по ширине экрана, в центре — игрок
+    const p = Nav.from();
+    this.cx = p.x; this.cz = p.z;
+    this.zoom = 0;
+    this.resize();
+    this.draw();
+  },
+  hide() {
+    this.open = false;
+    $('map-overlay').classList.add('hidden');
+    if ($('pause').classList.contains('hidden')) setPaused(false);
+  },
+  resize() {
+    const c = $('fullmap'), r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    this.dpr = dpr;
+    const W = (MAP_MAX_X - MAP_MIN_X), H = (MAP_MAX_Z - MAP_MIN_Z);
+    const fit = Math.min(c.width / W, c.height / H);           // весь мир на экране
+    if (!this.zoom) this.zoom = Math.max(1, Math.min(4, (c.width * 0.95 / W) / fit));   // по ширине
+    this.zoom = clamp(this.zoom, 1, 6);
+    this.scale = fit * this.zoom;
+    // центр карты так, чтобы не уезжать за края мира
+    const vw = c.width / this.scale, vh = c.height / this.scale;
+    this.cx = W <= vw ? (MAP_MIN_X + MAP_MAX_X) / 2 : clamp(this.cx, MAP_MIN_X + vw / 2, MAP_MAX_X - vw / 2);
+    this.cz = H <= vh ? (MAP_MIN_Z + MAP_MAX_Z) / 2 : clamp(this.cz, MAP_MIN_Z + vh / 2, MAP_MAX_Z - vh / 2);
+    this.ox = c.width / 2 - (this.cx - MAP_MIN_X) * this.scale;
+    this.oy = c.height / 2 - (this.cz - MAP_MIN_Z) * this.scale;
+  },
+  zoomBy(f) { this.zoom *= f; this.resize(); this.draw(); },
+  pan(dx, dy) { this.cx -= dx * this.dpr / this.scale; this.cz -= dy * this.dpr / this.scale; this.resize(); this.draw(); },
+  toX(x) { return this.ox + (x - MAP_MIN_X) * this.scale; },
+  toZ(z) { return this.oy + (z - MAP_MIN_Z) * this.scale; },
+  draw() {
+    const c = $('fullmap'), g = c.getContext('2d'), dpr = this.dpr;
+    const toX = (x) => this.toX(x), toZ = (z) => this.toZ(z);
+    g.fillStyle = '#2f86b3'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(UI.mapBase, 0, 0, UI.mapBase.width, UI.mapBase.height, this.ox, this.oy, (MAP_MAX_X - MAP_MIN_X) * this.scale, (MAP_MAX_Z - MAP_MIN_Z) * this.scale);
+    // подписи районов
+    g.font = `bold ${14 * dpr}px sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.fillText('ГОРЫ', toX(0), toZ(-MOUNT_START - 150));
+    g.fillText('ПЛЯЖ', toX((BEACH_X + SHORE_X) / 2), toZ(-150));
+    g.fillText('ОКЕАН', toX(SHORE_X + 40), toZ(150));
+    Nav.drawOn(g, toX, toZ, 4 * dpr);
+    // метки: банк, заправки, магазины, дома
+    const icon = (x, z, color, letter, label) => {
+      const px = toX(x), pz = toZ(z), r = 9 * dpr;
+      g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 2 * dpr;
+      g.beginPath(); g.arc(px, pz, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = `bold ${11 * dpr}px sans-serif`; g.textBaseline = 'middle'; g.fillText(letter, px, pz + 0.5);
+      if (label && this.scale > 0.9 * dpr) {
+        g.font = `600 ${10 * dpr}px sans-serif`; g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillText(label, px + 1, pz + r + 8 * dpr);
+        g.fillStyle = '#fff'; g.fillText(label, px, pz + r + 7 * dpr);
+      }
+    };
+    for (const s of PLACES) {
+      if (s.kind === 'house') icon(s.door.x, s.door.z, s.color, 'Д', '');
+      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'shop' || s.kind === 'bank' ? s.name : '');
+    }
+    for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
+    // полиция и другие игроки
+    for (const pc of Police.list) if (pc.active) { g.fillStyle = '#ff2030'; g.beginPath(); g.arc(toX(pc.x), toZ(pc.z), 5 * dpr, 0, 7); g.fill(); }
+    for (const p of players.values()) {
+      const pos = p.car >= 0 && cars[p.car] ? cars[p.car] : p;
+      g.fillStyle = playerColor(p.slot); g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.beginPath(); g.arc(toX(pos.x), toZ(pos.z), 7 * dpr, 0, 7); g.fill(); g.stroke();
+    }
+    // я
+    const mpos = Nav.from(), ang = me.car >= 0 ? cars[me.car].h : me.ry;
+    g.save(); g.translate(toX(mpos.x), toZ(mpos.z)); g.rotate(-ang); g.scale(dpr * 1.2, dpr * 1.2);
+    g.fillStyle = playerColor(me.slot); g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 11); g.lineTo(8, -8); g.lineTo(0, -3); g.lineTo(-8, -8); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+    $('map-dest').textContent = Nav.dest ? 'Маршрут: ' + Nav.dest.label : 'Нажми на карту или выбери цель — проложу маршрут';
+  },
+  // нажатие на карту: метка рядом — едем к ней, иначе — к точке
+  tap(clientX, clientY) {
+    const c = $('fullmap'), r = c.getBoundingClientRect();
+    const px = (clientX - r.left) * this.dpr, py = (clientY - r.top) * this.dpr;
+    const x = (px - this.ox) / this.scale + MAP_MIN_X, z = (py - this.oy) / this.scale + MAP_MIN_Z;
+    let best = null, bd = 22 * this.dpr;
+    for (const s of PLACES) { const d = Math.hypot(this.toX(s.door.x) - px, this.toZ(s.door.z) - py); if (d < bd) { bd = d; best = { place: s }; } }
+    for (const st of GAS) { const d = Math.hypot(this.toX(st.x) - px, this.toZ(st.z) - py); if (d < bd) { bd = d; best = { x: st.x, z: st.z, label: 'Заправка' }; } }
+    Nav.set(best || { x: clamp(x, WORLD.minX, WORLD.maxX), z: clamp(z, WORLD.minZ, WORLD.maxZ), label: 'Точка на карте' });
+    Nav.route = Nav.compute();
+    this.draw();
+  },
+  update(dt) {
+    if (!this.open) return;
+    this.timer -= dt;
+    if (this.timer <= 0) { this.timer = 0.25; this.draw(); }
+  },
+};
+
+const PauseMenu = {
+  show() {
+    setPaused(true);
+    const d = Stats.data;
+    $('pause-money').textContent = '$ ' + fmt(Heist.money);
+    $('pause-note').textContent = Net.mode === 'offline' ? 'Игра на паузе' : 'Сетевая игра: мир не останавливается';
+    const rows = [
+      ['Время в игре', playTime(d.time)],
+      ['Проехано', d.km.toFixed(1) + ' км'],
+      ['Макс. скорость', d.maxKmh + ' км/ч'],
+      ['Ограблений', d.robberies],
+      ['Поймали', d.caught],
+      ['Доставок', d.deliveries],
+      ['Заработано всего', '$ ' + fmt(d.earned)],
+    ];
+    $('pause-stats').innerHTML = rows.map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
+    $('pause-mission').textContent = Mission.active ? Mission.status() : '';
+    $('btn-cancel-mission').classList.toggle('hidden', !Mission.active);
+    $('pause').classList.remove('hidden');
+  },
+  hide() {
+    $('pause').classList.add('hidden');
+    if (!FullMap.open) setPaused(false);
+  },
+};
+
+function setupNavUI() {
+  $('btn-map').addEventListener('click', () => FullMap.show());
+  $('btn-pause').addEventListener('click', () => PauseMenu.show());
+  $('map-close').addEventListener('click', () => FullMap.hide());
+  // карта: короткое касание — выбрать цель, перетаскивание — двигать карту
+  const fm = $('fullmap');
+  let drag = null;
+  fm.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { x: e.clientX, y: e.clientY, moved: false }; fm.setPointerCapture(e.pointerId); });
+  fm.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.moved || Math.hypot(dx, dy) > 8) { drag.moved = true; FullMap.pan(dx, dy); drag.x = e.clientX; drag.y = e.clientY; }
+  });
+  fm.addEventListener('pointerup', (e) => { if (drag && !drag.moved) FullMap.tap(e.clientX, e.clientY); drag = null; });
+  fm.addEventListener('pointercancel', () => { drag = null; });
+  fm.addEventListener('wheel', (e) => { e.preventDefault(); FullMap.zoomBy(e.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
+  $('map-zin').addEventListener('click', () => FullMap.zoomBy(1.4));
+  $('map-zout').addEventListener('click', () => FullMap.zoomBy(1 / 1.4));
+  window.addEventListener('resize', () => { if (FullMap.open) { FullMap.resize(); FullMap.draw(); } });
+  // быстрые цели навигатора
+  document.querySelectorAll('#map-chips [data-dest]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.dest;
+    if (k === 'clear') { Nav.clear(); FullMap.draw(); return; }
+    let d = null;
+    if (k === 'bank') d = { place: Heist.bank() };
+    else if (k === 'gas') { const st = nearestOf(GAS); d = st && { x: st.x, z: st.z, label: 'Заправка' }; }
+    else if (k === 'shop') { const s = nearestOf(PLACES.filter((p) => p.kind === 'shop').map((p) => ({ x: p.door.x, z: p.door.z, p }))); d = s && { place: s.p }; }
+    else if (k === 'beach') d = { x: (BEACH_X + SHORE_X) / 2, z: nodeZ(6) + 15, label: 'Пляж' };
+    else if (k === 'mount') d = { x: 0, z: -MOUNT_START - 90, label: 'Горы' };
+    if (d) { Nav.set(d); Nav.route = Nav.compute(); FullMap.draw(); }
+  }));
+  $('pause-continue').addEventListener('click', () => PauseMenu.hide());
+  $('pause-map').addEventListener('click', () => { PauseMenu.hide(); FullMap.show(); });
+  $('pause-gfx').addEventListener('click', () => $('btn-gfx').click());
+  $('btn-cancel-mission').addEventListener('click', () => { Mission.cancel(); PauseMenu.show(); });
+  $('pause-exit').addEventListener('click', () => {
+    PauseMenu.hide(); FullMap.hide();
+    if (Net.mode !== 'offline') Net.reset();
+    backToMenu('');
+  });
+  // клавиши: M — карта, P или Esc — пауза
+  document.addEventListener('keydown', (e) => {
+    if (!game.started || e.target.tagName === 'INPUT' || e.repeat) return;
+    if (e.code === 'KeyM') FullMap.open ? FullMap.hide() : FullMap.show();
+    else if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (FullMap.open) FullMap.hide();
+      else if ($('pause').classList.contains('hidden')) PauseMenu.show(); else PauseMenu.hide();
+    }
+  });
+}
 
 /* ================================================================
  * 15. ЗВУК (синтез, без файлов): мотор, сирена, сигнализация, монеты
@@ -4332,7 +4840,9 @@ function initThree() {
   Peds.init(scene);
   Traffic.init(scene);
   Police.init(scene);
+  Nav.init(scene);
   Heist.load();
+  Stats.load();
 
   me.char = makeCharacter('p0');
   scene.add(me.char);
@@ -4370,6 +4880,9 @@ function startGame() {
   me.char = makeCharacter('p' + me.slot);
   scene.add(me.char);
   Heist.reset();
+  Mission.active = null;
+  Nav.clear();
+  game.paused = false;
   UI.updateTouchButtons();
   UI.updatePlayersList();
   UI.lockHint();
@@ -4383,6 +4896,13 @@ function backToMenu(msg) {
   for (const c of cars) c.driver = null;
   me.id = 'H'; me.slot = 0; me.inside = -1;
   Heist.reset();
+  Mission.active = null;
+  Nav.clear();
+  game.paused = false;
+  $('pause').classList.add('hidden');
+  $('map-overlay').classList.add('hidden');
+  FullMap.open = false;
+  Stats.save();
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');
   $('touch').classList.add('hidden');
@@ -4404,7 +4924,7 @@ function loop() {
   clockT += dt;
   FRAME_DT = dt;
 
-  if (game.started) {
+  if (game.started && !game.paused) {
     const ctl = readControls();
     if (Input.action) { Input.action = false; onActionPressed(); }
     if (Input.extra) { Input.extra = false; onExtraPressed(); }
@@ -4450,6 +4970,10 @@ function loop() {
     Heist.update(dt);
     Police.update(dt);
     RemotePolice.update(dt);
+    // доставки, навигатор, статистика
+    Mission.update(dt);
+    Nav.update(dt);
+    Stats.update(dt);
     // продавец «дышит» (анимация idle), только когда ты в его магазине
     if (me.inside >= 0 && PLACES[me.inside].keeper) animateCharacter(PLACES[me.inside].keeper, 0, 0, false, dt);
     // маркеры магазинов покачиваются и вращаются
@@ -4466,7 +4990,7 @@ function loop() {
     // счётчик FPS (раз в секунду)
     fpsFrames++; fpsTime += (t - (loop.prev || t)) / 1000;
     if (fpsTime >= 1) { $('fps').textContent = 'FPS ' + Math.round(fpsFrames / fpsTime); fpsFrames = 0; fpsTime = 0; }
-  } else {
+  } else if (!game.started) {
     // заставка: медленный облёт небоскрёбов
     camYaw += dt * 0.05;
     const r = 150;
@@ -4476,6 +5000,7 @@ function loop() {
   }
   loop.prev = t;
   PultHost.update();
+  FullMap.update(dt);
   updateWater();
   detailTimer -= dt;
   if (detailTimer <= 0) { detailTimer = 0.3; updateDetails(); updateLODs(); }
@@ -4512,6 +5037,7 @@ function setupMenu() {
   initThree();
   setupMenu();
   setupGfxPanel();
+  setupNavUI();
   loop();
   $('loading').classList.add('hidden');
   $('menu').classList.remove('hidden');
