@@ -560,13 +560,15 @@
   <div class="card">
     <h2 class="gfx-h">Графика</h2>
     <div class="seg">
-      <button id="gfx-pc" class="seg-btn">ПК<small>красиво</small></button>
-      <button id="gfx-phone" class="seg-btn">Телефон<small>легко</small></button>
+      <button id="gfx-low" class="seg-btn">Низкое<small>телефон</small></button>
+      <button id="gfx-mid" class="seg-btn">Среднее<small>баланс</small></button>
+      <button id="gfx-high" class="seg-btn">Высокое<small>ПК</small></button>
     </div>
     <label class="chk"><input type="checkbox" id="gfx-bloom"><span>Свечение (bloom)</span></label>
     <label class="chk"><input type="checkbox" id="gfx-ao"><span>Мягкое затенение (AO)</span></label>
     <label class="chk"><input type="checkbox" id="gfx-fog"><span>Туман</span></label>
     <label class="chk"><input type="checkbox" id="gfx-shadows"><span>Тени</span></label>
+    <label class="chk"><input type="checkbox" id="gfx-fps"><span>Показывать FPS</span></label>
     <div id="gfx-note"></div>
     <button id="gfx-close" class="btn primary">Готово</button>
   </div>
@@ -854,34 +856,32 @@ const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 const GFX = (function () {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('cityDriveGfx') || '{}'); } catch (e) { saved = {}; }
-  const q = new URLSearchParams(location.search).get('gfx');      // ?gfx=pc / ?gfx=phone — для проверки
-  const mode = (q === 'pc' || q === 'phone') ? q : (saved.mode === 'pc' || saved.mode === 'phone' ? saved.mode : (IS_TOUCH ? 'phone' : 'pc'));
-  const pc = mode === 'pc';
-  const pick = (key, def) => (typeof saved[key] === 'boolean' ? saved[key] : def);
-  return {
-    mode,
-    // постэффекты и прочее — можно переключать прямо в игре
-    bloom: pick('bloom', pc),
-    ao: pick('ao', pc),
+  // ?gfx=low|mid|high (старые pc/phone тоже понимаем) — для проверки
+  const q = new URLSearchParams(location.search).get('gfx');
+  const alias = { pc: 'high', phone: 'low', low: 'low', mid: 'mid', high: 'high' };
+  const level = alias[q] || alias[saved.level] || alias[saved.mode] || (IS_TOUCH ? 'low' : 'high');
+  // Три уровня качества. «Высокое» — PBR-материалы, HDRI, постэффекты;
+  // «Среднее» и «Низкое» — лёгкие материалы, меньше людей и машин, ближе туман.
+  const P = {
+    //      пиксели тени  текстуры люди дальность-людей пешеходы боты полиция LOD-машин скрытие-машин LOD-домов деревья  даль  туман
+    low:  { pixelRatio: 1,    shadowMap: 512,  texSize: 256, charModels: 4,  charLodDist: 28, peds: 8,  traffic: 4,  police: 2, carLodDist: 25, carHideDist: 150, buildLodDist: 90,  treeHideDist: 110, far: 330, fogNear: 70,  fogFar: 320 },
+    mid:  { pixelRatio: 1.5,  shadowMap: 1024, texSize: 256, charModels: 8,  charLodDist: 45, peds: 14, traffic: 7,  police: 2, carLodDist: 40, carHideDist: 220, buildLodDist: 150, treeHideDist: 190, far: 450, fogNear: 110, fogFar: 430 },
+    high: { pixelRatio: 2,    shadowMap: 2048, texSize: 512, charModels: 16, charLodDist: 70, peds: 26, traffic: 12, police: 3, carLodDist: 60, carHideDist: 330, buildLodDist: 230, treeHideDist: 280, far: 560, fogNear: 150, fogFar: 540 },
+  }[level];
+  const keep = saved.level === level || (!saved.level && alias[saved.mode] === level);   // галочки сохраняются только для того же уровня
+  const pick = (key, def) => (keep && typeof saved[key] === 'boolean' ? saved[key] : def);
+  return Object.assign({
+    level,
+    mode: level === 'high' ? 'pc' : 'phone',     // материалы: 'pc' — физические, 'phone' — простые
+    bloom: pick('bloom', level === 'high'),
+    ao: pick('ao', level === 'high'),
     fog: pick('fog', true),
-    shadows: pick('shadows', true),
-    // параметры режима (меняются только перезагрузкой)
-    pixelRatio: pc ? 2 : 1.25,
-    shadowMap: pc ? 2048 : 1024,
-    texSize: pc ? 512 : 256,       // размер процедурных текстур
-    charModels: pc ? 16 : 6,       // лимит «полных» моделей людей на экране
-    charLodDist: pc ? 70 : 40,     // ближе — анимированная модель, дальше — простая фигурка
-    carLodDist: pc ? 60 : 35,      // ближе — машина с крутящимися колёсами, дальше — цельная модель
-    carHideDist: pc ? 330 : 210,   // дальше машины не рисуются
-    buildLodDist: pc ? 230 : 120,  // ближе — модель здания, дальше — простая коробка
-    treeHideDist: pc ? 280 : 150,  // дальше деревья не рисуются
-    far: pc ? 560 : 420,
-    fogNear: pc ? 150 : 100,
-    fogFar: pc ? 540 : 400,
-  };
+    shadows: pick('shadows', level !== 'low'),
+    fps: typeof saved.fps === 'boolean' ? saved.fps : true,      // счётчик FPS в углу
+  }, P);
 })();
 function saveGfx() {
-  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ mode: GFX.mode, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows })); } catch (e) {}
+  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ level: GFX.level, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows, fps: GFX.fps })); } catch (e) {}
 }
 
 // Материал по режиму: на ПК — физический (PBR, отражает небо), на телефоне — простой Lambert.
@@ -938,8 +938,8 @@ const CONFIG = {
 
   // ---- NPC (на телефоне меньше — ради FPS) ----
   NPC: {
-    PEDS: GFX.mode === 'phone' ? 12 : 26,       // пешеходов одновременно
-    TRAFFIC: GFX.mode === 'phone' ? 6 : 12,     // машин-ботов одновременно
+    PEDS: GFX.peds,                 // пешеходов одновременно (по уровню качества)
+    TRAFFIC: GFX.traffic,           // машин-ботов одновременно
     PED_RADIUS: 110,                // NPC живут только в этом радиусе от игрока
     TRAFFIC_RADIUS: 170,
     TRAFFIC_SPEED: 9,               // крейсерская скорость ботов (м/с ≈ 32 км/ч)
@@ -985,7 +985,7 @@ const CONFIG = {
   HEIST: {
     ROB_TIME: 8,            // секунд у сейфа
     LOOT_PER_SEC: 750,      // $ в секунду (≈ $6000 за всё ограбление)
-    POLICE: GFX.mode === 'phone' ? 2 : 3, // машин полиции
+    POLICE: GFX.police,     // машин полиции (по уровню качества)
     POLICE_SPEED: 17,       // м/с (≈ 60 км/ч) — на машине можно уйти, пешком нет
     POLICE_ACCEL: 5,        // разгон полиции (м/с²)
     ESCAPE_DIST: 70,        // оторвался, если полиция дальше этого…
@@ -3482,7 +3482,7 @@ const me = {
   inside: -1,          // номер магазина, в котором я (-1 — на улице)
   spd: 0, phase: 0, char: null,
 };
-const game = { started: false, paused: false, toastTimer: 0, pendingEnter: -1 };
+const game = { started: false, paused: false, toastTimer: 0, pendingEnter: -1, pendingT: 0, leftDoorT: 0 };
 
 function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
@@ -3773,8 +3773,23 @@ function nearestFreeCar() {
   return best;
 }
 
-// Нажали E / кнопку действия. Порядок: выйти из машины → выйти из магазина →
-// войти в магазин → сесть в машину
+// Что сделает кнопка действия на улице: войти в дверь или сесть в машину.
+// Раньше дверь всегда была важнее машины — и после выхода из банка кнопка
+// снова заводила в банк, а не в машину для побега. Теперь машина выигрывает,
+// если она ближе двери, если игрока ищет полиция или он только что вышел из здания.
+function streetTarget() {
+  if (me.inside >= 0 || me.car >= 0) return null;
+  const door = nearPlaceDoor() || Bldg.nearDoor();
+  const car = nearestFreeCar();
+  if (!door) return car ? { car } : null;
+  if (!car) return clockT < game.leftDoorT ? null : { door };
+  const dDoor = Math.hypot(door.door.x - me.x, door.door.z - me.z), dCar = Math.hypot(car.x - me.x, car.z - me.z);
+  const preferCar = Heist.state !== 'idle' || clockT < game.leftDoorT || dCar < dDoor + 1.2;
+  return preferCar ? { car } : { door };
+}
+
+// Нажали E / кнопку действия. Порядок: выйти из машины → выйти из здания / лифт →
+// сесть в машину или войти в дверь (см. streetTarget)
 function onActionPressed() {
   if (me.car >= 0) { exitCar(); return; }
   if (me.inside >= 0) {
@@ -3782,16 +3797,15 @@ function onActionPressed() {
     else if (Bldg.nearLift()) Bldg.openLift();       // лифт: выбор этажа
     return;
   }
-  const shop = nearPlaceDoor();
-  if (shop) { enterPlace(shop); return; }
-  const bd = Bldg.nearDoor();                        // любой обычный дом города
-  if (bd) { Bldg.enter(bd); return; }
-  const c = nearestFreeCar();
-  if (!c) return;
+  const tgt = streetTarget();
+  if (!tgt) return;
+  if (tgt.door) { if (tgt.door.dyn === undefined && tgt.door.floors) Bldg.enter(tgt.door); else enterPlace(tgt.door); return; }
+  const c = tgt.car;
   if (Net.isAuthority()) {
     if (hostTryEnter(me.id, c.id)) enterCar(c.id);
-  } else if (game.pendingEnter < 0) {
-    game.pendingEnter = c.id;
+  } else if (game.pendingEnter < 0 || clockT - game.pendingT > 2) {
+    // ответ хоста мог потеряться — через 2 с разрешаем попробовать снова
+    game.pendingEnter = c.id; game.pendingT = clockT;
     Net.sendToHost({ t: 'enter', car: c.id });
   }
 }
@@ -3864,6 +3878,7 @@ function exitPlace() {
   me.x = pl.door.x + pl.nx * 0.8; me.z = pl.door.z + pl.nz * 0.8;
   me.y = groundHeight(me.x, me.z); me.vy = 0;
   me.ry = Math.atan2(pl.nx, pl.nz);     // лицом на улицу
+  game.leftDoorT = clockT + 1.5;        // сразу после выхода кнопка — для машины, а не «войти обратно»
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   Sound.door();
   UI.updateTouchButtons();
@@ -5053,7 +5068,7 @@ const UI = {
     }
 
     // основное действие (E): выйти / войти / сесть
-    const place = nearPlaceDoor() || Bldg.nearDoor(), exitHere = nearPlaceExit(), car = !inCar && !place && nearestFreeCar();
+    const tgt = streetTarget(), place = tgt && tgt.door, exitHere = nearPlaceExit(), car = !inCar && tgt && tgt.car;
     const lift = Bldg.nearLift(), upstairs = Bldg.inHere() && Bldg.floor > 0;
     let text = '', btn = 'СЕСТЬ', active = false;
     if (inCar) { text = '<kbd>E</kbd>выйти · <kbd>Пробел</kbd>ручник'; btn = 'ВЫЙТИ'; active = true; }
@@ -5764,9 +5779,8 @@ function applyGfxToggles() {
 function setupGfxPanel() {
   const panel = $('gfx-panel');
   const sync = () => {
-    $('gfx-pc').classList.toggle('active', GFX.mode === 'pc');
-    $('gfx-phone').classList.toggle('active', GFX.mode === 'phone');
-    for (const k of ['bloom', 'ao', 'fog', 'shadows']) $('gfx-' + k).checked = GFX[k];
+    for (const l of ['low', 'mid', 'high']) $('gfx-' + l).classList.toggle('active', GFX.level === l);
+    for (const k of ['bloom', 'ao', 'fog', 'shadows', 'fps']) $('gfx-' + k).checked = GFX[k];
   };
   const open = () => { sync(); panel.classList.remove('hidden'); $('gfx-note').textContent = ''; };
   $('btn-gfx').addEventListener('click', open);
@@ -5775,19 +5789,19 @@ function setupGfxPanel() {
   for (const k of ['bloom', 'ao', 'fog', 'shadows']) {
     $('gfx-' + k).addEventListener('change', (e) => { GFX[k] = e.target.checked; applyGfxToggles(); });
   }
+  $('gfx-fps').addEventListener('change', (e) => { GFX.fps = e.target.checked; $('fps').classList.toggle('hidden', !GFX.fps); saveGfx(); });
   // режим меняет модели, текстуры и материалы — нужна перезагрузка страницы
-  const setMode = (mode) => {
-    if (mode === GFX.mode) return;
-    const pc = mode === 'pc';
-    GFX.mode = mode; GFX.bloom = pc; GFX.ao = pc;
+  const setLevel = (level) => {
+    if (level === GFX.level) return;
+    GFX.level = level; GFX.bloom = GFX.ao = level === 'high'; GFX.shadows = level !== 'low'; GFX.fog = true;
     saveGfx(); sync();
-    $('gfx-note').innerHTML = 'Режим применится после перезагрузки. ' +
+    $('gfx-note').innerHTML = 'Качество применится после перезагрузки. ' +
       (game.started && Net.mode !== 'offline' ? 'Внимание: ты выйдешь из комнаты. ' : '') +
       '<button id="gfx-reload" class="btn small-btn">Перезагрузить</button>';
     $('gfx-reload').addEventListener('click', () => location.reload());
   };
-  $('gfx-pc').addEventListener('click', () => setMode('pc'));
-  $('gfx-phone').addEventListener('click', () => setMode('phone'));
+  for (const l of ['low', 'mid', 'high']) $('gfx-' + l).addEventListener('click', () => setLevel(l));
+  $('fps').classList.toggle('hidden', !GFX.fps);
 }
 
 /* ================================================================
@@ -5895,7 +5909,7 @@ let wakeLock = null;
 async function requestWakeLock() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 
 let detailTimer = 0;
-let lastTime = performance.now(), listTimer = 0, fpsFrames = 0, fpsTime = 0, clockT = 0;
+let lastTime = performance.now(), listTimer = 0, fpsFrames = 0, fpsTime = 0, clockT = 0, miniFrame = 0;
 function loop() {
   requestAnimationFrame(loop);
   const t = performance.now();
@@ -5967,7 +5981,7 @@ function loop() {
     updateCamera(dt);
     Sound.update(dt);
     UI.updateHud(dt);
-    UI.drawMinimap();
+    if (GFX.level !== 'low' || (miniFrame++ & 1)) UI.drawMinimap();   // на «Низком» — 30 раз в секунду, а не 60
     listTimer -= dt;
     if (listTimer <= 0) { listTimer = 0.5; UI.updatePlayersList(); }
 
