@@ -3548,6 +3548,7 @@ const Property = {
 // Все «действия на месте» этапа 3 в одном месте: кровать, шкаф, душ, покупка жилья
 const Interact = {
   get() {
+    if (Battle.canClimb()) return { btn: 'НА КРЫШУ', text: 'подняться на крышу к Корваксу', fn: () => Battle.climb() };
     if (Bldg.canRest()) return { btn: 'СПАТЬ', text: 'поспать в номере ' + Bldg.bed.num + ' (здоровье 100)', fn: () => sleepNow() };
     if (Bldg.closetNear()) return { btn: 'ГАРДЕРОБ', text: 'открыть шкаф с одеждой', fn: () => Wardrobe.open('wardrobe') };
     if (Bldg.showerNear()) return { btn: Bldg.shower.lux ? 'ВАННА' : 'ДУШ', text: Bldg.shower.lux ? 'принять ванну' : 'принять душ', fn: () => Bldg.takeShower() };
@@ -6375,7 +6376,7 @@ const UI = {
     for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' || Property.owned.has(s.name) ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'school' ? 'У' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     const bh = DayNight.hours();
-    if (Battle.on || (bh >= BATTLE_HOUR - 0.5 && bh < BATTLE_HOUR)) icon(Battle.cx, Battle.cz, Math.sin(clockT * 6) > 0 ? '#ff2a6a' : '#8a1030', '⚔');   // битва
+    if (Battle.on || (bh >= Battle.hour() - 1 && bh < Battle.hour())) icon(Battle.cx, Battle.cz, Math.sin(clockT * 6) > 0 ? '#ff2a6a' : '#8a1030', '⚔');   // битва
     // машины игроков (свободные — светлые)
     for (const car of cars) {
       g.fillStyle = car.driver === null ? '#e8e8e8' : '#ffffff';
@@ -6862,7 +6863,7 @@ const FullMap = {
       else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'school' ? 'У' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' || s.kind === 'clothes' || s.kind === 'cars' || s.kind === 'school' ? s.name : '');
     }
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
-    icon(Battle.cx, Battle.cz, Battle.on ? '#ff2a6a' : '#8a1030', '⚔', Battle.on ? 'Битва!' : 'Битва в 19:00');
+    icon(Battle.cx, Battle.cz, Battle.on ? '#ff2a6a' : '#8a1030', '⚔', Battle.on ? Battle.sc.name : Battle.sc.name + ' · ' + Battle.hour() + ':00');
     // полиция и другие игроки
     for (const pc of Police.list) if (pc.active) { g.fillStyle = '#ff2030'; g.beginPath(); g.arc(toX(pc.x), toZ(pc.z), 5 * dpr, 0, 7); g.fill(); }
     for (const p of players.values()) {
@@ -7634,58 +7635,155 @@ function makeShadow(i) {
   return ch;
 }
 
+// ---------- Сценарии ежедневной битвы ----------
+// Каждый день — случайный сценарий (не такой, как вчера): своё место, цель,
+// враги и состав героев. Сложность растёт с днями: больше врагов, сильнее
+// босс, больше награда. Иногда появляется новый враг: громила или летун.
+const SCENARIOS = [
+  { id: 'center', name: 'Нападение на центр', goal: 'победи Корвакса, разбивая кристаллы', mode: 'boss', boss: 'korvax', crystals: 5, heroes: 6, time: 300, hour: 19 },
+  { id: 'bridge', name: 'Битва на трассе к океану', goal: 'спаси 6 людей из ловушки теней', mode: 'rescue', crystals: 0, heroes: 0, time: 240, hour: 19, flyers: true },
+  { id: 'bank', name: 'Защита банка', goal: 'не дай теням разрушить банк 3 минуты', mode: 'protect', crystals: 0, heroes: 0, time: 180, hour: 19, brutes: true },
+  { id: 'tower', name: 'Штурм небоскрёба', goal: 'разбей 3 кристалла-щита и победи Тёмного стража', mode: 'shield', boss: 'brute', crystals: 3, heroes: 0, time: 300, hour: 19 },
+  { id: 'beach', name: 'Бой на пляже', goal: 'победи Корвакса на берегу', mode: 'boss', boss: 'korvax', crystals: 3, heroes: 0, time: 300, hour: 19, flyers: true },
+  { id: 'chase', name: 'Погоня за кристаллом', goal: 'догони и разбей убегающий кристалл судьбы', mode: 'chase', crystals: 1, heroes: 3, time: 200, hour: 19 },
+  { id: 'night', name: 'Ночная атака армии теней', goal: 'уничтожь армию солдат-теней', mode: 'waves', crystals: 0, heroes: 0, time: 300, hour: 22, brutes: true, flyers: true },
+  { id: 'roof', name: 'Дуэль на крыше', goal: 'сразись с Корваксом на крыше небоскрёба', mode: 'boss', boss: 'korvax', crystals: 0, heroes: 2, time: 300, hour: 19, roof: true },
+];
+
 const Battle = {
-  on: false, remote: false, mini: null, heroes: [], foes: [], crystals: [], korvax: null, projs: [],
+  on: false, remote: false, mini: null, heroes: [], foes: [], crystals: [], korvax: null, projs: [], civs: [],
   cx: 0, cz: 0, t: 0, dealt: 0, power: 1, netT: 0, warned: -1, lastDay: 0, damaged: null, smoke: [],
+  sc: SCENARIOS[0], diff: 1, kills: 0, need: 0, prot: null, roofB: null, dayInfo: -1,
   center() { return { x: blockStartX(3) - CONFIG.AVENUE / 2, z: blockStartZ(3) - CONFIG.STREET / 2 }; },
   init(scene) {
     const c = this.center(); this.cx = c.x; this.cz = c.z;
-    // портал в небе и столб света — видны издалека во время битвы
     this.portal = new THREE.Mesh(new THREE.TorusGeometry(14, 1.6, 8, 32), glowMat(0xb04dff));
-    this.portal.rotation.x = Math.PI / 2; this.portal.position.set(c.x, 70, c.z); this.portal.visible = false;
+    this.portal.rotation.x = Math.PI / 2; this.portal.visible = false;
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 6, 70, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xb04dff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
-    this.beam.position.set(c.x, 35, c.z); this.beam.visible = false;
+    this.beam.visible = false;
+    this.ringMark = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.6, 16), glowMat(0x7fffd4)); this.ringMark.rotation.x = -Math.PI / 2;
     scene.add(this.portal, this.beam);
     this.crystalGeo = new THREE.OctahedronGeometry(1.1, 0);
     const pg = new THREE.SphereGeometry(0.18, 6, 4);
     for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(pg, glowMat(0xffffff)); m.visible = false; scene.add(m); this.projs.push({ m, on: false }); }
-    // дым над повреждёнными домами
     const sg = new THREE.SphereGeometry(1, 6, 4);
     for (let i = 0; i < 5; i++) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const s = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: k ? 0x2a2a2e : 0xff7a2a, transparent: true, opacity: k ? 0.45 : 0.8, depthWrite: false })); g.add(s); } g.visible = false; scene.add(g); this.smoke.push(g); }
+    // самый высокий дом — для «Штурма небоскрёба» и «Дуэли на крыше»
+    this.tallB = BLDGS.slice().sort((a, b) => b.h - a.h)[0];
   },
-  // --- кто где ---
+  // сценарий и сложность на день (одинаково у всех: зависит только от номера дня)
+  today(day = DayNight.day) {
+    if (this.dayInfo === day) return;
+    this.dayInfo = day;
+    const pick = (d) => hashStr('battle' + d) % SCENARIOS.length;
+    let i = pick(day);
+    if (day > 1 && i === pick(day - 1)) i = (i + 1) % SCENARIOS.length;       // не повторять вчерашний
+    if (day === 1) i = 0;                                                       // первый день — классика
+    this.setScenario(i, day);
+  },
+  setScenario(i, day) {
+    this.sc = SCENARIOS[i]; this.day = day;
+    this.diff = Math.min(3, 1 + (day - 1) * 0.15);
+    const r = makeRandom(day * 31 + 7);
+    this.newFoe = this.sc.brutes || this.sc.flyers ? '' : r() < 0.4 ? (r() < 0.5 ? 'brute' : 'flyer') : '';
+    // сколько героев: в сценарии задано или 2–5 случайно; какие — тоже случайно
+    const n = this.sc.heroes || 2 + Math.floor(r() * 4);
+    const ids = HEROES.map((h) => h.id).sort(() => r() - 0.5);
+    if (this.sc.roof) { ids.splice(ids.indexOf('ferro'), 1); ids.unshift('ferro'); }   // на крышу без летуна никак
+    this.squad = ids.slice(0, n);
+    const p = this.where();
+    this.cx = p.x; this.cz = p.z;
+  },
+  // где бой
+  where() {
+    const s = this.sc.id, park = this.center();
+    if (s === 'bridge') return { x: (CITY_X / 2 + BEACH_X) / 2, z: nodeZ(6) };
+    if (s === 'bank') { const b = PLACES.find((q) => q.name === 'Банк'); return { x: b.door.x + b.nx * 6, z: b.door.z + b.nz * 6 }; }
+    if (s === 'tower' || s === 'roof') { const b = this.tallB; return { x: b.x, z: b.fz + b.nz * 8, roofX: b.x, roofZ: b.z }; }
+    if (s === 'beach') return { x: BEACH_X + 12, z: nodeZ(6) + 20 };
+    if (s === 'chase') return { x: park.x, z: park.z + 60 };
+    if (s === 'night') return { x: nodeX(2), z: nodeZ(8) };
+    return park;
+  },
+  hour() { return this.sc.hour || BATTLE_HOUR; },
+  // высота пола: на крыше (дуэль) — крыша, иначе земля
+  floorY(x, z) {
+    const b = this.roofB;
+    if (b && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2) return b.h + CONFIG.SIDEWALK_H;
+    return groundHeight(x, z);
+  },
   alive(list) { return list.filter((f) => f.hp > 0 && !(f.down > 0)); },
   spawnHeroes() {
     if (this.heroes.length) return;
     HEROES.forEach((h, i) => {
-      const ch = makeHeroModel(h); scene.add(ch);
+      const ch = makeHeroModel(h); scene.add(ch); ch.visible = false;
       const a = i / HEROES.length * Math.PI * 2;
-      this.heroes.push({ def: h, ch, team: 'hero', x: this.cx + Math.sin(a) * 30, z: this.cz + Math.cos(a) * 30, y: h.fly ? 40 : 30, vy: 0, ry: 0, hp: h.hp, max: h.hp, cd: Math.random(), cd2: 3 + Math.random() * 5, phase: 0, down: 0, inv: 0 });
+      this.heroes.push({ def: h, ch, team: 'hero', x: this.cx + Math.sin(a) * 30, z: this.cz + Math.cos(a) * 30, y: 30, ry: 0, hp: h.hp, max: h.hp, cd: Math.random(), cd2: 3 + Math.random() * 5, phase: 0, down: 0, inv: 0, inBattle: false });
     });
   },
-  spawnFoe(at) {
+  // враги: обычный солдат, громила (big) и летун (стреляет сверху)
+  spawnFoe(at, type = '') {
     const n = this.foes.length, ch = makeShadow(n); scene.add(ch);
-    const f = { ch, team: 'foe', x: at.x + (Math.random() - 0.5) * 8, z: at.z + (Math.random() - 0.5) * 8, y: 25, vy: -10, ry: 0, hp: 60, max: 60, cd: 1, phase: 0, down: 0, slow: 0 };
+    if (type === 'brute') ch.scale.setScalar(1.6);
+    const hp = (type === 'brute' ? 250 : type === 'flyer' ? 50 : 60) * this.diff;
+    const f = { ch, type, team: 'foe', x: at.x + (Math.random() - 0.5) * 8, z: at.z + (Math.random() - 0.5) * 8, y: 25, vy: -10, ry: 0, hp, max: hp, cd: 1, phase: 0, down: 0, slow: 0, counted: false };
     this.foes.push(f);
     return f;
   },
-  maxFoes() { return GFX.level === 'low' ? 5 : GFX.level === 'mid' ? 8 : 12; },
+  maxFoes() { return Math.min(18, (GFX.level === 'low' ? 5 : GFX.level === 'mid' ? 8 : 12) + Math.floor((this.diff - 1) * 4) + (this.sc.mode === 'waves' ? 3 : 0)); },
+  foeType() {
+    const r = Math.random(), sc = this.sc;
+    if ((sc.brutes || this.newFoe === 'brute') && r < 0.15) return 'brute';
+    if ((sc.flyers || this.newFoe === 'flyer') && r > 0.8) return 'flyer';
+    return '';
+  },
   // --- начало и конец ---
   start(remote) {
     if (this.on) return;
-    this.on = true; this.remote = !!remote; this.t = 0; this.dealt = 0; this.power = 1; this.result = ''; this.storyHero = null;
+    if (!remote) this.today();                         // у гостя сценарий уже пришёл от хозяина
+    const sc = this.sc;
+    this.on = true; this.remote = !!remote; this.t = 0; this.dealt = 0; this.power = 1; this.result = ''; this.storyHero = null; this.kills = 0;
+    this.roofB = sc.roof ? this.tallB : null;
+    const p = this.where(), bx = sc.roof ? p.roofX : p.x, bz = sc.roof ? p.roofZ : p.z;
+    this.portal.position.set(bx, this.floorY(bx, bz) + 70, bz); this.beam.position.set(bx, this.floorY(bx, bz) + 35, bz);
     this.portal.visible = this.beam.visible = true;
     this.spawnHeroes();
-    const ch = makeKorvax(); scene.add(ch);
-    this.korvax = { ch, x: this.cx, z: this.cz - 6, tx: this.cx, tz: this.cz - 6, ry: 0, hp: 6000, max: 6000, cd: 3, cd2: 6, phase: 0 };
-    this.crystals = [];
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * Math.PI * 2 + 0.3, m = new THREE.Mesh(this.crystalGeo, glowMat(0x9f5bff));
-      const x = this.cx + Math.sin(a) * 26, z = this.cz + Math.cos(a) * 26;
-      m.position.set(x, 3, z); scene.add(m);
-      this.crystals.push({ m, x, z, hp: 300, max: 300, crystal: true });
+    for (const h of this.heroes) {
+      h.inBattle = this.squad.includes(h.def.id); h.ch.visible = h.inBattle; h.hp = h.max; h.down = 0;
+      const a = Math.random() * 6.28; h.x = bx + Math.sin(a) * 12; h.z = bz + Math.cos(a) * 12; h.y = 30;
     }
-    UI.toast('⚔ Корвакс Разрушитель атакует центральный парк! Стражи Света вступают в бой', 4);
+    // босс: Корвакс или Тёмный страж (громила-великан)
+    this.korvax = null;
+    if (sc.boss) {
+      const brute = sc.boss === 'brute', ch = brute ? makeShadow(99) : makeKorvax();
+      if (brute) { ch.scale.setScalar(2.6); attach(ch, 'chest', new THREE.SphereGeometry(0.25, 8, 6), glowMat(0xb04dff), 0, 0.05, 0.12); }
+      scene.add(ch);
+      const hp = (brute ? 1800 : sc.roof ? 3500 : 6000) * this.diff;
+      this.korvax = { ch, name: brute ? 'Тёмный страж' : 'Корвакс', r: brute ? 1.5 : 2.4, x: bx, z: bz - 4, tx: bx, tz: bz - 4, ry: 0, hp, max: hp, cd: 3, cd2: 6, phase: 0, speed: brute ? 2.4 : 1.6 };
+    }
+    // кристаллы
+    this.crystals = [];
+    for (let i = 0; i < sc.crystals; i++) {
+      const a = i / Math.max(1, sc.crystals) * Math.PI * 2 + 0.3, m = new THREE.Mesh(this.crystalGeo, glowMat(0x9f5bff));
+      const R = sc.mode === 'chase' ? 0 : sc.mode === 'shield' ? 14 : 26, x = bx + Math.sin(a) * R, z = bz + Math.cos(a) * R;
+      m.position.set(x, 3, z); scene.add(m);
+      const hp = (sc.mode === 'chase' ? 900 : 300) * this.diff;
+      this.crystals.push({ m, x, z, hp, max: hp, crystal: true });
+    }
+    if (sc.mode === 'chase') this.crystals[0].m.scale.setScalar(1.6);
+    // защита здания
+    this.prot = sc.mode === 'protect' ? { x: bx, z: bz, hp: 1500 * this.diff, max: 1500 * this.diff, protect: true } : null;
+    // люди в ловушке
+    for (const c of this.civs) scene.remove(c.ch);
+    this.civs = [];
+    if (sc.mode === 'rescue') for (let i = 0; i < 6; i++) {
+      const ch = makeCharacter('civ' + this.day + i), x = bx - 30 + i * 12, z = bz + (i % 2 ? 4 : -4);
+      ch.userData.sit = true; scene.add(ch);
+      const mk = this.ringMark.clone(); mk.position.set(x, groundHeight(x, z) + 0.05, z); scene.add(mk);
+      this.civs.push({ ch, mk, x, z, saved: false });
+    }
+    this.need = sc.mode === 'waves' ? Math.min(60, Math.round(20 * this.diff)) : 0;
+    UI.toast('⚔ ' + sc.name + '! Цель: ' + sc.goal + (this.newFoe ? ' · Новый враг: ' + (this.newFoe === 'brute' ? 'громила' : 'летун') : ''), 5);
     Sound.blip(80, 1.2, 0.6, 'sawtooth');
   },
   end(res) {
@@ -7695,28 +7793,30 @@ const Battle = {
     if (this.korvax) { scene.remove(this.korvax.ch); this.korvax = null; }
     for (const c of this.crystals) scene.remove(c.m);
     for (const f of this.foes) scene.remove(f.ch);
-    this.crystals = []; this.foes = [];
+    for (const c of this.civs) { scene.remove(c.ch); scene.remove(c.mk); }
+    this.crystals = []; this.foes = []; this.civs = []; this.prot = null; this.roofB = null;
     for (const h of this.heroes) h.ch.visible = false;
-    const took = this.dealt > 40;                                      // участвовал — бил врагов
+    const took = this.dealt > 40 || this.savedByMe > 0;
     if (res === 'win') {
-      let msg = 'ПОБЕДА! Корвакс отступил.';
+      let msg = 'ПОБЕДА: «' + this.sc.name + '»!';
       if (took) {
-        const pay = 3000 + Math.min(5000, Math.round(this.dealt * 2));
-        addMoney(pay); Story.fame += 10 + Math.round(this.dealt / 100);
+        const pay = Math.round((2500 + Math.min(5000, this.dealt * 2) + (this.savedByMe || 0) * 400) * this.diff);
+        const fame = Math.round((10 + this.dealt / 100) * this.diff);
+        addMoney(pay); Story.fame += fame;
         const rare = RARE_CLOTHES.filter((id) => !Wardrobe.owned.has(id));
-        if (rare.length && Math.random() < 0.6) { const id = rare[Math.random() * rare.length | 0]; Wardrobe.owned.add(id); Wardrobe.save(); msg += ' Редкая вещь: ' + CLOTHES[id].name + '!'; }
-        msg += ' Награда $' + fmt(pay) + ', слава +' + (10 + Math.round(this.dealt / 100));
+        if (rare.length && Math.random() < 0.4 + 0.1 * this.diff) { const id = rare[Math.random() * rare.length | 0]; Wardrobe.owned.add(id); Wardrobe.save(); msg += ' Редкая вещь: ' + CLOTHES[id].name + '!'; }
+        msg += ' Награда $' + fmt(pay) + ', слава +' + fame;
         Story.save();
       } else msg += ' Присоединяйся в следующий раз — за участие дают награды.';
       UI.toast(msg, 5); Sound.win();
       Story.onBattle('win');
     } else {
-      UI.toast('Поражение… Корвакс разрушил часть зданий у парка. Ремонт — до утра', 5);
-      this.damage(DayNight.day);
+      UI.toast('Поражение в бою «' + this.sc.name + '»… Здания рядом повреждены до утра', 5);
+      this.damage(this.day || DayNight.day);
     }
-    if (!this.remote && Net.mode === 'host') Net.broadcast({ t: 'bt', on: 0, res, day: DayNight.day });
+    this.savedByMe = 0;
+    if (!this.remote && Net.mode === 'host') Net.broadcast({ t: 'bt', on: 0, res, day: this.day, sc: SCENARIOS.indexOf(this.sc) });
   },
-  // поражение: несколько домов у парка дымятся и закрыты до утра
   damage(day) {
     const near = BLDGS.filter((b) => Math.hypot(b.x - this.cx, b.z - this.cz) < 160);
     const r = makeRandom(day * 13 + 5);
@@ -7733,9 +7833,9 @@ const Battle = {
     this.damaged = null;
   },
   // --- урон ---
-  // byHero — бьёт NPC-герой: по Корваксу и кристаллам слабо, главная сила — игроки
   hurt(f, d, byHero) {
     if (!f || f.hp <= 0) return;
+    if (f === this.korvax && this.sc.mode === 'shield' && this.crystals.some((c) => c.hp > 0)) { if (!byHero && !(this.shieldMsgT > clockT)) { this.shieldMsgT = clockT + 3; UI.toast('Щит! Сначала разбей кристаллы', 1.5); } return; }
     if (byHero && f === this.korvax) d *= 0.12;
     if (byHero && f.crystal) d *= 0.1;
     if (f === this.korvax || f.crystal) {
@@ -7749,103 +7849,127 @@ const Battle = {
     const left = this.crystals.filter((q) => q.hp > 0).length;
     UI.toast('Кристалл судьбы уничтожен! Осталось ' + left, 2.5);
   },
-  // по мне (игроку): от солдат и Корвакса
   hitPlayer(d, who) {
     if (Combat.dead || me.inside >= 0) return;
-    Combat.take(d, null, who);
+    Combat.take(d * (0.8 + 0.2 * this.diff), null, who);
   },
   areaDamage(x, z, r, d, mine) {
     for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - x, f.z - z) < r) { f.hp -= d; if (mine) this.dealt += d; }
     if (this.korvax && Math.hypot(this.korvax.x - x, this.korvax.z - z) < r + 3) { this.hurt(this.korvax, d * 0.6, !mine); if (mine) this.dealt += d * 0.6; }
     for (const c of this.crystals) if (c.hp > 0 && Math.hypot(c.x - x, c.z - z) < r) { this.hurt(c, d, !mine); if (mine) this.dealt += d; }
   },
-  // снаряд: щит, стрела, луч-шар
   shoot(from, to, color, speed, onHit, back) {
     const p = this.projs.find((q) => !q.on); if (!p) { onHit(); return; }
     Object.assign(p, { on: true, x: from.x, y: from.y, z: from.z, to, speed, onHit, back, owner: back });
     p.m.material = glowMat(color); p.m.visible = true; p.m.position.set(p.x, p.y, p.z);
   },
   beamFx(a, b, color) { Weapons.tracer(a.x, a.y, a.z, b.x, b.y, b.z, { beam: true, color }); },
-  lightning(x, z) {                                       // молния: зигзаг из неба
+  lightning(x, z) {
     let px = x, py = 40, pz = z;
     for (let k = 0; k < 4; k++) { const nx = x + (Math.random() - 0.5) * 3, ny = py - 10, nz = z + (Math.random() - 0.5) * 3; Weapons.tracer(px, py, pz, nx, Math.max(0, ny), nz, { beam: true, color: 0xcfe8ff }); px = nx; py = ny; pz = nz; }
     Hero.ring(x, 0.2, z, 0xcfe8ff);
     if (GFX.fx && Math.hypot(me.x - x, me.z - z) < 60) camShake = 0.25;
   },
-  // ближайшая цель для героя: солдаты, кристаллы (иногда), Корвакс
   heroTarget(h) {
     let best = null, bd = 1e9;
     const pref = h.def.id === 'reya' || h.def.id === 'ferro' ? 'crystal' : h.def.id === 'grom' || h.def.id === 'halkor' ? 'korvax' : 'foe';
     const consider = (o, w) => { if (!o || o.hp <= 0) return; const d = Math.hypot(o.x - h.x, o.z - h.z) * w; if (d < bd) { bd = d; best = o; } };
-    for (const f of this.foes) consider(f, pref === 'foe' ? 0.6 : 1);
+    for (const f of this.foes) consider(f, pref === 'foe' || this.prot ? 0.6 : 1);
     for (const c of this.crystals) consider(c, pref === 'crystal' ? 0.5 : 1.6);
     consider(this.korvax, pref === 'korvax' ? 0.4 : 1.3);
     return best;
   },
   // --- кадр ---
   update(dt) {
-    // ремонт после поражения — в 6 утра следующего дня
     if (this.damaged && (DayNight.day > this.damaged.day && DayNight.hours() >= 6)) this.repair();
     for (const g of this.smoke) if (g.visible) g.children.forEach((s, k) => { const t = (clockT * 0.4 + k * 0.25) % 1; s.position.set(Math.sin(k * 2) * 1.5, t * 14, Math.cos(k * 3) * 1.5); s.scale.setScalar(k ? 1.5 + t * 4 : 1.8); s.material.opacity = k ? 0.5 * (1 - t) : 0.8; });
-    // расписание: предупреждение в 18:30, битва в 19:00 (решает хозяин)
+    if (!this.on && !this.remoteLock) this.today();   // сценарий дня (у всех одинаковый — от номера дня)
+    // расписание (решает хозяин): объявление за полчаса, начало в час сценария
     if (!this.remote && Net.mode !== 'client') {
-      const h = DayNight.hours();
-      if (h >= BATTLE_HOUR - 0.5 && h < BATTLE_HOUR && this.warned !== DayNight.day) { this.warned = DayNight.day; UI.toast('В 19:00 Корвакс нападёт на центральный парк! Значок ⚔ на карте', 4); }
-      if (!this.on && h >= BATTLE_HOUR && h < BATTLE_HOUR + 1 && this.lastDay !== DayNight.day) { this.lastDay = DayNight.day; this.start(false); }
+      const h = DayNight.hours(), H = this.hour();
+      if (h >= H - 0.5 && h < H && this.warned !== DayNight.day) { this.warned = DayNight.day; UI.toast('⚔ Сегодня в ' + H + ':00 — «' + this.sc.name + '». Цель: ' + this.sc.goal + '. Метка ⚔ на карте', 5); Sound.blip(440, 0.3, 0.2, 'triangle'); }
+      if (!this.on && h >= H && h < H + 1 && this.lastDay !== DayNight.day) { this.lastDay = DayNight.day; this.start(false); }
     }
     this.updateMini(dt);
     if (!this.on) {
       for (const h of this.heroes) h.ch.visible = h === this.storyHero;
       const sh = this.storyHero;
-      if (sh) {                                    // сюжетный герой стоит рядом и смотрит на игрока
-        sh.ry = Math.atan2(me.x - sh.x, me.z - sh.z);
-        sh.ch.position.set(sh.x, groundHeight(sh.x, sh.z), sh.z); sh.ch.rotation.set(0, sh.ry, 0);
-        animateCharacter(sh.ch, 0, 0, false, dt);
-      }
+      if (sh) { sh.ry = Math.atan2(me.x - sh.x, me.z - sh.z); sh.ch.position.set(sh.x, groundHeight(sh.x, sh.z), sh.z); sh.ch.rotation.set(0, sh.ry, 0); animateCharacter(sh.ch, 0, 0, false, dt); }
       return;
     }
     this.t += dt;
     this.portal.rotation.z += dt * 0.5;
     this.beam.material.opacity = 0.14 + Math.sin(clockT * 3) * 0.05;
     const aliveCr = this.crystals.filter((c) => c.hp > 0).length;
-    // кристаллы усиливают Корвакса, и чем дольше битва, тем сильнее (если их не разбить)
     this.power = Math.min(4, this.power + dt * 0.004 * aliveCr);
-    const pw = 1 + aliveCr * 0.15 + (this.power - 1);
-    for (const c of this.crystals) if (c.hp > 0) { c.m.rotation.y += dt * 1.5; c.m.position.y = 3 + Math.sin(clockT * 2 + c.x) * 0.4; }
-    // солдаты-тени выходят из портала
-    if (this.alive(this.foes).length < this.maxFoes() && Math.random() < dt * 0.8) {
-      const dead = this.foes.find((f) => f.hp <= 0 && !f.ch.visible);
-      if (dead) Object.assign(dead, { hp: 60, x: this.cx + (Math.random() - 0.5) * 10, z: this.cz + (Math.random() - 0.5) * 10, y: 25, vy: -10, down: 0 });
-      else this.spawnFoe({ x: this.cx, z: this.cz });
+    const pw = (1 + aliveCr * 0.15 + (this.power - 1)) * (0.8 + 0.2 * this.diff);
+    // кристаллы; в «Погоне» кристалл убегает по кругу (у всех одинаково — от времени боя)
+    this.crystals.forEach((c, i) => {
+      if (c.hp <= 0) return;
+      if (this.sc.mode === 'chase') { const a = this.t * 0.09; c.x = this.cx + Math.sin(a) * 55; c.z = this.cz - 60 + Math.cos(a) * 55; }
+      c.m.rotation.y += dt * 1.5; c.m.position.set(c.x, this.floorY(c.x, c.z) + 3 + Math.sin(clockT * 2 + i) * 0.4, c.z);
+    });
+    // враги выходят из портала
+    const bx = this.portal.position.x, bz = this.portal.position.z;
+    if (this.alive(this.foes).length < this.maxFoes() && Math.random() < dt * 0.8 && !(this.sc.mode === 'waves' && this.kills + this.alive(this.foes).length >= this.need)) {
+      const at = this.sc.mode === 'chase' && this.crystals[0] ? this.crystals[0] : { x: bx, z: bz };
+      const dead = this.foes.find((f) => f.hp <= 0 && !f.ch.visible && f.type === '');
+      const type = this.foeType();
+      if (dead && !type) Object.assign(dead, { hp: dead.max, x: at.x + (Math.random() - 0.5) * 10, z: at.z + (Math.random() - 0.5) * 10, y: 25, vy: -10, down: 0, counted: false });
+      else this.spawnFoe(at, type);
     }
     this.updateKorvax(dt, pw);
     this.updateHeroes(dt);
-    this.updateFoes(dt, me.inside < 0 && Math.hypot(me.x - this.cx, me.z - this.cz) < 90);
+    this.updateFoes(dt, me.inside < 0 && Math.hypot(me.x - this.cx, me.z - this.cz) < 100);
     this.updateProjs(dt);
-    // исход (у хозяина): Корвакс побеждён — победа; 5 минут прошло — поражение
+    // люди в ловушке: подойди ближе 2.5 м — спасён
+    for (const c of this.civs) {
+      if (c.saved) continue;
+      c.ch.position.set(c.x, groundHeight(c.x, c.z), c.z);
+      if (Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 70) animateCharacter(c.ch, 0, 0, false, dt);
+      if (me.car < 0 && Math.hypot(me.x - c.x, me.z - c.z) < 2.5) this.rescue(this.civs.indexOf(c), true);
+    }
+    // исход — у хозяина
     if (!this.remote) {
-      if (this.korvax && this.korvax.hp <= 0) this.end('win');
-      else if (this.t > 300) this.end('lose');
+      const sc = this.sc, over = this.t > sc.time;
+      let res = '';
+      if (sc.mode === 'boss' || sc.mode === 'shield') res = this.korvax && this.korvax.hp <= 0 ? 'win' : over ? 'lose' : '';
+      else if (sc.mode === 'protect') res = this.prot.hp <= 0 ? 'lose' : over ? 'win' : '';
+      else if (sc.mode === 'rescue') res = this.civs.every((c) => c.saved) ? 'win' : over ? 'lose' : '';
+      else if (sc.mode === 'chase') res = this.crystals.every((c) => c.hp <= 0) ? 'win' : over ? 'lose' : '';
+      else if (sc.mode === 'waves') res = this.kills >= this.need ? 'win' : over ? 'lose' : '';
+      if (res) { this.end(res); return; }
       this.netT -= dt;
-      if (this.on && Net.mode === 'host' && this.netT <= 0) {
+      if (Net.mode === 'host' && this.netT <= 0) {
         this.netT = 0.25;
-        const k = this.korvax;
-        Net.broadcast({ t: 'bt', on: 1, kx: Math.round(k.x * 10) / 10, kz: Math.round(k.z * 10) / 10, khp: Math.round(k.hp), cr: this.crystals.map((c) => Math.round(c.hp)), tl: Math.round(300 - this.t) });
+        const k = this.korvax, r1 = (v) => Math.round(v * 10) / 10;
+        Net.broadcast({ t: 'bt', on: 1, sc: SCENARIOS.indexOf(this.sc), day: this.day, kx: k ? r1(k.x) : 0, kz: k ? r1(k.z) : 0, khp: k ? Math.round(k.hp) : 0,
+          cr: this.crystals.map((c) => Math.round(c.hp)), tl: Math.round(this.sc.time - this.t), ph: this.prot ? Math.round(this.prot.hp) : 0, kl: this.kills, rs: this.civs.map((c) => c.saved ? 1 : 0).join('') });
       }
     }
   },
-  // сообщение хозяина о битве (у гостя)
+  rescue(i, mine) {
+    const c = this.civs[i]; if (!c || c.saved) return;
+    c.saved = true; c.ch.visible = false; c.mk.visible = false;
+    Weapons.spark(c.x, 1, c.z, 0x7fffd4);
+    if (mine) { this.savedByMe = (this.savedByMe || 0) + 1; Sound.coin(); UI.toast('Человек спасён! (' + this.civs.filter((q) => q.saved).length + ' из ' + this.civs.length + ')', 1.5); if (this.remote) Net.sendToHost({ t: 'bdmg', w: 'r', i }); }
+  },
   applyNet(d) {
     if (d.on) {
-      if (!this.on) this.start(true);
-      const k = this.korvax; k.tx = d.kx; k.tz = d.kz; k.hp = d.khp; this.t = 300 - (d.tl || 0);
+      if (!this.on) { this.setScenario(d.sc | 0, d.day | 0 || 1); this.dayInfo = d.day; this.start(true); }
+      const k = this.korvax; if (k) { k.tx = d.kx; k.tz = d.kz; k.hp = d.khp; }
+      this.t = this.sc.time - (d.tl || 0);
       (d.cr || []).forEach((hp, i) => { const c = this.crystals[i]; if (c && c.hp > 0 && hp <= 0) this.crystalDown(c); else if (c) c.hp = hp; });
+      if (this.prot) this.prot.hp = d.ph;
+      this.kills = d.kl || 0;
+      String(d.rs || '').split('').forEach((v, i) => { if (v === '1') this.rescue(i, false); });
     } else if (this.on) this.end(d.res);
-    else if (d.res === 'lose' && !this.damaged) this.damage(d.day);
+    else if (d.res === 'lose' && !this.damaged) { this.setScenario(d.sc | 0, d.day | 0 || 1); this.damage(d.day); }
   },
-  // урон от гостя по Корваксу / кристаллу (у хозяина)
   netDamage(d) {
     if (!this.on) return;
+    if (d.w === 'r') { this.rescue(d.i | 0, false); return; }
+    if (d.w === 'kill') { this.kills++; return; }
     const dmg = clamp(+d.dmg || 0, 0, 300);
     if (d.w === 'k') this.hurt(this.korvax, dmg);
     else { const c = this.crystals[d.w | 0]; if (c) this.hurt(c, dmg); }
@@ -7854,49 +7978,51 @@ const Battle = {
     const k = this.korvax; if (!k) return;
     const near = Math.hypot(k.x - camera.position.x, k.z - camera.position.z) < 140;
     k.cd -= dt; k.cd2 -= dt;
-    // цель: ближайший герой или игрок рядом
     let tg = null, bd = 60;
-    for (const h of this.alive(this.heroes)) { const d = Math.hypot(h.x - k.x, h.z - k.z); if (d < bd) { bd = d; tg = h; } }
-    const pd = Math.hypot(me.x - k.x, me.z - k.z);
+    for (const h of this.alive(this.heroes)) { if (!h.inBattle) continue; const d = Math.hypot(h.x - k.x, h.z - k.z); if (d < bd) { bd = d; tg = h; } }
+    const pd = Math.hypot(me.x - k.x, me.z - k.z) + Math.abs(me.y - this.floorY(k.x, k.z)) * 0.5;
     if (pd < bd && !Combat.dead && me.inside < 0) { bd = pd; tg = me; }
     let moving = false;
     if (this.remote) { k.x += (k.tx - k.x) * Math.min(1, dt * 3); k.z += (k.tz - k.z) * Math.min(1, dt * 3); moving = Math.hypot(k.tx - k.x, k.tz - k.z) > 0.3; }
-    else if (tg && bd > 6) { k.ry = Math.atan2(tg.x - k.x, tg.z - k.z); k.x += Math.sin(k.ry) * 1.6 * dt; k.z += Math.cos(k.ry) * 1.6 * dt; moving = true; }
+    else if (tg && bd > 6) {
+      k.ry = Math.atan2(tg.x - k.x, tg.z - k.z); k.x += Math.sin(k.ry) * k.speed * dt; k.z += Math.cos(k.ry) * k.speed * dt; moving = true;
+      if (this.roofB) { const b = this.roofB; k.x = clamp(k.x, b.x - b.w / 2 + 2, b.x + b.w / 2 - 2); k.z = clamp(k.z, b.z - b.d / 2 + 2, b.z + b.d / 2 - 2); }   // не падает с крыши
+    }
     if (tg) k.ry = Math.atan2(tg.x - k.x, tg.z - k.z);
-    // удар по земле рядом / энергетический залп
     if (tg && bd < 9 && k.cd <= 0) {
       k.cd = 2.6; k.ch.userData.punchT = 0.3;
-      Hero.ring(k.x + Math.sin(k.ry) * 4, 0.2, k.z + Math.cos(k.ry) * 4, 0xb04dff);
-      for (const h of this.heroes) if (h.hp > 0 && Math.hypot(h.x - k.x, h.z - k.z) < 10) h.hp -= 35 * pw;
-      if (pd < 10) this.hitPlayer(14 * pw, 'Корвакс');
+      Hero.ring(k.x + Math.sin(k.ry) * 4, this.floorY(k.x, k.z) + 0.2, k.z + Math.cos(k.ry) * 4, 0xb04dff);
+      for (const h of this.heroes) if (h.inBattle && h.hp > 0 && Math.hypot(h.x - k.x, h.z - k.z) < 10) h.hp -= 35 * pw;
+      if (pd < 10) this.hitPlayer(14 * pw, k.name);
       if (GFX.fx && pd < 60) camShake = 0.4;
     } else if (tg && k.cd2 <= 0) {
       k.cd2 = 6.5;
-      const from = { x: k.x, y: 7, z: k.z }, to = { x: tg.x, y: (tg.y || 0) + 1.2, z: tg.z };
+      const fy = this.floorY(k.x, k.z), from = { x: k.x, y: fy + 7, z: k.z }, to = { x: tg.x, y: (tg === me ? me.y : fy + (tg.y || 0)) + 1.2, z: tg.z };
       this.beamFx(from, to, 0xb04dff);
-      if (tg === me) this.hitPlayer(18 * pw, 'Корвакс'); else tg.hp -= 50 * pw;
+      if (tg === me) this.hitPlayer(18 * pw, k.name); else tg.hp -= 50 * pw;
     }
     k.phase += dt * (moving ? 2 : 0);
-    k.ch.position.set(k.x, groundHeight(k.x, k.z), k.z); k.ch.rotation.set(0, k.ry, 0);
+    k.ch.position.set(k.x, this.floorY(k.x, k.z), k.z); k.ch.rotation.set(0, k.ry, 0);
     if (near) animateCharacter(k.ch, k.phase, moving ? 0.5 : 0, false, dt);
   },
   updateHeroes(dt) {
     for (const h of this.heroes) {
       const d0 = h.def, ch = h.ch;
-      ch.visible = true;
+      ch.visible = h.inBattle;
+      if (!h.inBattle) continue;
       const close = Math.hypot(h.x - camera.position.x, h.z - camera.position.z) < 90;
       if (h.hp <= 0 && !(h.down > 0)) { h.down = 15; UI.toast(d0.name + ' ранен(а)!', 1.5); }
-      if (h.down > 0) {                                       // ранен: лежит и встаёт
+      if (h.down > 0) {
         h.down -= dt; h.y = 0;
-        ch.position.set(h.x, groundHeight(h.x, h.z) + 0.3, h.z); ch.rotation.set(0, h.ry, Math.PI / 2);
+        ch.position.set(h.x, this.floorY(h.x, h.z) + 0.3, h.z); ch.rotation.set(0, h.ry, Math.PI / 2);
         if (h.down <= 0) { h.hp = h.max * 0.6; ch.rotation.z = 0; }
         continue;
       }
       h.cd -= dt; h.cd2 -= dt; h.inv = Math.max(0, h.inv - dt);
+      // защита здания: герои держатся рядом с ним
       const tg = this.heroTarget(h);
       let moving = false;
-      const gy = groundHeight(h.x, h.z);
-      // полёт Ферро / спуск с неба остальных
+      const gy = this.floorY(h.x, h.z);
       const wantY = d0.fly ? 7 + Math.sin(clockT + h.x) * 1.5 : 0;
       h.y += (wantY - h.y) * Math.min(1, dt * (d0.fly ? 1.5 : 3));
       if (tg) {
@@ -7904,15 +8030,14 @@ const Battle = {
         h.ry = Math.atan2(tg.x - h.x, tg.z - h.z);
         if (d > want) { const sp = d0.id === 'ten' ? 8 : d0.id === 'halkor' ? 5 : 6; h.x += Math.sin(h.ry) * sp * dt; h.z += Math.cos(h.ry) * sp * dt; moving = true; }
         if (d < d0.range + (tg === this.korvax ? 3 : 0) && h.cd <= 0) { h.cd = d0.cd; this.heroAttack(h, tg); }
-        // особые способности
         if (h.cd2 <= 0) {
           h.cd2 = d0.id === 'grom' ? 8 : d0.id === 'halkor' ? 5 : d0.id === 'ten' ? 12 : 99;
           if (d0.id === 'grom') { this.lightning(tg.x, tg.z); this.areaDamage(tg.x, tg.z, 6, 120); }
-          if (d0.id === 'halkor' && d < 9) { Hero.ring(h.x, 0.2, h.z, 0x9fe870); this.areaDamage(h.x, h.z, 8, 80); ch.userData.punchT = 0.3; }
+          if (d0.id === 'halkor' && d < 9) { Hero.ring(h.x, gy + 0.2, h.z, 0x9fe870); this.areaDamage(h.x, h.z, 8, 80); ch.userData.punchT = 0.3; }
           if (d0.id === 'ten') h.inv = 4;
         }
       }
-      if (ch.userData.ownMat) ch.userData.mesh.material.opacity = h.inv > 0 ? 0.25 : 1;   // невидимость Тени
+      if (ch.userData.ownMat) ch.userData.mesh.material.opacity = h.inv > 0 ? 0.25 : 1;
       if (ch.userData.footLJet) ch.userData.footLJet.visible = ch.userData.footRJet.visible = h.y > 1;
       h.phase += dt * (moving ? 8 : 0);
       ch.position.set(h.x, gy + h.y, h.z); ch.rotation.set(d0.fly && moving ? 0.9 : 0, h.ry, 0);
@@ -7921,7 +8046,7 @@ const Battle = {
     }
   },
   heroAttack(h, tg) {
-    const d0 = h.def, from = { x: h.x, y: groundHeight(h.x, h.z) + h.y + 1.3 * d0.scale, z: h.z }, to = { x: tg.x, y: (tg.crystal ? 3 : tg === this.korvax ? 6 : 1.2), z: tg.z };
+    const d0 = h.def, fy = this.floorY(h.x, h.z), from = { x: h.x, y: fy + h.y + 1.3 * d0.scale, z: h.z }, to = { x: tg.x, y: this.floorY(tg.x, tg.z) + (tg.crystal ? 3 : tg === this.korvax ? 6 : 1.2), z: tg.z };
     h.ch.userData.punchT = 0.3;
     if (d0.id === 'ferro') { this.beamFx(from, to, 0x7ff0ff); this.hurt(tg, d0.dmg, true); }
     else if (d0.id === 'strazh') { this.shoot(from, tg, 0x9fd8ff, 22, () => this.hurt(tg, d0.dmg, true), h); if (h.ch.userData.shield) h.ch.userData.shield.visible = false; }
@@ -7929,43 +8054,59 @@ const Battle = {
       const kind = (h.arrow = ((h.arrow || 0) + 1) % 3), col = [0xff5030, 0x7fe8ff, 0xffe040][kind];
       this.shoot(from, tg, col, 30, () => {
         this.hurt(tg, d0.dmg, true);
-        if (kind === 0) { Weapons.spark(tg.x, 1.5, tg.z, 0xff5030); this.areaDamage(tg.x, tg.z, 3, 20); }          // взрывная
-        else if (kind === 1) tg.slow = 3;                                                                          // ледяная
-        else for (const f of this.foes) if (f !== tg && f.hp > 0 && Math.hypot(f.x - tg.x, f.z - tg.z) < 6) { this.beamFx(to, { x: f.x, y: 1.2, z: f.z }, 0xffe040); f.hp -= 15; }   // электрическая
+        if (kind === 0) { Weapons.spark(tg.x, to.y, tg.z, 0xff5030); this.areaDamage(tg.x, tg.z, 3, 20); }
+        else if (kind === 1) tg.slow = 3;
+        else for (const f of this.foes) if (f !== tg && f.hp > 0 && Math.hypot(f.x - tg.x, f.z - tg.z) < 6) { this.beamFx(to, { x: f.x, y: to.y, z: f.z }, 0xffe040); f.hp -= 15; }
       });
     } else { Weapons.spark(to.x, to.y, to.z, d0.color); this.hurt(tg, d0.dmg, true); }
   },
   updateFoes(dt, playerNear) {
     for (const f of this.foes) {
       const ch = f.ch;
-      if (f.hp <= 0) { if (ch.visible) { Weapons.spark(f.x, 1, f.z, 0xb04dff); ch.visible = false; } continue; }
+      if (f.hp <= 0) {
+        if (ch.visible) {
+          Weapons.spark(f.x, 1, f.z, 0xb04dff); ch.visible = false;
+          if (!f.counted && !f.mini) { f.counted = true; if (this.remote) Net.sendToHost({ t: 'bdmg', w: 'kill' }); else this.kills++; }
+        }
+        continue;
+      }
       ch.visible = true;
       f.cd -= dt; f.slow = Math.max(0, (f.slow || 0) - dt);
-      if (f.y > 0) { f.y = Math.max(0, f.y + f.vy * dt); }
-      // цель: ближайший герой или игрок
+      if (f.y > 0 && f.type !== 'flyer') f.y = Math.max(0, f.y + f.vy * dt);
+      if (f.type === 'flyer') f.y += ((5 + Math.sin(clockT * 2 + f.x) * 0.8) - f.y) * Math.min(1, dt * 2);
+      // цель: защищаемое здание, ближайший герой или игрок
       let tg = null, bd = 50;
-      for (const h of this.alive(this.heroes)) { if (h.inv > 0) continue; const d = Math.hypot(h.x - f.x, h.z - f.z); if (d < bd) { bd = d; tg = h; } }
+      if (this.prot) { const d = Math.hypot(this.prot.x - f.x, this.prot.z - f.z); if (d < 70) { tg = this.prot; bd = d * 0.7; } }
+      for (const h of this.alive(this.heroes)) { if (!h.inBattle || h.inv > 0) continue; const d = Math.hypot(h.x - f.x, h.z - f.z); if (d < bd) { bd = d; tg = h; } }
       const pd = Math.hypot(me.x - f.x, me.z - f.z);
       if (playerNear && !Combat.dead && pd < Math.min(bd, 35)) { tg = me; bd = pd; }
       let moving = false;
+      const reach = f.type === 'flyer' ? 14 : f.type === 'brute' ? 1.8 : 1.2;
       if (tg) {
         f.ry = Math.atan2(tg.x - f.x, tg.z - f.z);
-        if (bd > 1.2) { const sp = (f.slow > 0 ? 1.5 : 4.2); f.x += Math.sin(f.ry) * sp * dt; f.z += Math.cos(f.ry) * sp * dt; moving = true; }
-        else if (f.cd <= 0) { f.cd = 1.2; ch.userData.punchT = 0.3; if (tg === me) this.hitPlayer(7, 'солдат-тень'); else tg.hp -= 12; }
+        if (bd > reach) { const sp = (f.slow > 0 ? 1.5 : f.type === 'brute' ? 2.8 : f.type === 'flyer' ? 5 : 4.2); f.x += Math.sin(f.ry) * sp * dt; f.z += Math.cos(f.ry) * sp * dt; moving = true; }
+        else if (f.cd <= 0) {
+          const dmg = f.type === 'brute' ? 20 : f.type === 'flyer' ? 8 : 7;
+          f.cd = f.type === 'flyer' ? 2 : 1.2; ch.userData.punchT = 0.3;
+          if (f.type === 'flyer') this.beamFx({ x: f.x, y: this.floorY(f.x, f.z) + f.y + 1, z: f.z }, { x: tg.x, y: this.floorY(tg.x, tg.z) + 1, z: tg.z }, 0xb04dff);
+          if (tg === me) this.hitPlayer(dmg, f.type === 'brute' ? 'громила-тень' : 'солдат-тень');
+          else if (tg.protect) tg.hp -= dmg * 2;
+          else tg.hp -= dmg * 1.7;
+        }
       }
       f.phase += dt * (moving ? 8 : 0);
-      ch.position.set(f.x, groundHeight(f.x, f.z) + f.y, f.z); ch.rotation.set(0, f.ry, 0);
+      ch.position.set(f.x, this.floorY(f.x, f.z) + f.y, f.z); ch.rotation.set(0, f.ry, 0);
+      ch.userData.fly = f.type === 'flyer';
       if (Math.hypot(f.x - camera.position.x, f.z - camera.position.z) < 70) animateCharacter(ch, f.phase, moving ? 1.3 : 0, f.y > 0, dt);
     }
   },
   updateProjs(dt) {
     for (const p of this.projs) {
       if (!p.on) continue;
-      const tg = p.to, ty = tg === this.korvax ? 6 : tg.crystal ? 3 : 1.2;
+      const tg = p.to, ty = this.floorY(tg.x, tg.z) + (tg === this.korvax ? 6 : tg.crystal ? 3 : 1.2);
       const dx = tg.x - p.x, dy = ty - p.y, dz = tg.z - p.z, d = Math.hypot(dx, dy, dz), st = p.speed * dt;
       if (d <= st || tg.hp <= 0) {
         if (tg.hp > 0) p.onHit();
-        // щит Стража возвращается в руку
         if (p.back && !p.returning) { p.returning = true; p.to = p.back; continue; }
         if (p.returning && p.back.ch.userData.shield) p.back.ch.userData.shield.visible = true;
         p.on = false; p.returning = false; p.m.visible = false; continue;
@@ -7976,7 +8117,6 @@ const Battle = {
       if (p.returning) p.onHit = () => {};
     }
   },
-  // малые бои сюжета: N солдат в точке, победи их
   startMini(at, n, done) {
     this.mini = { at, left: n, done, list: [] };
     for (let i = 0; i < n; i++) { const f = this.spawnFoe(at); f.mini = true; this.mini.list.push(f); }
@@ -7985,27 +8125,37 @@ const Battle = {
     const m = this.mini;
     if (!m) return;
     if (!this.on) this.updateFoes(dt, true);
-    const left = m.list.filter((f) => f.hp > 0).length;
-    if (left === 0) {
+    if (m.list.filter((f) => f.hp > 0).length === 0) {
       for (const f of m.list) { scene.remove(f.ch); const i = this.foes.indexOf(f); if (i >= 0) this.foes.splice(i, 1); }
       this.mini = null; m.done();
     }
   },
+  // подняться на крышу (дуэль): у подножия небоскрёба
+  canClimb() { return this.on && this.roofB && me.car < 0 && me.inside < 0 && me.y < this.roofB.h && Math.hypot(me.x - this.cx, me.z - this.cz) < 14; },
+  climb() { const b = this.roofB; me.x = b.x + 3; me.z = b.z + 3; me.y = b.h + CONFIG.SIDEWALK_H + 0.2; me.vy = 0; me.onGround = false; Sound.door(); UI.toast('Ты на крыше! Корвакс здесь', 2); },
   status() {
     if (this.on) {
-      const k = this.korvax, cr = this.crystals.filter((c) => c.hp > 0).length;
-      return '⚔ БИТВА · Корвакс ' + Math.max(0, Math.round(k.hp / k.max * 100)) + '% · кристаллов ' + cr + ' · сила ×' + (1 + cr * 0.15 + this.power - 1).toFixed(1) + ' · ' + Math.max(0, Math.ceil(300 - this.t)) + ' с';
+      const sc = this.sc, k = this.korvax, cr = this.crystals.filter((c) => c.hp > 0).length, tl = Math.max(0, Math.ceil(sc.time - this.t)) + ' с';
+      const head = '⚔ ' + sc.name + ' · ';
+      if (sc.mode === 'protect') return head + 'банк ' + Math.max(0, Math.round(this.prot.hp / this.prot.max * 100)) + '% · держись ' + tl;
+      if (sc.mode === 'rescue') return head + 'спасено ' + this.civs.filter((c) => c.saved).length + ' из ' + this.civs.length + ' (бирюзовые кольца) · ' + tl;
+      if (sc.mode === 'chase') return head + 'кристалл ' + Math.max(0, Math.round((this.crystals[0] ? this.crystals[0].hp / this.crystals[0].max : 0) * 100)) + '% · ' + tl;
+      if (sc.mode === 'waves') return head + 'тени: ' + this.kills + ' из ' + this.need + ' · ' + tl;
+      if (k) return head + k.name + ' ' + Math.max(0, Math.round(k.hp / k.max * 100)) + '%' + (sc.mode === 'shield' && cr ? ' · ЩИТ: кристаллов ' + cr : cr ? ' · кристаллов ' + cr : '') + (this.roofB && me.y < this.roofB.h ? ' · поднимись на крышу' : '') + ' · ' + tl;
     }
     if (this.mini) return '⚔ Победи солдат-теней: осталось ' + this.mini.list.filter((f) => f.hp > 0).length;
+    const h = DayNight.hours(), H = this.hour();
+    if (h >= H - 1 && h < H) return '⚔ В ' + H + ':00 — «' + this.sc.name + '» · день ' + DayNight.day + ', сложность ×' + this.diff.toFixed(2);
     return '';
   },
 };
+
 // враги битвы — тоже цели (для оружия игрока)
 addHittable({
   list(out) {
     for (const f of Battle.foes) if (f.hp > 0 && f.ch.visible) out.push({ x: f.x, z: f.z, r: 0.55, kind: 'foe', obj: f });
     for (const c of Battle.crystals) if (c.hp > 0) out.push({ x: c.x, z: c.z, r: 1.3, kind: 'crystal', obj: c });
-    if (Battle.korvax && Battle.korvax.hp > 0) out.push({ x: Battle.korvax.x, z: Battle.korvax.z, r: 2.4, kind: 'korvax', obj: Battle.korvax });
+    if (Battle.korvax && Battle.korvax.hp > 0) out.push({ x: Battle.korvax.x, z: Battle.korvax.z, r: Battle.korvax.r, kind: 'korvax', obj: Battle.korvax });
   },
   hit(t, w, dmg) {
     const d = dmg * (t.kind === 'foe' ? 1.5 : t.kind === 'crystal' ? 2 : 1.2) * (Hero.active ? 1.5 : 1);
@@ -8027,7 +8177,7 @@ const Story = {
       { title: 'Глава 1. Искра', goal: 'Странный свет упал в центральном парке — проверь', at: { x: park.x + 10, z: park.z + 10 } },
       { title: 'Глава 2. Стражи Света', goal: 'Встреться с Ферро у банка на площади', at: bank ? { x: bank.door.x + bank.nx * 8, z: bank.door.z + bank.nz * 8 } : park },
       { title: 'Глава 3. Угроза', goal: 'Рея ждёт в горах: найди кристалл судьбы', at: mount },
-      { title: 'Глава 4. Финал', goal: 'Вечером в 19:00 победи Корвакса вместе со Стражами', at: park },
+      { title: 'Глава 4. Финал', goal: 'Выиграй вечернюю битву вместе со Стражами (метка ⚔)', at: { x: Battle.cx, z: Battle.cz } },
     ];
   },
   cur() { return this.ch < 4 ? this.chapters()[this.ch] : null; },
@@ -8076,7 +8226,7 @@ const Story = {
     }
   },
   onBattle(res) {
-    if (res === 'win' && this.ch === 3 && Battle.dealt > 40) {
+    if (res === 'win' && this.ch === 3 && (Battle.dealt > 40 || Battle.savedByMe > 0)) {
       this.say([['Ферро', 'Мы сделали это! Корвакс бежал через портал.'], ['Рея', 'Но он вернётся. Каждый вечер — будь готов(а).']], () => {
         this.next(5000);
         const id = RARE_CLOTHES[0]; Wardrobe.owned.add(id); Wardrobe.save();
