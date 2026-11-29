@@ -156,6 +156,38 @@
   #btn-extra  { width: 80px; height: 80px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.6); font-size: 11px; }
   #btn-jump   { width: 76px; height: 76px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); }
   #btn-fire   { width: 84px; height: 84px; right: calc(118px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.5); }
+  /* ---------- Здоровье, гардероб, автосалон ---------- */
+  #hp-box { display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; }
+  #hp-box span { color: #ff5a6e; }
+  #hp { width: 80px; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  #hp-bar { height: 100%; width: 100%; background: #ff5a6e; transition: width 0.3s; }
+  #hp-box.low { animation: blink 0.8s infinite; }
+  #wardrobe, #carshop { background: linear-gradient(90deg, rgba(8,10,14,0.92) 0%, rgba(8,10,14,0.85) 55%, rgba(8,10,14,0) 100%); }
+  #wardrobe .card, #carshop .card { margin: auto auto auto 0; max-width: 470px; text-align: left; }
+  #wr-money, #cs-money { color: var(--ok); font-weight: 900; margin-bottom: 6px; }
+  #wr-note, #cs-note { min-height: 16px; font-size: 13px; color: #ffd36b; margin: 4px 0; }
+  #wr-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .wr-tab { padding: 7px 10px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
+  .wr-tab.on { background: var(--accent); color: #1a1a1a; border-color: var(--accent); }
+  #wr-list, #cs-list { max-height: 52vh; overflow-y: auto; }
+  .wr-item { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 7px 10px; margin-bottom: 6px; }
+  .wr-item > div { flex: 1; }
+  .wr-item b { display: block; font-size: 14px; }
+  .wr-item small { color: var(--muted); font-size: 11px; }
+  .wr-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); flex: none; }
+  .wr-row { margin-bottom: 8px; }
+  .wr-row > b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .wr-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .wr-chip { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); color: var(--text); font-size: 13px; cursor: pointer; }
+  .wr-chip.on { border-color: var(--accent); background: rgba(255,194,26,0.2); }
+  .wr-sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); cursor: pointer; }
+  .wr-sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .wr-empty { color: var(--muted); font-size: 13px; padding: 8px; }
+  @media (max-height: 520px) {
+    #wardrobe .card, #carshop .card { padding: 10px 12px; max-width: 400px; }
+    #wr-list, #cs-list { max-height: 46vh; }
+    .wr-item { padding: 4px 8px; margin-bottom: 4px; }
+  }
   /* ---------- Лифт, разговор, затемнение ---------- */
   #lift-floors { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 6px 0 4px; }
   .lift-btn { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--accent); background: rgba(255,194,26,0.1); color: var(--text); font-size: 22px; font-weight: 900; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
@@ -392,6 +424,7 @@
     <div id="money-box" class="panel"><span id="money">$ 0</span><span id="money-gain"></span></div>
     <div id="mission" class="panel hidden"></div>
     <div id="heist" class="panel hidden"></div>
+    <div id="hp-box" class="panel"><span>❤</span><div id="hp"><div id="hp-bar"></div></div><b id="hp-val">100</b></div>
     <div id="mods-line" class="panel hidden"></div>
   </div>
   <div id="weapon-hud" class="panel hidden"></div>
@@ -494,6 +527,8 @@
       <button data-dest="gas">Заправка</button>
       <button data-dest="shop">Магазин</button>
       <button data-dest="guns">Оружие</button>
+      <button data-dest="clothes">Одежда</button>
+      <button data-dest="cars">Автосалон</button>
       <button data-dest="beach">Пляж</button>
       <button data-dest="mount">Горы</button>
       <button data-dest="clear" class="ghost">Сбросить</button>
@@ -517,6 +552,8 @@
     <button id="pause-continue" class="btn primary">Продолжить</button>
     <button id="pause-map" class="btn">Карта и навигатор</button>
     <button id="pause-arsenal" class="btn">Оружие и моды</button>
+    <button id="pause-wardrobe" class="btn">Гардероб</button>
+    <button id="pause-car" class="btn">Моя машина</button>
     <button id="pause-gfx" class="btn ghost">Настройки графики</button>
     <button id="pause-exit" class="btn ghost">Выйти в главное меню</button>
   </div>
@@ -540,6 +577,27 @@
   </div>
 </div>
 <div id="fade"></div>
+<!-- ================= Гардероб и магазин одежды ================= -->
+<div id="wardrobe" class="overlay hidden">
+  <div class="card">
+    <h2 id="wr-title" class="gfx-h">Гардероб</h2>
+    <div id="wr-money"></div>
+    <div id="wr-tabs"></div>
+    <div id="wr-note"></div>
+    <div id="wr-list"></div>
+    <button id="wr-close" class="btn primary">Готово</button>
+  </div>
+</div>
+<!-- ================= Автосалон ================= -->
+<div id="carshop" class="overlay hidden">
+  <div class="card">
+    <h2 class="gfx-h">Автосалон</h2>
+    <div id="cs-money"></div>
+    <div id="cs-note">Купленная машина подаётся к тебе: меню ☰ → «Моя машина».</div>
+    <div id="cs-list"></div>
+    <button id="cs-close" class="btn primary">Готово</button>
+  </div>
+</div>
 
 <!-- ================= Оружие и моды ================= -->
 <div id="arsenal" class="overlay hidden">
@@ -953,11 +1011,12 @@ const CONFIG = {
     { block: [3, 6], side: -1, kind: 'shop', name: 'Кофейня',     color: '#8b5a2b' },
     { block: [2, 6], side: -1, kind: 'shop', name: 'Пицца',       color: '#d33b2c' },
     { block: [3, 5], side: 1,  kind: 'shop', name: 'Продукты',    color: '#2e9e5b' },
-    { block: [2, 5], side: 1,  kind: 'shop', name: 'Одежда',      color: '#7a4fb3' },
+    { block: [2, 5], side: 1,  kind: 'clothes', name: 'Одежда',   color: '#7a4fb3' },   // магазин одежды
     { block: [4, 6], side: -1, kind: 'shop', name: 'Электроника', color: '#2774c9' },
     { block: [1, 5], side: 1,  kind: 'shop', name: 'Книги',       color: '#c98a1b' },
     { block: [3, 7], side: -1, kind: 'bank', name: 'Банк',        color: '#1f4e79' },
     { block: [4, 7], side: -1, kind: 'guns', name: 'Оружие',      color: '#9b1d20' },   // оружейный магазин
+    { block: [2, 8], side: -1, kind: 'cars', name: 'Автосалон',   color: '#c0392b' },   // автосалон
     { block: [2, 7], side: -1, kind: 'home', name: 'Дом 7',       color: '#a0604a' },
     { block: [4, 5], side: 1,  kind: 'home', name: 'Дом 15',      color: '#6d7f8c' },
     { block: [1, 6], side: -1, kind: 'home', name: 'Дом 21',      color: '#8a6d4f' },
@@ -2435,7 +2494,7 @@ function updateWater() {
  * ================================================================ */
 const INTERIOR = { W: 16, D: 12, H: 4.5, X0: 2000, Z0: 2000, GAP: 60 };
 // размеры зданий по типу: [ширина, глубина, высота]
-const PLACE_SIZE = { shop: [14, 12, 9], guns: [14, 12, 9], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
+const PLACE_SIZE = { shop: [14, 12, 9], guns: [14, 12, 9], clothes: [14, 12, 9], cars: [20, 14, 9], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
 const GAS = [];          // заправки: {x, z, w, d} — зона, где можно заправиться
 let placeMarkers = [];
 // Мелкие детали (фасады, маркеры, знаки АЗС): дальше DETAIL_DIST от камеры их прячем —
@@ -2542,8 +2601,8 @@ function buildPlaceFronts(scene) {
       const wx = pl.fx + lx * Math.cos(rot) + lz * pl.nx, wz = pl.fz - lx * Math.sin(rot) + lz * pl.nz;
       BOXES.push({ minX: wx - w / 2, maxX: wx + w / 2, minZ: wz - d / 2, maxZ: wz + d / 2, h });
     };
-    if (pl.kind === 'shop' || pl.kind === 'guns') {
-      add(new THREE.BoxGeometry(12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
+    if (pl.kind === 'shop' || pl.kind === 'guns' || pl.kind === 'clothes' || pl.kind === 'cars') {
+      add(new THREE.BoxGeometry(pl.kind === 'cars' ? 18 : 12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
       add(new THREE.BoxGeometry(2.2, 2.7, 0.14), doorMat, 0, 1.35, 0.1);                       // дверь
       const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), makeMat({ color: pl.color }), 0, 3.6, 0.85);
       awning.rotation.x = 0.25; awning.castShadow = true;
@@ -2623,7 +2682,7 @@ function buildInteriors(scene) {
     outside.position.set(cx, 1.5, z0 - T - 0.02);
     scene.add(outside);
 
-    if (pl.kind === 'shop' || pl.kind === 'guns') {
+    if (pl.kind === 'shop' || pl.kind === 'guns' || pl.kind === 'clothes' || pl.kind === 'cars') {
       wallBox(cx - 3, z1 - 3.2, cx + 3, z1 - 2.2, 1.1, accent.clone().multiplyScalar(0.8));   // прилавок
       deco(cx, 1.15, z1 - 2.7, 6.2, 0.1, 1.2, C('#3a3a3a'));
       if (pl.kind === 'guns') {
@@ -2646,6 +2705,27 @@ function buildInteriors(scene) {
         deco(cx, 1.0, cz - 0.4, 5.1, 0.06, 1.3, C('#bfe3f2'));
         for (let p = 0; p < 4; p++) deco(cx - 1.8 + p * 1.2, 1.08, cz - 0.4, 0.5, 0.08, 0.16, glow[p % 3]);
         for (let r = 0; r < 3; r++) deco(cx + 4, 2.2, z0 + 0.02 + r * 0.01, 1.6 - r * 0.5, 1.6 - r * 0.5, 0.02, C(r % 2 ? '#ffffff' : '#d33b2c'));
+      } else if (pl.kind === 'clothes') {
+        // вешалки с одеждой вдоль стен, круглая стойка, зеркало и примерочная
+        const rack = C('#9aa0a6');
+        for (const sideX of [x0 + 0.6, x1 - 0.6]) {
+          deco(sideX, 1.9, cz - 1, 0.06, 0.06, D - 6, rack);
+          for (let zz = z0 + 1.8; zz < z1 - 4; zz += 0.42) deco(sideX, 1.4, zz, 0.5, 0.9, 0.08, productColors[(prodRnd() * 8) | 0]);
+          BOXES.push({ minX: sideX - 0.35, maxX: sideX + 0.35, minZ: z0 + 1.6, maxZ: z1 - 3.8, h: 2 });
+        }
+        wallBox(cx - 0.5, cz - 1.5, cx + 0.5, cz - 0.5, 0.15, C('#7a5a3c'));
+        for (let a = 0; a < 10; a++) deco(cx + Math.sin(a * 0.63) * 0.9, 1.1, cz - 1 + Math.cos(a * 0.63) * 0.9, 0.35, 0.8, 0.1, productColors[a % 8]);
+        deco(x1 - 0.05, 1.5, cz + 2.2, 0.04, 2.2, 1.2, C('#d9eef7'));       // зеркало
+        wallBox(x0 + 0.1, z1 - 2, x0 + 1.8, z1 - 1.9, 2.4, C('#7a4fb3'));   // примерочная
+      } else if (pl.kind === 'cars') {
+        // шоурум: три машины на подиумах
+        const models = ['sedan_sports', 'suv_luxury', 'hatchback_sports'];
+        [-5, 0, 5].forEach((dx, i) => {
+          wallBox(cx + dx - 1.6, cz - 3.3, cx + dx + 1.6, cz + 1.3, 0.25, C(i === 1 ? '#c9a227' : '#d0d4d8'));
+          const car = makeCarMesh(CAR_COLORS[i * 3], false, false, models[i]);
+          car.position.set(cx + dx, 0.26, cz - 1); car.rotation.y = 0.6 - i * 0.6;
+          scene.add(car);
+        });
       } else for (const sideX of [x0 + 0.5, x1 - 0.5]) {                                            // стеллажи с товарами
         wallBox(sideX - 0.35, z0 + 2, sideX + 0.35, z1 - 4, 2.2, C('#7a5a3c'));
         for (let lvl = 0; lvl < 3; lvl++) {
@@ -3944,7 +4024,7 @@ function updateWalking(dt, ctl) {
   if (Mods.on('hero') && ctl.jumpHeld && !me.onGround && !inside && me.y < 160) me.vy = Math.min(me.vy + 34 * dt, 9);
   me.vy -= Mods.gravity() * dt;
   me.y += me.vy * dt;
-  if (me.y <= gh) { me.y = gh; me.vy = 0; me.onGround = true; }
+  if (me.y <= gh) { if (!me.onGround) Health.fall(me.vy); me.y = gh; me.vy = 0; me.onGround = true; }
   else if (me.y > gh + 0.6 && me.vy <= 0 && me.onGround) me.onGround = false;     // сошёл с крыши — падаем
   if (inside && me.y > roomH() - 2) { me.y = roomH() - 2; me.vy = Math.min(me.vy, 0); }   // в комнате — не выше потолка
 
@@ -3960,7 +4040,9 @@ function updateWalking(dt, ctl) {
 
 function updateCarPhysics(c, ctl, dt) {
   // мод «Турбо-машина»: выше предел скорости и сильнее разгон (только для своей машины)
-  const C = Mods.on('turbo') ? Object.assign({}, CONFIG.CAR, { maxSpeed: CONFIG.CAR.maxSpeed * Mods.carMul(), accel: CONFIG.CAR.accel * Mods.carAccel() }) : CONFIG.CAR;
+  // и своя купленная машина: у каждой модели свой предел скорости (автосалон, раздел 14в)
+  const sm = Garage.speedMul(c);
+  const C = Mods.on('turbo') || sm !== 1 ? Object.assign({}, CONFIG.CAR, { maxSpeed: CONFIG.CAR.maxSpeed * Mods.carMul() * sm, accel: CONFIG.CAR.accel * Mods.carAccel() * Math.max(1, sm) }) : CONFIG.CAR;
   let t = ctl.throttle;
   // без бензина работает только тормоз
   if (c.fuel <= 0 && !(t < -0.05 && c.speed > 0.5) && !(t > 0.05 && c.speed < -0.5)) t = 0;
@@ -4138,6 +4220,8 @@ function enterPlace(pl) {
     : pl.kind === 'home' ? 'Ты в здании «' + pl.name + '»'
     : pl.kind === 'house' ? 'Ты дома: ' + pl.name
     : pl.kind === 'guns' ? 'Оружейный магазин! Подойди к прилавку'
+    : pl.kind === 'clothes' ? 'Магазин одежды: подойди к прилавку'
+    : pl.kind === 'cars' ? 'Автосалон! Выбери машину у прилавка'
     : pl.kind === 'bld' ? pl.name + ': ресепшн справа, лифт в глубине слева'
     : 'Добро пожаловать в «' + pl.name + '»!';
   if (Heist.state === 'wanted' && pl.kind !== 'bank') msg = 'Прячься! Через ' + CONFIG.HEIST.HIDE_TIME + ' с полиция потеряет след';
@@ -4155,6 +4239,10 @@ function exitPlace() {
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   Sound.door();
   UI.updateTouchButtons();
+  if (pl.kind === 'cars' && Garage.pending) {   // новая машина ждёт у входа автосалона
+    Garage.pending = false;
+    Garage.call({ x: pl.door.x + pl.nx * 4.5, z: pl.door.z + pl.nz * 4.5, h: pl.nz !== 0 ? Math.PI / 2 : 0 });
+  }
 }
 
 // ---------- Топливо и заправки ----------
@@ -4189,7 +4277,9 @@ function onExtraPressed() {
   else if (Arsenal.atCounter()) Arsenal.open(true);
   else if (Bldg.canTalk()) Bldg.talk();
   else if (Bldg.canRest()) Bldg.rest();
-  else if (Mission.canTake()) Mission.take();
+  else if (Wardrobe.atCounter()) Wardrobe.open('shop');
+  else if (Garage.atCounter()) Garage.open();
+  else if (Counter.here()) Counter.open(Counter.here());
 }
 
 /* ================================================================
@@ -4878,6 +4968,11 @@ const Net = {
         }
         break;
       }
+      case 'call': {                    // игрок вызвал свою машину (автосалон)
+        const c = cars[d.car];
+        if (c && c.driver === null && isFinite(d.x) && isFinite(d.z)) Garage.place(c, +d.x, +d.z, +d.h || 0, d.mdl | 0, id);
+        break;
+      }
       case 'enter':
         if (hostTryEnter(id, d.car)) cl.conn.send({ t: 'grant', car: d.car });
         else cl.conn.send({ t: 'deny', car: d.car });
@@ -4975,7 +5070,7 @@ const Net = {
   },
   carsSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
-    return cars.map((c) => [r2(c.tx), r2(c.tz), Math.round(c.th * 1000) / 1000, r2(c.tspeed), Math.round(c.tsteer * 100) / 100, c.driver, Math.round(c.fuel * 10) / 10]);
+    return cars.map((c) => [r2(c.tx), r2(c.tz), Math.round(c.th * 1000) / 1000, r2(c.tspeed), Math.round(c.tsteer * 100) / 100, c.driver, Math.round(c.fuel * 10) / 10, c.mdl === undefined ? -1 : c.mdl, c.owner || null]);
   },
   applyPlayers(list) {
     const seen = new Set();
@@ -4989,9 +5084,12 @@ const Net = {
     for (const id of [...players.keys()]) if (!seen.has(id)) removeRemotePlayer(id);
   },
   applyCars(list, snap) {
-    list.forEach(([x, z, h, speed, steer, driver, fuel], i) => {
+    list.forEach(([x, z, h, speed, steer, driver, fuel, mdl, owner], i) => {
       const c = cars[i];
-      if (!c || (me.car === i && driver === me.id)) return;
+      if (!c) return;
+      if (mdl !== undefined && mdl >= 0) setCarModel(c, mdl);        // купленная модель (автосалон)
+      if (owner !== undefined) c.owner = owner;
+      if (me.car === i && driver === me.id) return;
       if (me.car === i && driver !== me.id && driver !== null) {
         me.car = -1; me.x = c.x + 2; me.z = c.z; UI.updateTouchButtons();
       }
@@ -5265,7 +5363,7 @@ const UI = {
       g.beginPath(); g.arc(px, pz, 8, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#fff'; g.fillText(letter, px, pz + 0.5);
     };
-    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
+    for (const s of PLACES) if (!s.dyn) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     // машины игроков (свободные — светлые)
     for (const car of cars) {
@@ -5368,7 +5466,9 @@ const UI = {
     else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
     else if (Bldg.canTalk()) { extra = 'ПОГОВОРИТЬ'; extraText = '<kbd>F</kbd>поговорить с администратором'; }
     else if (Bldg.canRest()) { extra = 'ОТДОХНУТЬ'; extraText = '<kbd>F</kbd>отдохнуть в номере ' + Bldg.bed.num; }
-    else if (Mission.canTake()) { extra = 'ВЗЯТЬ ЗАКАЗ'; extraText = '<kbd>F</kbd>взять заказ на доставку'; }
+    else if (Wardrobe.atCounter()) { extra = 'ОДЕЖДА'; extraText = '<kbd>F</kbd>выбрать одежду'; }
+    else if (Garage.atCounter()) { extra = 'АВТОСАЛОН'; extraText = '<kbd>F</kbd>купить машину'; }
+    else if (Counter.here()) { extra = 'ПРИЛАВОК'; extraText = FOOD[Counter.here().name] ? '<kbd>F</kbd>еда и заказы' : '<kbd>F</kbd>взять заказ на доставку'; }
     if (extraText) text = (me.inside >= 0 && !exitHere && !lift) || !text ? extraText : text + ' · ' + extraText;
 
     PultHost.labels.act = active ? btn : (me.inside >= 0 && !upstairs ? 'ВЫЙТИ' : '');
@@ -5392,7 +5492,7 @@ const UI = {
     if (me.inside >= 0) {
       const pl = PLACES[me.inside];
       placeBox.textContent = pl.kind === 'bank' ? 'Банк' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
-        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин'
+        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : pl.kind === 'clothes' ? 'Магазин одежды' : pl.kind === 'cars' ? 'Автосалон'
         : pl.kind === 'bld' ? (IS_TOUCH ? pl.name.replace(/^[^«]*/, '') + ' · эт. ' + (Bldg.floor + 1) + '/' + (Bldg.cur ? Bldg.cur.floors : 1)   // на телефоне — коротко
           : pl.name + ' · этаж ' + (Bldg.floor + 1) + ' из ' + (Bldg.cur ? Bldg.cur.floors : 1)) : 'Магазин «' + pl.name + '»';
       placeBox.classList.remove('hidden');
@@ -5412,6 +5512,8 @@ const UI = {
     mb.classList.toggle('hidden', !ms);
     if (ms) mb.textContent = ms;
     $('money').textContent = '$ ' + fmt(Heist.money);
+    const hpv = Math.round(Health.hp);
+    if (hpv !== this._hp) { this._hp = hpv; $('hp-bar').style.width = hpv + '%'; $('hp-val').textContent = hpv; $('hp-box').classList.toggle('low', hpv < 30); }
     // оружие в руках и активные моды (тексты меняем, только когда они поменялись)
     const armed = Weapons.canFire();
     const wl = armed ? WEAPONS[Arsenal.weapon].name + '<small>' + (IS_TOUCH ? 'кнопка ОГОНЬ' : 'ЛКМ / Q · 1–5 смена') + '</small>' : '';
@@ -5715,7 +5817,7 @@ const FullMap = {
     for (const s of PLACES) {
       if (s.dyn) continue;
       if (s.kind === 'house') icon(s.door.x, s.door.z, s.color, 'Д', '');
-      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' ? s.name : '');
+      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'clothes' ? 'Ш' : s.kind === 'cars' ? 'С' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' || s.kind === 'clothes' || s.kind === 'cars' ? s.name : '');
     }
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
     // полиция и другие игроки
@@ -5803,7 +5905,7 @@ function setupNavUI() {
     if (k === 'clear') { Nav.clear(); FullMap.draw(); return; }
     let d = null;
     if (k === 'bank') d = { place: Heist.bank() };
-    else if (k === 'guns') d = { place: PLACES.find((p) => p.kind === 'guns') };
+    else if (k === 'guns' || k === 'clothes' || k === 'cars') d = { place: PLACES.find((p) => p.kind === k) };
     else if (k === 'gas') { const st = nearestOf(GAS); d = st && { x: st.x, z: st.z, label: 'Заправка' }; }
     else if (k === 'shop') { const s = nearestOf(PLACES.filter((p) => p.kind === 'shop').map((p) => ({ x: p.door.x, z: p.door.z, p }))); d = s && { place: s.p }; }
     else if (k === 'beach') d = { x: (BEACH_X + SHORE_X) / 2, z: nodeZ(6) + 15, label: 'Пляж' };
@@ -5813,6 +5915,28 @@ function setupNavUI() {
   $('pause-continue').addEventListener('click', () => PauseMenu.hide());
   $('pause-map').addEventListener('click', () => { PauseMenu.hide(); FullMap.show(); });
   $('pause-arsenal').addEventListener('click', () => { PauseMenu.hide(); Arsenal.open(Arsenal.atCounter()); });
+  $('pause-wardrobe').addEventListener('click', () => { PauseMenu.hide(); Wardrobe.open('wardrobe'); });
+  $('pause-car').addEventListener('click', () => { PauseMenu.hide(); Garage.call(); });
+  // гардероб / магазин одежды
+  $('wr-close').addEventListener('click', () => Wardrobe.close());
+  $('wardrobe').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.tab) { Wardrobe.tab = d.tab; Wardrobe.render(); }
+    else if (d.buy) Wardrobe.buy(d.buy);
+    else if (d.wear) Wardrobe.wear(d.wear);
+    else if (d.off) Wardrobe.takeOff(d.off);
+    else if (d.look) Wardrobe.setLook(d.look, d.look === 's' || d.look === 'hs' ? d.v : +d.v);
+  });
+  // автосалон
+  $('cs-close').addEventListener('click', () => Garage.close());
+  $('carshop').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.cbuy) Garage.buy(b.dataset.cbuy);
+    else if (b.dataset.csel) Garage.select(b.dataset.csel);
+  });
   // лифт и разговор
   $('lift-close').addEventListener('click', () => Bldg.closeLift());
   $('lift-floors').addEventListener('click', (e) => { const b = e.target.closest('[data-floor]'); if (b && !b.disabled) Bldg.goFloor(+b.dataset.floor); });
@@ -5845,6 +5969,8 @@ function setupNavUI() {
       return;
     }
     if (!$('talk').classList.contains('hidden')) { if (e.code === 'Escape') Bldg.closeTalk(); return; }
+    if (!$('wardrobe').classList.contains('hidden')) { if (e.code === 'Escape') Wardrobe.close(); return; }
+    if (!$('carshop').classList.contains('hidden')) { if (e.code === 'Escape') Garage.close(); return; }
     const arsOpen = !$('arsenal').classList.contains('hidden');
     if (arsOpen && (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyG')) { Arsenal.close(); return; }
     if (e.code === 'KeyG') { Arsenal.open(Arsenal.atCounter()); return; }          // G — оружие и моды
@@ -5855,6 +5981,275 @@ function setupNavUI() {
     }
   });
 }
+
+/* ================================================================
+ * 14в. НА ЧТО ТРАТИТЬ ДЕНЬГИ: ЗДОРОВЬЕ И ЕДА, ОДЕЖДА И ГАРДЕРОБ, АВТОСАЛОН
+ * Всё купленное хранится в браузере (localStorage): одежда, внешность,
+ * машины, здоровье. Одежду игрока видят остальные (раздел 13, код внешности).
+ * ================================================================ */
+
+// ---------- Здоровье ----------
+// Медленно уходит со временем (голод), падает от падений с высоты.
+// Восстанавливают еда, сон в номере / дома, спа. На нуле — больница (−$150).
+const Health = {
+  hp: 100, saveT: 5,
+  load() { try { const v = parseFloat(localStorage.getItem('cityDriveHp')); this.hp = isFinite(v) ? clamp(v, 1, 100) : 100; } catch (e) { this.hp = 100; } },
+  save() { try { localStorage.setItem('cityDriveHp', String(Math.round(this.hp))); } catch (e) {} },
+  add(n, why) {
+    const before = this.hp;
+    this.hp = clamp(this.hp + n, 0, 100);
+    if (why) UI.toast(why + ' · здоровье ' + Math.round(this.hp), 2);
+    if (this.hp <= 0 && before > 0) this.faint();
+    this.save();
+  },
+  // упал с высоты: чем быстрее летел вниз, тем больнее
+  fall(vy) {
+    if (Mods.on('hero') || Mods.on('moon') || vy > -14) return;
+    this.add(-Math.round((-vy - 14) * 7), 'Ой! Больно приземлился');
+  },
+  faint() {
+    if (me.car >= 0) exitCar();
+    if (me.inside >= 0) me.inside = -1;
+    const fee = Math.min(150, Heist.money);
+    if (fee > 0) addMoney(-fee);
+    const sp = spawnPoint(me.slot);
+    me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0;
+    this.hp = 60; this.save();
+    UI.toast('Ты потерял сознание… Больница: −$' + fmt(fee) + '. Ешь и отдыхай!', 4);
+    UI.updateTouchButtons();
+  },
+  update(dt) {
+    this.hp = Math.max(0.5, this.hp - dt / 45);          // голод: −1 в 45 секунд (но не до нуля)
+    this.saveT -= dt;
+    if (this.saveT <= 0) { this.saveT = 10; this.save(); }
+  },
+};
+
+// ---------- Еда у прилавка (кофейня, пицца, продукты) и заказ на доставку ----------
+const FOOD = {
+  'Кофейня': [['Кофе', 5, 8], ['Круассан', 8, 15], ['Капучино и торт', 15, 30]],
+  'Пицца': [['Кусок пиццы', 6, 15], ['Пицца целиком', 18, 45]],
+  'Продукты': [['Сэндвич', 7, 18], ['Фрукты', 5, 12], ['Энергетик', 10, 20]],
+};
+const Counter = {
+  // у прилавка обычного магазина?
+  here() {
+    if (me.inside < 0) return null;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'shop') return null;
+    const c = Mission.counterPoint(pl);
+    return Math.hypot(c.x - me.x, c.z - me.z) < 2.8 ? pl : null;
+  },
+  open(pl) {
+    const opts = [];
+    for (const [name, price, hp] of FOOD[pl.name] || []) {
+      opts.push({ label: name + ' — $' + price + ' (+' + hp + ' ❤)', fn: () => this.eat(name, price, hp) });
+    }
+    if (Mission.canTake()) opts.push({ label: 'Взять заказ на доставку', fn: () => { Bldg.closeTalk(); Mission.take(); } });
+    opts.push({ label: 'Пока!', fn: () => Bldg.closeTalk() });
+    const text = FOOD[pl.name] ? 'Что будете заказывать? Еда восстанавливает здоровье (сейчас ' + Math.round(Health.hp) + ').'
+      : 'Здравствуйте! Можем дать заказ на доставку.';
+    Bldg.showTalk('«' + pl.name + '»', text, opts);
+  },
+  eat(name, price, hp) {
+    if (Heist.money < price) return Bldg.say('Не хватает денег: нужно $' + price + '.');
+    addMoney(-price); Sound.coin();
+    Health.add(hp);
+    Bldg.say('Вкусно! ' + name + ' съеден. Здоровье: ' + Math.round(Health.hp) + '.');
+  },
+};
+
+// ---------- Одежда: что куплено ----------
+const Wardrobe = {
+  owned: new Set(), mode: 'wardrobe', tab: 'top',
+  load() {
+    try { (JSON.parse(localStorage.getItem('cityDriveClothes') || '[]') || []).forEach((id) => CLOTHES[id] && this.owned.add(id)); } catch (e) {}
+    STARTER_CLOTHES.forEach((id) => this.owned.add(id));
+    const l = Outfit.myLook(0);
+    for (const k of ['top', 'bot', 'shoe', 'hat', 'acc']) if (l[k]) this.owned.add(l[k]);     // то, что уже надето, — твоё
+  },
+  save() { try { localStorage.setItem('cityDriveClothes', JSON.stringify([...this.owned])); } catch (e) {} },
+  // магазин одежды: у прилавка
+  atCounter() {
+    if (me.inside < 0) return false;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'clothes') return false;
+    const c = Mission.counterPoint(pl);
+    return Math.hypot(c.x - me.x, c.z - me.z) < 2.8;
+  },
+  open(mode) {
+    this.mode = mode;
+    if (mode === 'shop' && this.tab === 'look') this.tab = 'top';
+    setPaused(true);
+    // в гардеробе камера смотрит на персонажа спереди — видно, что надето
+    if (me.car < 0 && me.char) { me.char.visible = true; me.char.position.set(me.x, me.y, me.z); me.char.rotation.y = me.ry; }
+    camYaw = me.ry - 0.45; camPitch = 0.12;   // чуть сбоку, чтобы окно не закрывало персонажа
+    updateCamera(0);                      // в паузе цикл камеру не двигает — ставим её сами
+    this.render();
+    $('wardrobe').classList.remove('hidden');
+  },
+  close() { $('wardrobe').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
+  slot(cat) { return cat === 'shoes' ? 'shoe' : cat; },
+  // надеть вещь (платье заменяет верх и низ)
+  wear(id) {
+    const it = CLOTHES[id], l = Object.assign({}, Outfit.myLook(me.slot));
+    if (it.cat === 'top') {
+      if (it.st === 'dress' && CLOTHES[l.top] && CLOTHES[l.top].st !== 'dress') this.prevTop = l.top;   // запомним верх — вернём, когда наденешь брюки
+      l.top = id;
+      if (it.st === 'dress') l.bot = '';
+      else if (!l.bot) l.bot = [...this.owned].find((o) => CLOTHES[o].cat === 'bot') || 'jeans_blue';
+    } else if (it.cat === 'bot') {
+      l.bot = id;
+      if (CLOTHES[l.top] && CLOTHES[l.top].st === 'dress') l.top = this.prevTop || [...this.owned].find((o) => CLOTHES[o].cat === 'top' && CLOTHES[o].st !== 'dress') || 'tshirt_white';
+    } else l[this.slot(it.cat)] = id;
+    Outfit.apply(l);
+    this.render();
+  },
+  takeOff(cat) { const l = Object.assign({}, Outfit.myLook(me.slot)); l[cat] = ''; Outfit.apply(l); this.render(); },
+  buy(id) {
+    const it = CLOTHES[id];
+    if (Heist.money < it.p) return this.note('Не хватает денег: нужно $' + fmt(it.p));
+    addMoney(-it.p); Sound.coin();
+    this.owned.add(id); this.save();
+    this.wear(id);
+    this.note('Куплено и надето: ' + it.name + '. Вещь теперь в гардеробе.');
+  },
+  setLook(key, v) { const l = Object.assign({}, Outfit.myLook(me.slot)); l[key] = v; Outfit.apply(l); this.render(); },
+  note(t) { $('wr-note').textContent = t; },
+  render() {
+    const shop = this.mode === 'shop', l = Outfit.myLook(me.slot);
+    $('wr-title').textContent = shop ? 'Магазин одежды' : 'Гардероб';
+    $('wr-money').textContent = 'Баланс: $ ' + fmt(Heist.money);
+    const tabs = (shop ? [] : [['look', 'Внешность']]).concat(Object.entries(CLOTHES_CATS));
+    $('wr-tabs').innerHTML = tabs.map(([k, n]) => '<button class="wr-tab' + (this.tab === k ? ' on' : '') + '" data-tab="' + k + '">' + n + '</button>').join('');
+    let html = '';
+    if (this.tab === 'look') {
+      const seg = (key, vals, cur) => '<div class="wr-seg">' + vals.map(([v, n]) => '<button class="wr-chip' + (String(cur) === String(v) ? ' on' : '') + '" data-look="' + key + '" data-v="' + v + '">' + n + '</button>').join('') + '</div>';
+      const sw = (key, cols, cur) => '<div class="wr-seg">' + cols.map((c, i) => '<button class="wr-sw' + (cur === i ? ' on' : '') + '" style="background:' + c + '" data-look="' + key + '" data-v="' + i + '" aria-label="цвет ' + (i + 1) + '"></button>').join('') + '</div>';
+      html += '<div class="wr-row"><b>Пол</b>' + seg('s', [['m', 'Мужчина'], ['f', 'Женщина']], l.s) + '</div>';
+      html += '<div class="wr-row"><b>Телосложение</b>' + seg('b', BUILDS.map((n, i) => [i, n]), l.b) + '</div>';
+      html += '<div class="wr-row"><b>Рост: ' + Math.round(l.h * 100) + ' см</b><div class="wr-seg"><button class="wr-chip" data-look="h" data-v="' + Math.max(1.55, Math.round((l.h - 0.03) * 100) / 100) + '">− ниже</button><button class="wr-chip" data-look="h" data-v="' + Math.min(1.95, Math.round((l.h + 0.03) * 100) / 100) + '">выше +</button></div></div>';
+      html += '<div class="wr-row"><b>Кожа</b>' + sw('sk', SKIN_TONES, l.sk) + '</div>';
+      html += '<div class="wr-row"><b>Причёска</b>' + seg('hs', HAIR_STYLES.map((h) => [h, HAIR_NAMES[h]]), l.hs) + '</div>';
+      html += '<div class="wr-row"><b>Цвет волос</b>' + sw('hc', HAIR_COLORS, l.hc) + '</div>';
+      html += '<div class="wr-row"><b>Борода</b>' + seg('beard', [[0, 'Нет'], [1, 'Есть']], l.beard ? 1 : 0) + '</div>';
+    } else {
+      const cat = this.tab, slot = this.slot(cat);
+      const items = Object.values(CLOTHES).filter((c) => c.cat === cat && (shop || this.owned.has(c.id)));
+      if (!shop && (cat === 'hat' || cat === 'acc')) html += '<div class="wr-item"><span class="wr-dot" style="background:transparent"></span><div><b>Ничего</b></div>' + (l[slot] ? '<button class="ars-btn" data-off="' + slot + '">Снять</button>' : '<button class="ars-btn sel" disabled>Надето</button>') + '</div>';
+      for (const it of items) {
+        const on = l[slot] === it.id || (cat === 'top' && l.top === it.id);
+        let btn;
+        if (on) btn = '<button class="ars-btn sel" disabled>Надето</button>';
+        else if (this.owned.has(it.id)) btn = '<button class="ars-btn" data-wear="' + it.id + '">Надеть</button>';
+        else btn = '<button class="ars-btn buy" data-buy="' + it.id + '">$' + fmt(it.p) + '</button>';
+        html += '<div class="wr-item"><span class="wr-dot" style="background:' + it.c + '"></span><div><b>' + it.name + '</b>' + (this.owned.has(it.id) && shop ? '<small>есть в гардеробе</small>' : '') + '</div>' + btn + '</div>';
+      }
+      if (!items.length) html += '<div class="wr-empty">Пока пусто. Вещи продаются в магазине «Одежда» (значок «Ш» на карте).</div>';
+    }
+    $('wr-list').innerHTML = html;
+  },
+};
+
+// ---------- Автосалон и своя машина ----------
+// Купленная машина «вызывается» к игроку: берётся свободная машина города,
+// получает модель и характеристики покупки. В сети модель и хозяина видят все.
+const CAR_SHOP = [
+  { m: 'sedan', name: 'Седан', price: 3000, spd: 1.0 },
+  { m: 'taxi', name: 'Такси', price: 4000, spd: 1.0 },
+  { m: 'van', name: 'Фургон', price: 5000, spd: 0.9 },
+  { m: 'truck', name: 'Пикап', price: 6500, spd: 0.95 },
+  { m: 'hatchback_sports', name: 'Хэтчбек GT', price: 8000, spd: 1.15 },
+  { m: 'suv', name: 'Внедорожник', price: 9000, spd: 1.05 },
+  { m: 'sedan_sports', name: 'Спорткар', price: 16000, spd: 1.35 },
+  { m: 'suv_luxury', name: 'Люкс-внедорожник', price: 22000, spd: 1.25 },
+  { m: 'ambulance', name: 'Скорая (списанная)', price: 25000, spd: 1.1 },
+  { m: 'police_car', name: 'Полицейская (списанная)', price: 35000, spd: 1.3 },
+];
+// сменить модель машины города (и запомнить её номер — он уходит в сеть)
+function setCarModel(c, idx) {
+  if (idx === undefined || idx === null || idx < 0 || c.mdl === idx || !MODELS.cars[idx]) return;
+  scene.remove(c.mesh);
+  const i = CAR_VISUALS.indexOf(c.mesh);
+  if (i >= 0) CAR_VISUALS.splice(i, 1);
+  c.mesh = makeCarMesh(CAR_COLORS[c.id % CAR_COLORS.length], false, false, MODELS.cars[idx]);
+  scene.add(c.mesh);
+  c.mdl = idx;
+  updateCarMesh(c, 0.016);
+}
+const Garage = {
+  owned: [], sel: '',
+  load() {
+    try { const d = JSON.parse(localStorage.getItem('cityDriveGarage') || '{}'); this.owned = (d.owned || []).filter((m) => CAR_SHOP.some((s) => s.m === m)); this.sel = this.owned.includes(d.sel) ? d.sel : (this.owned[0] || ''); } catch (e) {}
+  },
+  save() { try { localStorage.setItem('cityDriveGarage', JSON.stringify({ owned: this.owned, sel: this.sel })); } catch (e) {} },
+  info(m) { return CAR_SHOP.find((s) => s.m === m); },
+  atCounter() {
+    if (me.inside < 0) return false;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'cars') return false;
+    const c = Mission.counterPoint(pl);
+    return Math.hypot(c.x - me.x, c.z - me.z) < 2.8;
+  },
+  open() { setPaused(true); this.render(); $('carshop').classList.remove('hidden'); },
+  close() { $('carshop').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
+  buy(m) {
+    const s = this.info(m);
+    if (Heist.money < s.price) return this.note('Не хватает денег: нужно $' + fmt(s.price));
+    addMoney(-s.price); Sound.win();
+    this.owned.push(m); this.sel = m; this.save(); this.render();
+    this.note('Поздравляем с покупкой! «' + s.name + '» уже ждёт у входа. Вызвать её можно в меню ☰ → «Моя машина».');
+    this.pending = true;          // подадим машину к двери, когда выйдешь на улицу
+  },
+  select(m) { this.sel = m; this.save(); this.render(); },
+  note(t) { $('cs-note').textContent = t; },
+  render() {
+    $('cs-money').textContent = 'Баланс: $ ' + fmt(Heist.money);
+    $('cs-list').innerHTML = CAR_SHOP.map((s) => {
+      const own = this.owned.includes(s.m);
+      const btn = own ? (this.sel === s.m ? '<button class="ars-btn sel" disabled>Моя</button>' : '<button class="ars-btn" data-csel="' + s.m + '">Выбрать</button>')
+        : '<button class="ars-btn buy" data-cbuy="' + s.m + '">$' + fmt(s.price) + '</button>';
+      return '<div class="ars-row"><div><b>' + s.name + '</b><small>скорость ' + Math.round(CONFIG.CAR.maxSpeed * s.spd * 3.6) + ' км/ч</small></div>' + btn + '</div>';
+    }).join('');
+  },
+  // подать свою машину: к точке at {x, z, h} или рядом с игроком
+  call(at) {
+    if (!this.sel) { UI.toast('Своей машины нет. Купи её в автосалоне (значок «С» на карте)', 3); return false; }
+    if (me.inside >= 0 || me.car >= 0) { UI.toast('Выйди на улицу, чтобы вызвать машину', 2.5); return false; }
+    const idx = MODELS.cars.indexOf(this.sel);
+    // какая машина: та, что уже твоя, иначе ближайшая свободная
+    let c = cars.find((q) => q.owner === me.id && q.driver === null);
+    if (!c) {
+      let bd = Infinity;
+      for (const q of cars) { if (q.driver !== null) continue; const d = Math.hypot(q.x - me.x, q.z - me.z); if (d < bd) { bd = d; c = q; } }
+    }
+    if (!c) { UI.toast('Все машины заняты', 2); return false; }
+    let x, z, h;
+    if (at) { x = at.x; z = at.z; h = at.h; }
+    else {
+      // рядом с игроком, на свободном месте
+      h = me.ry + Math.PI / 2;
+      for (const d of [3.2, 4.5, -3.2, -4.5, 6]) {
+        const tx = me.x + Math.cos(me.ry) * d, tz = me.z - Math.sin(me.ry) * d, t = { x: tx, z: tz };
+        if (!pushOutCircle(t, 1.6) && Math.hypot(t.x - tx, t.z - tz) < 0.01) { x = tx; z = tz; break; }
+      }
+      if (x === undefined) { x = me.x + 3; z = me.z; }
+    }
+    this.place(c, x, z, h, idx, me.id);
+    if (Net.mode === 'client') Net.sendToHost({ t: 'call', car: c.id, x, z, h, mdl: idx });
+    Sound.tone(660, 0.12, 0.2); Sound.tone(880, 0.15, 0.2, 0.1);
+    UI.toast('Твоя «' + this.info(this.sel).name + '» подана! Бак полный', 2.5);
+    return true;
+  },
+  place(c, x, z, h, idx, owner) {
+    for (const q of cars) if (q.owner === owner && q !== c) q.owner = null;
+    setCarModel(c, idx);
+    c.x = c.tx = x; c.z = c.tz = z; c.h = c.th = h; c.speed = c.tspeed = 0; c.fuel = 100; c.owner = owner;
+    updateCarMesh(c, 0.016);
+  },
+  // своя машина: множитель скорости купленной модели
+  speedMul(c) { if (c.owner !== me.id || c.mdl === undefined) return 1; const s = this.info(MODELS.cars[c.mdl]); return s ? s.spd : 1; },
+};
 
 /* ================================================================
  * 15. ЗВУК (синтез, без файлов): мотор, сирена, сигнализация, монеты
@@ -6118,6 +6513,9 @@ function initThree() {
   Stats.load();
   Arsenal.load();
   Outfit.load();
+  Wardrobe.load();
+  Garage.load();
+  Health.load();
 
   me.char = makeCharacter('p0', Outfit.myLook(0));
   scene.add(me.char);
@@ -6257,7 +6655,8 @@ function loop() {
     Weapons.update(dt, ctl);
     // двери домов: стрелка над ближайшей; уборка интерьера после выхода
     Bldg.update(dt);
-    // доставки, навигатор, статистика
+    // доставки, навигатор, статистика, здоровье
+    Health.update(dt);
     Mission.update(dt);
     Nav.update(dt);
     Stats.update(dt);
