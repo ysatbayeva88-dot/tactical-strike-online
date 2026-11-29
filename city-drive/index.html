@@ -155,6 +155,12 @@
   #btn-action { width: 70px; height: 70px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(130px + env(safe-area-inset-bottom)); }
   #btn-extra  { width: 80px; height: 80px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.6); font-size: 11px; }
   #btn-jump   { width: 76px; height: 76px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); }
+  #btn-hero   { width: 60px; height: 60px; right: calc(214px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); background: rgba(42,79,214,0.6); font-size: 11px; }
+  #btn-hero.on { background: rgba(196,40,58,0.65); }
+  #btn-slam   { width: 60px; height: 60px; right: calc(214px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); background: rgba(255,210,63,0.55); color: #1a1a1a; font-size: 12px; }
+  #btn-turbo  { width: 64px; height: 64px; right: calc(214px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); background: rgba(255,120,30,0.5); font-size: 11px; }
+  #btn-turbo.on { background: rgba(255,120,30,0.95); }
+  #hero-hud { position: absolute; left: 50%; bottom: calc(52px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #9fd0ff; }
   #btn-fire   { width: 84px; height: 84px; right: calc(118px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.5); }
   /* ---------- Здоровье, гардероб, автосалон ---------- */
   #hp-box { display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; }
@@ -360,6 +366,8 @@
   #pb-action { width: 84px; height: 84px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(148px + env(safe-area-inset-bottom)); }
   #pb-extra  { width: 84px; height: 84px; right: calc(136px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.45); font-size: 11px; }
   #pb-jump   { width: 70px; height: 70px; right: calc(236px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); font-size: 11px; }
+  #pb-hero   { width: 64px; height: 64px; right: calc(330px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); background: rgba(42,79,214,0.5); font-size: 11px; }
+  #pb-slam   { width: 64px; height: 64px; right: calc(330px + env(safe-area-inset-right)); bottom: calc(106px + env(safe-area-inset-bottom)); background: rgba(255,210,63,0.45); font-size: 11px; }
   #pb-fire   { width: 84px; height: 84px; right: calc(236px + env(safe-area-inset-right)); bottom: calc(116px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.45); font-size: 12px; }
 
   /* ---------- Загрузка и настройки графики ---------- */
@@ -428,6 +436,7 @@
     <div id="mods-line" class="panel hidden"></div>
   </div>
   <div id="weapon-hud" class="panel hidden"></div>
+  <div id="hero-hud" class="panel hidden"></div>
   <div id="crosshair" class="hidden"></div>
   <div id="speedo" class="panel hidden"><div id="speed-value">0</div><small>КМ/Ч</small><div id="fuel"><div id="fuel-bar"></div></div><small id="fuel-label">БЕНЗИН</small></div>
   <div id="prompt" class="panel hidden"></div>
@@ -446,6 +455,9 @@
   <div id="btn-brake" class="tbtn hidden">ТОРМОЗ</div>
   <div id="btn-extra" class="tbtn hidden">ЗАПРАВИТЬ</div>
   <div id="btn-fire" class="tbtn hidden">ОГОНЬ</div>
+  <div id="btn-hero" class="tbtn hidden">ГЕРОЙ</div>
+  <div id="btn-slam" class="tbtn hidden">УДАР</div>
+  <div id="btn-turbo" class="tbtn hidden">СУПЕР</div>
 </div>
 
 <!-- ================= Меню ================= -->
@@ -513,6 +525,8 @@
     <button id="pb-extra" class="pbtn dim">ДЕЙСТВИЕ</button>
     <button id="pb-jump" class="pbtn">ПРЫЖОК</button>
     <button id="pb-fire" class="pbtn dim">ОГОНЬ</button>
+    <button id="pb-hero" class="pbtn dim">ГЕРОЙ</button>
+    <button id="pb-slam" class="pbtn dim">УДАР</button>
     <button id="pb-brake" class="pbtn dim">ТОРМОЗ</button>
     <button id="pb-gas" class="pbtn dim">ГАЗ</button>
   </div>
@@ -794,6 +808,10 @@
       const fb = $('pb-fire');                  // «ОГОНЬ»: активна, если есть оружие и ты пешком
       fb.classList.toggle('dim', !d.wp);
       fb.textContent = d.wp ? 'ОГОНЬ' : 'НЕТ ОРУЖИЯ';
+      // супергерой: 0 — нет мода, 1 — можно превратиться, 2 — превращён
+      $('pb-hero').classList.toggle('dim', !d.hero);
+      $('pb-hero').textContent = d.hero === 2 ? 'ОБЫЧН.' : 'ГЕРОЙ';
+      $('pb-slam').classList.toggle('dim', d.hero !== 2);
       const w = $('pi-wanted');
       w.textContent = d.wanted || '';
       w.classList.toggle('hidden', !d.wanted);
@@ -868,7 +886,7 @@
         el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
       };
       hold('pb-gas', 'gas'); hold('pb-brake', 'brake'); hold('pb-fire', 'fire');
-      tap('pb-action', 'action'); tap('pb-extra', 'extra'); tap('pb-jump', 'jump');
+      tap('pb-action', 'action'); tap('pb-extra', 'extra'); tap('pb-jump', 'jump'); tap('pb-hero', 'hero'); tap('pb-slam', 'slam');
       // прыжок ещё и «удерживается» — для полёта в моде «Супергерой»
       const jb = $('pb-jump');
       jb.addEventListener('pointerdown', () => { this.jumpH = true; });
@@ -1660,6 +1678,11 @@ const CLOTHES = {};
   add('hat', 'cowboy', 'Ковбойская шляпа', 160, [['brown', '#8a5a30', '']]);
   add('hat', 'crown', 'Корона', 5000, [['gold', '#f2c230', '']]);
   add('acc', 'shades', 'Тёмные очки', 80, [['black', '#111214', '']]);
+  // костюм супергероя — не продаётся, надевается кнопкой «ГЕРОЙ»
+  add('top', 'herosuit', 'Костюм героя', 0, [['blue', '#2a4fd6', '']]);
+  add('bot', 'tights', 'Трико героя', 0, [['blue', '#2a4fd6', '']]);
+  add('shoes', 'boots', 'Сапоги героя', 0, [['red', '#c4283a', '']]);
+  for (const id of ['herosuit_blue', 'tights_blue', 'boots_red']) CLOTHES[id].hidden = true;
 })();
 const CLOTHES_CATS = { top: 'Верх', bot: 'Низ', shoes: 'Обувь', hat: 'Головной убор', acc: 'Аксессуары' };
 const STARTER_CLOTHES = ['tshirt_white', 'tshirt_blue', 'jeans_blue', 'sneak_white', 'dress_blue', 'skirt_black'];
@@ -1668,7 +1691,7 @@ const STARTER_CLOTHES = ['tshirt_white', 'tshirt_blue', 'jeans_blue', 'sneak_whi
 function randomLook(seed) {
   const r = makeRandom(seed * 7 + 13);
   const pick = (arr) => arr[(r() * arr.length) | 0];
-  const ofCat = (cat, filter) => Object.values(CLOTHES).filter((c) => c.cat === cat && (!filter || filter(c)) && c.st !== 'crown');
+  const ofCat = (cat, filter) => Object.values(CLOTHES).filter((c) => c.cat === cat && (!filter || filter(c)) && c.st !== 'crown' && !c.hidden);
   const s = r() < 0.5 ? 'm' : 'f';
   const dress = s === 'f' && r() < 0.3;
   const top = dress ? pick(ofCat('top', (c) => c.st === 'dress')) : pick(ofCat('top', (c) => c.st !== 'dress'));
@@ -1724,7 +1747,7 @@ class SkinBuilder {
     return g;
   }
 }
-let HUMAN_MAT = null;
+let HUMAN_MAT = null, CAPE_MAT = null;
 // кости: имя, родитель
 const HB = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const HB_PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16];
@@ -1819,6 +1842,13 @@ function buildHuman(look) {
     if (top.st === 'suit') box('chest', 0, Y.chest + 0.01 * H, 0.066 * H * bf, 0.008 * H, 0.1 * H, 0.004 * H, C('#8a1f2a'));   // галстук
   }
   if (top.st === 'hoodie') ell('chest', 0, Y.shoulder + 0.01 * H, -0.04 * H, 0.06 * H, 0.03 * H, 0.04 * H, topC);          // капюшон
+  const hero = top.st === 'herosuit';
+  if (hero) {
+    // эмблема-ромб на груди, жёлтый пояс, маска на глазах
+    const em = new THREE.OctahedronGeometry(1, 0); em.scale(0.035 * H, 0.04 * H, 0.008 * H); em.translate(0, Y.chest + 0.04 * H, 0.064 * H * bf + 0.002 * H); sb.add(em, HBI.chest, C('#ffd23f'));
+    cyl('spine', 0, Y.waist - 0.035 * H, Y.waist - 0.015 * H, 0, 0.078 * H * bf, 0.078 * H * bf, C('#ffd23f'), 0.74);
+    box('head', 0, hy + 0.006 * H, hr.z * 0.9, hr.x * 1.9, 0.02 * H, 0.012 * H, C('#1a1f3a'));
+  }
   if (top.st === 'shirt' || top.st === 'suit') ell('neck', 0, Y.neck, 0.004 * H, 0.03 * H, 0.012 * H, 0.028 * H, top.st === 'suit' ? C('#f6f6f6') : topC);   // воротник
 
   // --- руки: плечо (дельта), плечо, локоть, предплечье, кисть ---
@@ -1859,24 +1889,35 @@ function buildHuman(look) {
   mesh.castShadow = true;
   mesh.frustumCulled = false;                       // рамка у анимированной модели неточная
   const rest = bones.map((b) => b.position.clone());
-  return { mesh, bones, rest };
+  // плащ героя — отдельная плоскость на кости груди, развевается в анимации
+  let cape = null;
+  if (hero) {
+    const cg = new THREE.PlaneGeometry(sx * 1.9, 0.52 * H, 1, 4); cg.translate(0, -0.26 * H, 0);
+    if (!CAPE_MAT) CAPE_MAT = makeMat({ color: 0xc4283a, side: THREE.DoubleSide });
+    cape = new THREE.Mesh(cg, CAPE_MAT);
+    cape.position.set(0, Y.shoulder - Y.chest - 0.005 * H, -0.068 * H * bf);
+    cape.castShadow = true;
+    bones[HBI.chest].add(cape);
+  }
+  return { mesh, bones, rest, cape };
 }
 
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
 // Человек: Group с телом внутри. key — «зерно» внешности (для NPC); look — готовая внешность
 function makeCharacter(key, look) {
   const g = new THREE.Group();
-  g.userData = { human: true, amt: 0, sitW: 0, sit: false, t: Math.random() * 10 };
+  g.rotation.order = 'YXZ';               // курс, потом наклон (полёт супергероя)
+  g.userData = { human: true, amt: 0, sitW: 0, sit: false, fly: false, flyW: 0, t: Math.random() * 10 };
   setCharacterLook(g, look || randomLook(hashStr(String(key))));
   return g;
 }
 // Переодеть / изменить внешность (тело пересобирается, сама Group остаётся той же)
 function setCharacterLook(ch, look) {
   const u = ch.userData;
-  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); }
+  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); if (u.cape) u.cape.geometry.dispose(); }
   const h = buildHuman(look);
   ch.add(h.mesh);
-  Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, look, code: lookCode(look) });
+  Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, cape: h.cape, look, code: lookCode(look) });
 }
 
 // Процедурные анимации: стояние (дыхание), ходьба, бег, прыжок, посадка (sitW → 1).
@@ -1906,6 +1947,15 @@ function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
     foreL: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air, foreR: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air,
     spine: 0.04 * walk + 0.18 * run + breathe, chest: -breathe * 0.5,
   };
+  // полёт супергероя: руки вытянуты вперёд, ноги прямые
+  u.flyW += ((u.fly ? 1 : 0) - u.flyW) * Math.min(1, dt * 6);
+  const fw = u.flyW;
+  if (fw > 0.01) {
+    const fm = (v, f) => v * (1 - fw) + f * fw;
+    pose.armL = fm(pose.armL, -2.9); pose.armR = fm(pose.armR, -2.9); pose.foreL = fm(pose.foreL, 0); pose.foreR = fm(pose.foreR, 0);
+    pose.thighL = fm(pose.thighL, 0.08); pose.thighR = fm(pose.thighR, -0.02); pose.shinL = fm(pose.shinL, 0.15); pose.shinR = fm(pose.shinR, 0.05);
+  }
+  if (u.cape) u.cape.rotation.x = Math.min(1.35, 0.1 + Math.min(1, a / 2) * 0.75 + air * 0.4 + fw * 0.9) + Math.sin(u.t * 9) * 0.07 * (0.3 + a + fw);   // не выше спины
   // посадка: бёдра вперёд, колени вниз, руки на руль
   const mix = (v, sv) => v * (1 - sit) + sv * sit;
   b[HBI.thighL].rotation.set(mix(pose.thighL, -1.5), 0, 0.03);
@@ -3954,6 +4004,7 @@ const Outfit = {
   // применить внешность к своему персонажу (и сообщить другим игрокам)
   apply(look) {
     this.look = look; this.save();
+    if (Hero.active) { Hero.active = false; Hero.slamming = false; }     // переоделся — костюм героя снят
     if (me.char) { setCharacterLook(me.char, look); Weapons.attachGun(me.char); }
     Net.lookDirty = true;
   },
@@ -4010,6 +4061,12 @@ function setupInput() {
     if (e.code === 'KeyE' && !e.repeat) Input.action = true;
     if (e.code === 'KeyF' && !e.repeat) Input.extra = true;
     if (e.code === 'Space') { Input.jump = true; e.preventDefault(); }
+    // H — супергерой, R — удар, T — супер-скорость
+    if (game.started && !e.repeat) {
+      if (e.code === 'KeyH') Hero.toggle();
+      else if (e.code === 'KeyR') Hero.slam();
+      else if (e.code === 'KeyT' && Arsenal.mods.turbo) { Arsenal.toggleMod('turbo'); UI.toast(Mods.on('turbo') ? 'Супер-скорость ВКЛ' : 'Супер-скорость выкл', 1.5); }
+    }
     // 1…5 — быстрый выбор купленного оружия
     const wk = { Digit1: 'none', Digit2: 'pistol', Digit3: 'shotgun', Digit4: 'rifle', Digit5: 'laser' }[e.code];
     if (wk && game.started && $('lift').classList.contains('hidden')) Arsenal.select(wk);
@@ -4094,6 +4151,11 @@ function setupInput() {
   hold('btn-jump', 'jump');
   hold('btn-extra', 'extra');
   hold('btn-fire', 'fire');
+  // супергерой и супер-скорость — одно нажатие
+  const tapBtn = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); fn(); });
+  tapBtn('btn-hero', () => Hero.toggle());
+  tapBtn('btn-slam', () => Hero.slam());
+  tapBtn('btn-turbo', () => { Arsenal.toggleMod('turbo'); UI.toast(Mods.on('turbo') ? 'Супер-скорость ВКЛ' : 'Супер-скорость выкл', 1.5); });
 }
 
 function readControls() {
@@ -4145,11 +4207,14 @@ function updateWalking(dt, ctl) {
 
   const gh = inside ? 0 : Math.max(groundHeight(me.x, me.z), roof);
   if (Input.jump && me.onGround) { me.vy = Mods.jumpSpeed(); me.onGround = false; }
-  // «Супергерой»: держишь прыжок в воздухе — летишь вверх (до потолка 160 м)
-  if (Mods.on('hero') && ctl.jumpHeld && !me.onGround && !inside && me.y < 160) me.vy = Math.min(me.vy + 34 * dt, 9);
+  // «Супергерой»: держишь прыжок в воздухе — летишь вверх (до потолка 160 м),
+  // отпустил — плавно паришь вниз (если не делаешь «УДАР»)
+  const heroAir = Hero.active && !me.onGround && !inside;
+  if (heroAir && ctl.jumpHeld && me.y < 160) me.vy = Math.min(me.vy + 34 * dt, 9);
   me.vy -= Mods.gravity() * dt;
+  if (heroAir && !ctl.jumpHeld && !Hero.slamming && me.vy < -3.5) me.vy = -3.5;
   me.y += me.vy * dt;
-  if (me.y <= gh) { if (!me.onGround) Health.fall(me.vy); me.y = gh; me.vy = 0; me.onGround = true; }
+  if (me.y <= gh) { if (!me.onGround) { Health.fall(me.vy); Hero.land(); } me.y = gh; me.vy = 0; me.onGround = true; }
   else if (me.y > gh + 0.6 && me.vy <= 0 && me.onGround) me.onGround = false;     // сошёл с крыши — падаем
   if (inside && me.y > roomH() - 2) { me.y = roomH() - 2; me.vy = Math.min(me.vy, 0); }   // в комнате — не выше потолка
 
@@ -4160,6 +4225,10 @@ function updateWalking(dt, ctl) {
   me.char.visible = true;
   me.char.position.set(me.x, me.y, me.z);
   me.char.rotation.y = me.ry;
+  // полёт: высоко над землёй — поза супергероя, на скорости тело наклоняется вперёд
+  const flying = heroAir && me.y - gh > 1.8 && !Hero.slamming;
+  me.char.userData.fly = flying;
+  me.char.rotation.x += ((flying && moving ? 1.2 : 0) - me.char.rotation.x) * Math.min(1, dt * 5);
   animateCharacter(me.char, me.phase, me.spd / 4, !me.onGround);
 }
 
@@ -4424,8 +4493,8 @@ const WEAPONS = {
   laser:   { name: 'Лазер', price: 3500, rate: 6, dmg: 2, range: 120, spread: 0, pellets: 1, color: 0xff3df0, desc: 'Розовый луч — далеко и мощно', beam: true },
 };
 const MODS = {
-  hero:  { name: 'Супергерой', price: 2500, desc: 'Бег ×2, прыжок ×3, держи «прыжок» в воздухе — летишь' },
-  turbo: { name: 'Турбо-машина', price: 2000, desc: 'Любая машина: скорость ×2, разгон ×2.5' },
+  hero:  { name: 'Супергерой', price: 2500, desc: 'Кнопка «ГЕРОЙ» (H): костюм с плащом, бег ×2, прыжок ×3, полёт, «УДАР» (R) с земли' },
+  turbo: { name: 'Супер-скорость', price: 2000, desc: 'Машина: скорость ×2, разгон ×2.5; в машине кнопка «СУПЕР» (T)' },
   moon:  { name: 'Лунная гравитация', price: 800, desc: 'Прыгаешь высоко и плавно приземляешься' },
   fuel:  { name: 'Вечный бак', price: 1200, desc: 'Бензин не тратится' },
 };
@@ -4472,7 +4541,7 @@ const Arsenal = {
     addMoney(-m.price);
     this.mods[id] = { on: true };
     Sound.win(); this.save(); this.render();
-    this.note('Мод «' + m.name + '» включён');
+    this.note(id === 'hero' ? 'Готово! Нажми «ГЕРОЙ» (H), чтобы превратиться' : id === 'turbo' ? 'Готово! В машине жми «СУПЕР» (T)' : 'Мод «' + m.name + '» включён');
   },
   toggleMod(id) { if (this.mods[id]) { this.mods[id].on = !this.mods[id].on; this.save(); this.render(); } },
   note(t) { $('ars-note').textContent = t; },
@@ -4498,12 +4567,108 @@ const Arsenal = {
 // ---------- Моды: множители для движения и машины ----------
 const Mods = {
   on(id) { return !!(Arsenal.mods[id] && Arsenal.mods[id].on); },
-  runMul() { return this.on('hero') ? 2.1 : 1; },
-  jumpSpeed() { return CONFIG.JUMP_SPEED * (this.on('hero') ? 3 : 1) * (this.on('moon') ? 1.35 : 1); },
+  runMul() { return Hero.active ? 2.1 : 1; },
+  jumpSpeed() { return CONFIG.JUMP_SPEED * (Hero.active ? 3 : 1) * (this.on('moon') ? 1.35 : 1); },
   gravity() { return CONFIG.GRAVITY * (this.on('moon') ? 0.25 : 1); },
   carMul() { return this.on('turbo') ? 2 : 1; },
   carAccel() { return this.on('turbo') ? 2.5 : 1; },
   list() { return Object.keys(MODS).filter((id) => this.on(id)).map((id) => MODS[id].name); },
+};
+
+
+// ---------- Супергерой: превращение, костюм с плащом, полёт, удар с земли ----------
+// Мод «Супергерой» покупается в «Арсенале»; потом кнопка «ГЕРОЙ» превращает
+// персонажа (костюм, плащ, маска) и включает силы, «ОБЫЧН.» — возвращает
+// обычную одежду. Костюм — это обычная «внешность» (код уходит в сеть),
+// поэтому другие игроки видят и костюм, и плащ, и полёт.
+let camShake = 0;
+const Hero = {
+  active: false, slamming: false, slamT: 0, rings: [], ri: 0,
+  init(scene) {
+    const g = new THREE.RingGeometry(0.8, 1, 32); g.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      m.visible = false; m.userData.life = 0;
+      scene.add(m); this.rings.push(m);
+    }
+  },
+  can() { return Mods.on('hero'); },                       // мод куплен и включён в меню
+  costume() {
+    const l = Object.assign({}, Outfit.myLook(me.slot));
+    return Object.assign(l, { top: 'herosuit_blue', bot: 'tights_blue', shoe: 'boots_red', hat: '', acc: '' });
+  },
+  toggle() {
+    if (!this.can()) { UI.toast('Сначала купи мод «Супергерой»: меню ☰ → «Оружие и моды»', 3); return; }
+    this.set(!this.active);
+  },
+  set(on) {
+    if (this.active === on) return;
+    this.active = on; this.slamming = false;
+    if (me.char) {
+      setCharacterLook(me.char, on ? this.costume() : Outfit.myLook(me.slot));
+      Weapons.attachGun(me.char);
+      me.char.rotation.x = 0;
+    }
+    Net.lookDirty = true;                                  // другие игроки сразу увидят костюм
+    this.ring(me.x, me.y + 0.05, me.z, 0x7fd0ff);
+    if (on) { Sound.tone(523, 0.15, 0.25); Sound.tone(784, 0.2, 0.25, 0.1); Sound.tone(1047, 0.3, 0.25, 0.2); }
+    else Sound.blip(400, 0.2, 0.2, 'triangle');
+    UI.toast(on ? 'Супергерой! Держи «прыжок» — летишь, «УДАР» — удар с земли' : 'Ты снова обычный человек', 2.5);
+  },
+  // удар: на земле — подскок и удар о землю, в воздухе — пике вниз
+  slam() {
+    if (!this.active || me.car >= 0 || me.inside >= 0 || this.slamming) return;
+    if (me.onGround) { me.vy = 12; me.onGround = false; this.slamT = 0.35; }
+    else this.slamT = 0.05;
+    this.slamming = true;
+    Sound.blip(220, 0.25, 0.25, 'sawtooth');
+  },
+  // приземлились после удара — ударная волна
+  land() {
+    if (!this.slamming) return;
+    this.slamming = false;
+    this.shock(me.x, me.y, me.z, true);
+    Net.fx('slam', me.x, me.z);
+  },
+  // ударная волна: кольцо, пешеходы падают, машины и полиция глохнут и отлетают
+  shock(x, y, z, mine) {
+    this.ring(x, y + 0.08, z, 0xffe08a);
+    for (const p of Peds.list) {
+      if (!p.active) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < 11) { p.knock = 3.5; p.panic = 0; }
+      else if (d < 30) p.panic = 6;
+    }
+    const hitCar = (c, stun) => {
+      const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
+      if (d > 13 || d < 0.01) return;
+      c.stun = Math.max(c.stun || 0, stun);
+      const k = (13 - d) * 0.35;                           // отталкиваем от центра удара
+      c.x += dx / d * k; c.z += dz / d * k; c.speed = 0;
+    };
+    for (const t of Traffic.list) if (t.active) hitCar(t, 4);
+    for (const pc of Police.list) if (pc.active) hitCar(pc, 5);
+    const near = Math.hypot(me.x - x, me.z - z);
+    if (mine || near < 40) { camShake = mine ? 0.7 : 0.3; Sound.blip(70, 0.6, 0.6, 'sawtooth'); Sound.blip(140, 0.3, 0.3, 'square'); }
+    if (mine) PultHost.buzz(300);
+  },
+  ring(x, y, z, color) {
+    const m = this.rings[this.ri++ % this.rings.length];
+    m.position.set(x, y, z); m.scale.setScalar(1);
+    m.material.color.setHex(color); m.material.opacity = 1;
+    m.visible = true; m.userData.life = 0.6;
+  },
+  update(dt) {
+    // нырок вниз после короткой паузы наверху
+    if (this.slamming && !me.onGround) { this.slamT -= dt; if (this.slamT <= 0) me.vy = Math.min(me.vy, -34); }
+    if (this.active && !this.can()) this.set(false);       // мод выключили в меню
+    for (const m of this.rings) if (m.visible) {
+      m.userData.life -= dt;
+      const k = 1 - m.userData.life / 0.6;
+      m.scale.setScalar(1 + k * 12); m.material.opacity = 1 - k;
+      if (m.userData.life <= 0) m.visible = false;
+    }
+  },
 };
 
 // ---------- Стрельба ----------
@@ -4974,6 +5139,11 @@ function updateCamera(dt) {
   // камера упёрлась в стену вплотную — прячем своего персонажа, чтобы он не закрывал экран
   if (me.char && me.car < 0) me.char.visible = d > 1.5;
   camera.lookAt(tx, ty, tz);
+  // тряска камеры после удара супергероя
+  if (camShake > 0) {
+    camera.position.x += (Math.random() - 0.5) * camShake; camera.position.y += (Math.random() - 0.5) * camShake * 0.6;
+    camShake = Math.max(0, camShake - dt * 1.6);
+  }
 
   // солнце (и его тени) следует за игроком; свет издалека, чтобы небоскрёбы попадали в тень
   sun.position.set(tx + 90, 170, tz + 60);
@@ -5093,6 +5263,9 @@ const Net = {
         }
         break;
       }
+      case 'fx':                        // удар супергероя гостя — показать у себя и разослать остальным
+        if (isFinite(d.x) && isFinite(d.z)) { Hero.shock(+d.x, groundHeight(+d.x, +d.z), +d.z, false); this.broadcast({ t: 'fx', k: d.k, x: d.x, z: d.z, id }); }
+        break;
       case 'call': {                    // игрок вызвал свою машину (автосалон)
         const c = cars[d.car];
         if (c && c.driver === null && isFinite(d.x) && isFinite(d.z)) Garage.place(c, +d.x, +d.z, +d.h || 0, d.mdl | 0, id);
@@ -5160,6 +5333,9 @@ const Net = {
         if (me.car < 0 && me.inside < 0) enterCar(d.car);
         else this.sendToHost({ t: 'exit', car: d.car, x: cars[d.car].x, z: cars[d.car].z, h: cars[d.car].h });
         break;
+      case 'fx':
+        if (d.id !== me.id && isFinite(d.x) && isFinite(d.z)) Hero.shock(+d.x, groundHeight(+d.x, +d.z), +d.z, false);
+        break;
       case 'deny':
         game.pendingEnter = -1;
         UI.toast('Эта машина уже занята', 2);
@@ -5226,6 +5402,12 @@ const Net = {
     });
   },
 
+  // событие для всех игроков (удар супергероя)
+  fx(k, x, z) {
+    const r2 = (v) => Math.round(v * 100) / 100;
+    if (this.mode === 'host') this.broadcast({ t: 'fx', k, x: r2(x), z: r2(z), id: me.id });
+    else if (this.mode === 'client') this.sendToHost({ t: 'fx', k, x: r2(x), z: r2(z) });
+  },
   sendToHost(msg) {
     if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(msg); } catch (e) {} }
   },
@@ -5370,6 +5552,8 @@ const PultHost = {
       if (d.k === 'action') Input.action = true;               // сесть / выйти / войти
       else if (d.k === 'extra') Input.extra = true;            // заправить / ограбить
       else if (d.k === 'jump') Input.jump = true;
+      else if (d.k === 'hero') Hero.toggle();                  // супергерой: превращение
+      else if (d.k === 'slam') Hero.slam();                    // удар с земли
       Sound.init();
     }
   },
@@ -5388,6 +5572,7 @@ const PultHost = {
         act: this.labels.act, ex: this.labels.ex,
         money: Heist.money, wanted: Heist.state !== 'idle' ? Heist.status() : '',
         wp: Weapons.canFire() ? WEAPONS[Arsenal.weapon].name : '',
+        hero: Hero.active ? 2 : Hero.can() && me.car < 0 ? 1 : 0,
       });
     } catch (e) {}
   },
@@ -5646,6 +5831,25 @@ const UI = {
     const ml = Mods.list().join(' · ');
     if (ml !== this._ml) { this._ml = ml; const mb2 = $('mods-line'); mb2.textContent = ml ? 'МОДЫ: ' + ml : ''; mb2.classList.toggle('hidden', !ml); }
     $('crosshair').classList.toggle('hidden', !armed || IS_TOUCH || !Input.locked);
+    // супергерой: кнопки превращения и удара; в машине — «СУПЕР»
+    const heroBtn = Hero.can() && me.car < 0, turboBtn = !!Arsenal.mods.turbo && me.car >= 0;
+    const hk = (heroBtn ? 1 : 0) + (Hero.active ? 2 : 0) + (turboBtn ? 4 : 0) + (Mods.on('turbo') ? 8 : 0) + (IS_TOUCH ? 0 : 16);
+    if (hk !== this._hk) {
+      this._hk = hk;
+      const hh = $('hero-hud');
+      if (!IS_TOUCH && (heroBtn || turboBtn)) {
+        hh.textContent = turboBtn ? 'T — супер-скорость ' + (Mods.on('turbo') ? 'ВКЛ' : 'выкл') : Hero.active ? 'Супергерой: Пробел (держать) — полёт · R — удар · H — обычный вид' : 'H — превратиться в супергероя';
+        hh.classList.remove('hidden');
+      } else hh.classList.add('hidden');
+      if (IS_TOUCH) {
+        $('btn-hero').classList.toggle('hidden', !heroBtn);
+        $('btn-hero').classList.toggle('on', Hero.active);
+        $('btn-hero').textContent = Hero.active ? 'ОБЫЧН.' : 'ГЕРОЙ';
+        $('btn-slam').classList.toggle('hidden', !(heroBtn && Hero.active));
+        $('btn-turbo').classList.toggle('hidden', !turboBtn);
+        $('btn-turbo').classList.toggle('on', Mods.on('turbo'));
+      }
+    }
     if (IS_TOUCH) {
       $('btn-fire').classList.toggle('hidden', !armed);
       $('btn-jump').classList.toggle('hidden', me.car >= 0);
@@ -6129,7 +6333,7 @@ const Health = {
   },
   // упал с высоты: чем быстрее летел вниз, тем больнее
   fall(vy) {
-    if (Mods.on('hero') || Mods.on('moon') || vy > -14) return;
+    if (Hero.active || Mods.on('moon') || vy > -14) return;
     this.add(-Math.round((-vy - 14) * 7), 'Ой! Больно приземлился');
   },
   faint() {
@@ -6260,7 +6464,7 @@ const Wardrobe = {
       html += '<div class="wr-row"><b>Борода</b>' + seg('beard', [[0, 'Нет'], [1, 'Есть']], l.beard ? 1 : 0) + '</div>';
     } else {
       const cat = this.tab, slot = this.slot(cat);
-      const items = Object.values(CLOTHES).filter((c) => c.cat === cat && (shop || this.owned.has(c.id)));
+      const items = Object.values(CLOTHES).filter((c) => c.cat === cat && !c.hidden && (shop || this.owned.has(c.id)));
       if (!shop && (cat === 'hat' || cat === 'acc')) html += '<div class="wr-item"><span class="wr-dot" style="background:transparent"></span><div><b>Ничего</b></div>' + (l[slot] ? '<button class="ars-btn" data-off="' + slot + '">Снять</button>' : '<button class="ars-btn sel" disabled>Надето</button>') + '</div>';
       for (const it of items) {
         const on = l[slot] === it.id || (cat === 'top' && l.top === it.id);
@@ -6633,6 +6837,7 @@ function initThree() {
   Police.init(scene);
   Nav.init(scene);
   Weapons.init(scene);
+  Hero.init(scene);
   Bldg.init(scene);
   Heist.load();
   Stats.load();
@@ -6676,6 +6881,7 @@ function startGame() {
   me.ry = Math.atan2(me.x, me.z);       // лицом к магазину, камера — со стороны улицы
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   scene.remove(me.char);
+  Hero.active = false; Hero.slamming = false;
   me.char = makeCharacter('p' + me.slot, Outfit.myLook(me.slot));
   scene.add(me.char);
   Weapons.attachGun(me.char);       // ствол в правой руке
@@ -6765,7 +6971,11 @@ function loop() {
       p.char.position.set(p.x, p.y, p.z);
       p.char.rotation.y = p.ry;
       p.phase += dt * p.spd * 2.2;
-      animateCharacter(p.char, p.phase, p.spd / 4, false);
+      const pAir = !inCar && p.y - groundHeight(p.x, p.z) > 0.6;           // в воздухе — прыжок или полёт
+      const pFly = pAir && p.y - groundHeight(p.x, p.z) > 1.8 && !!p.char.userData.cape;
+      p.char.userData.fly = pFly;
+      p.char.rotation.x += ((pFly && p.spd > 3 ? 1.2 : 0) - p.char.rotation.x) * Math.min(1, dt * 5);
+      animateCharacter(p.char, p.phase, p.spd / 4, pAir);
       const at = inCar ? cars[p.car] : p;
       p.tag.position.set(at.x, (inCar ? at.y + 2.4 : p.y + 2.3), at.z);
     }
@@ -6777,8 +6987,9 @@ function loop() {
     Heist.update(dt);
     Police.update(dt);
     RemotePolice.update(dt);
-    // оружие: стрельба, трассеры, эффекты
+    // оружие: стрельба, трассеры, эффекты; супергерой: удар и волны
     Weapons.update(dt, ctl);
+    Hero.update(dt);
     // двери домов: стрелка над ближайшей; уборка интерьера после выхода
     Bldg.update(dt);
     // доставки, навигатор, статистика, здоровье
