@@ -9,7 +9,7 @@
 <title>City Drive</title>
 <!--
   ================================================================
-  CITY DRIVE — 3D-город с открытым миром, до 4 игроков.
+  CITY DRIVE — 3D-мегаполис с открытым миром, до 4 игроков.
   Весь проект — этот один файл: стили, разметка и код.
 
   Мультиплеер без своего сервера:
@@ -17,15 +17,19 @@
     публичный сервер PeerJS нужен только чтобы игроки «нашли» друг друга.
   - Один игрок — хост (создаёт комнату). Остальные подключаются к нему.
     Хост собирает позиции всех игроков и машин и рассылает их всем.
+  - NPC (пешеходы и машины-боты) у каждого игрока свои, локальные:
+    это экономит сеть и батарею телефона.
 
   Разделы кода (ищи по номерам):
-   1. Настройки           8. Управление (клавиатура, мышь, сенсор)
-   2. Город: размеры      9. Ходьба и езда
-   3. Текстуры           10. Камера
-   4. Постройка города   11. Сеть (PeerJS)
-   5. Модели             12. Интерфейс, миникарта
-   6. Столкновения       13. Звук
-   7. Состояние игры     14. Запуск и главный цикл
+   1. Настройки              10. Ходьба и езда
+   2. Город: сетка улиц      11. Магазины: вход и выход
+   3. Текстуры               12. Камера
+   4. Постройка города       13. Сеть (PeerJS)
+   5. Магазины и интерьеры   14. Интерфейс, миникарта
+   6. Модели                 15. Звук
+   7. Столкновения           16. Запуск и главный цикл
+   8. NPC: пешеходы и машины-боты
+   9. Состояние и управление
   ================================================================
 -->
 <style>
@@ -34,7 +38,7 @@
     --bg: #1b2430;
     --panel: rgba(16, 22, 30, 0.72);
     --card: rgba(20, 27, 37, 0.95);
-    --accent: #ffb000;
+    --accent: #ffc21a;
     --text: #f3f5f7;
     --muted: #9aa6b2;
     --danger: #ff5a5a;
@@ -71,12 +75,18 @@
   #players div { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
   #players i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
   #players span.car { color: var(--muted); font-size: 11px; }
+  #fps { color: var(--muted); font-size: 11px; margin-top: 2px; }
   #minimap {
     position: absolute;
     top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
     width: 150px; height: 150px;
-    border-radius: 12px; border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 50%; border: 3px solid rgba(255,255,255,0.3);
     box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  #place {
+    position: absolute;
+    top: calc(max(10px, env(safe-area-inset-top)) + 158px); right: max(10px, env(safe-area-inset-right));
+    width: 150px; text-align: center; font-size: 12px; font-weight: 700;
   }
   #speedo {
     position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
@@ -98,14 +108,14 @@
   #toast {
     position: absolute; left: 50%; top: 22%;
     transform: translateX(-50%);
-    font-size: 15px; font-weight: 700;
+    font-size: 15px; font-weight: 700; text-align: center;
     opacity: 0; transition: opacity 0.3s;
   }
   #toast.show { opacity: 1; }
   #lock-hint {
     position: absolute; left: 50%; top: 50%;
     transform: translate(-50%, -50%);
-    font-size: 14px; color: var(--text);
+    font-size: 14px;
   }
 
   /* ---------- Сенсорные кнопки (справа) ---------- */
@@ -119,7 +129,7 @@
     color: #fff; font-weight: 800; font-size: 13px; letter-spacing: 1px;
     touch-action: none;
   }
-  .tbtn.down { background: rgba(255,176,0,0.55); }
+  .tbtn.down { background: rgba(255,194,26,0.55); }
   #btn-gas    { width: 86px; height: 86px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); background: rgba(79,208,138,0.35); }
   #btn-brake  { width: 70px; height: 70px; right: calc(124px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); background: rgba(255,90,90,0.35); }
   #btn-action { width: 70px; height: 70px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(130px + env(safe-area-inset-bottom)); }
@@ -128,7 +138,7 @@
   /* ---------- Меню ---------- */
   .overlay {
     position: fixed; inset: 0; display: flex; padding: 12px; overflow-y: auto;
-    background: radial-gradient(ellipse at center, rgba(15,20,28,0.55), rgba(8,10,14,0.92));
+    background: radial-gradient(ellipse at center, rgba(15,20,28,0.5), rgba(8,10,14,0.9));
   }
   .card {
     margin: auto; width: 100%; max-width: 390px;
@@ -172,6 +182,7 @@
     input { padding: 8px; }
     .help { display: none; }
     #minimap { width: 110px; height: 110px; }
+    #place { top: calc(max(10px, env(safe-area-inset-top)) + 118px); width: 110px; }
   }
 </style>
 </head>
@@ -184,8 +195,10 @@
   <div id="info" class="panel">
     <div id="room-line"></div>
     <div id="players"></div>
+    <div id="fps"></div>
   </div>
   <canvas id="minimap" width="300" height="300"></canvas>
+  <div id="place" class="panel hidden"></div>
   <div id="speedo" class="panel hidden"><div id="speed-value">0</div><small>КМ/Ч</small></div>
   <div id="prompt" class="panel hidden"></div>
   <div id="toast" class="panel"></div>
@@ -204,7 +217,7 @@
 <div id="menu" class="overlay">
   <div class="card">
     <h1>CITY <span>DRIVE</span></h1>
-    <div class="tag">ОТКРЫТЫЙ ГОРОД · ДО 4 ИГРОКОВ</div>
+    <div class="tag">МЕГАПОЛИС · ДО 4 ИГРОКОВ</div>
 
     <label for="name-input">Твоё имя</label>
     <input id="name-input" maxlength="12" placeholder="Игрок" autocomplete="off" spellcheck="false">
@@ -217,9 +230,9 @@
 
     <div id="status"></div>
     <div class="help">
-      Телефон: джойстик слева — ходьба и руль, кнопки справа — газ, тормоз, сесть/выйти.
+      Телефон: джойстик слева — ходьба и руль, кнопки справа — газ, тормоз, сесть/выйти, войти в магазин.
       Проведи пальцем по правой части экрана, чтобы повернуть камеру.<br>
-      ПК: WASD — движение, мышь — камера, Shift — бег, Пробел — прыжок / ручник, E — сесть/выйти.
+      ПК: WASD — движение, мышь — камера, Shift — бег, Пробел — прыжок / ручник, E — действие.
     </div>
   </div>
 </div>
@@ -236,41 +249,68 @@
 /* ================================================================
  * 1. НАСТРОЙКИ — меняй здесь
  * ================================================================ */
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
 const CONFIG = {
-  // Город
-  BLOCKS: 6,            // кварталов по одной стороне (6×6)
-  BLOCK: 36,            // размер квартала (м)
-  ROAD: 14,             // ширина дороги (м)
+  // ---- Город в стиле Нью-Йорка: длинные кварталы, авеню идут вдоль Z, улицы — вдоль X ----
+  BLOCKS_X: 6,          // кварталов поперёк (между авеню)
+  BLOCKS_Z: 12,         // кварталов вдоль (между улицами)
+  BLOCK_X: 60,          // длина квартала (м)
+  BLOCK_Z: 28,          // ширина квартала (м)
+  AVENUE: 16,           // ширина авеню (4 полосы)
+  STREET: 12,           // ширина улицы (2 полосы)
   SIDEWALK: 3,          // ширина тротуара
   SIDEWALK_H: 0.15,     // высота бордюра
   MARGIN: 30,           // полоса травы вокруг города
   SEED: 20261129,       // «зерно» генерации — у всех игроков одинаковый город
+  PARKS: [[2, 2], [3, 2], [2, 3], [3, 3]],   // кварталы-парки [bx, bz]
 
-  // Пешеход
+  // ---- Пешеход ----
   WALK_SPEED: 4.5,
   RUN_SPEED: 8,
   JUMP_SPEED: 5.5,
   GRAVITY: 18,
   PLAYER_R: 0.4,
 
-  // Машина (простая аркадная физика)
+  // ---- Машина игрока (простая аркадная физика) ----
   CAR: {
-    maxSpeed: 30,       // м/с (≈108 км/ч)
+    maxSpeed: 32,       // м/с (≈115 км/ч)
     reverseMax: 8,
-    accel: 9,           // разгон
-    brake: 20,          // торможение
-    drag: 0.35,         // сопротивление воздуха
-    roll: 2,            // качение (машина сама замедляется без газа)
+    accel: 9,
+    brake: 20,
+    drag: 0.35,
+    roll: 2,
     handbrake: 22,
-    maxSteer: 0.55,     // максимальный угол руля (рад)
-    wheelBase: 2.6,     // колёсная база — чем меньше, тем резче поворот
+    maxSteer: 0.55,
+    wheelBase: 2.6,
   },
-  CARS_COUNT: 16,
-  ENTER_DIST: 3.5,      // с какого расстояния можно сесть в машину
+  CARS_COUNT: 18,       // машин, в которые можно сесть
+  ENTER_DIST: 3.5,
 
-  // Сеть
+  // ---- NPC (на телефоне меньше — ради FPS) ----
+  NPC: {
+    PEDS: IS_TOUCH ? 12 : 26,       // пешеходов одновременно
+    TRAFFIC: IS_TOUCH ? 6 : 12,     // машин-ботов одновременно
+    PED_RADIUS: 110,                // NPC живут только в этом радиусе от игрока
+    TRAFFIC_RADIUS: 170,
+    TRAFFIC_SPEED: 9,               // крейсерская скорость ботов (м/с ≈ 32 км/ч)
+    AVENUE_LANE: 3.5,               // смещение полосы движения от центра авеню
+    STREET_LANE: 2.2,               // ... от центра улицы
+  },
+
+  // ---- Магазины: квартал [bx, bz], сторона входа (-1 — юг, +1 — север), название, цвет ----
+  SHOPS: [
+    { block: [3, 6], side: -1, name: 'Кофейня',     color: '#8b5a2b' },
+    { block: [2, 6], side: -1, name: 'Пицца',       color: '#d33b2c' },
+    { block: [3, 5], side: 1,  name: 'Продукты',    color: '#2e9e5b' },
+    { block: [2, 5], side: 1,  name: 'Одежда',      color: '#7a4fb3' },
+    { block: [4, 6], side: -1, name: 'Электроника', color: '#2774c9' },
+    { block: [1, 5], side: 1,  name: 'Книги',       color: '#c98a1b' },
+  ],
+
+  // ---- Сеть ----
   MAX_PLAYERS: 4,
-  NET_RATE: 15,         // отправок в секунду
+  NET_RATE: 15,
   ROOM_PREFIX: 'citydrive-room-',
   CODE_LENGTH: 5,
   CODE_CHARS: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
@@ -282,35 +322,47 @@ const CONFIG = {
   PLAYER_COLORS: ['#3fa7ff', '#ff5a5a', '#4fd08a', '#ffb000'],
 };
 
-const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-
 /* ================================================================
- * 2. ГОРОД: РАЗМЕРЫ И ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
- * Город — сетка: дорога, квартал, дорога, квартал, ..., дорога.
+ * 2. ГОРОД: СЕТКА УЛИЦ
+ * По X: авеню, квартал, авеню, квартал, ..., авеню.
+ * По Z: улица, квартал, улица, ..., улица.
+ * Перекрёсток (i, k) — пересечение авеню i и улицы k.
  * ================================================================ */
-const N = CONFIG.BLOCKS;
-const CELL = CONFIG.BLOCK + CONFIG.ROAD;          // квартал + дорога
-const CITY = N * CELL + CONFIG.ROAD;              // весь город вместе с крайними дорогами
-const HALF = CITY / 2;
-const ORIGIN = -HALF;                             // левый/верхний край города
-const WORLD_HALF = HALF + CONFIG.MARGIN;          // граница мира (дальше не пройти)
+const NX = CONFIG.BLOCKS_X, NZ = CONFIG.BLOCKS_Z;
+const CELL_X = CONFIG.BLOCK_X + CONFIG.AVENUE;
+const CELL_Z = CONFIG.BLOCK_Z + CONFIG.STREET;
+const CITY_X = NX * CELL_X + CONFIG.AVENUE;
+const CITY_Z = NZ * CELL_Z + CONFIG.STREET;
+const ORIGIN_X = -CITY_X / 2, ORIGIN_Z = -CITY_Z / 2;
+const WORLD_X = CITY_X / 2 + CONFIG.MARGIN;   // граница мира по X (дальше не пройти)
+const WORLD_Z = CITY_Z / 2 + CONFIG.MARGIN;
 
-const roadStart = (i) => ORIGIN + i * CELL;                      // дорога i: [roadStart, +ROAD]
-const blockStart = (j) => ORIGIN + j * CELL + CONFIG.ROAD;       // квартал j: [blockStart, +BLOCK]
+const avenueStart = (i) => ORIGIN_X + i * CELL_X;                       // авеню i: [start, +AVENUE]
+const streetStart = (k) => ORIGIN_Z + k * CELL_Z;                       // улица k: [start, +STREET]
+const blockStartX = (b) => ORIGIN_X + b * CELL_X + CONFIG.AVENUE;       // квартал по X
+const blockStartZ = (b) => ORIGIN_Z + b * CELL_Z + CONFIG.STREET;       // квартал по Z
+const nodeX = (i) => avenueStart(i) + CONFIG.AVENUE / 2;                // центр перекрёстка
+const nodeZ = (k) => streetStart(k) + CONFIG.STREET / 2;
 
-// Номер квартала по координате или -1, если это дорога / за городом
-function blockIndex(v) {
-  const m = v - ORIGIN;
-  if (m < 0 || m > CITY) return -1;
-  const j = Math.floor(m / CELL);
-  return (m - j * CELL >= CONFIG.ROAD && j < N) ? j : -1;
+function blockIndexX(x) {
+  const m = x - ORIGIN_X;
+  if (m < 0 || m > CITY_X) return -1;
+  const b = Math.floor(m / CELL_X);
+  return (m - b * CELL_X >= CONFIG.AVENUE && b < NX) ? b : -1;
+}
+function blockIndexZ(z) {
+  const m = z - ORIGIN_Z;
+  if (m < 0 || m > CITY_Z) return -1;
+  const b = Math.floor(m / CELL_Z);
+  return (m - b * CELL_Z >= CONFIG.STREET && b < NZ) ? b : -1;
 }
 // Высота земли: на кварталах (тротуары) чуть выше, на дорогах 0
 function groundHeight(x, z) {
-  return (blockIndex(x) >= 0 && blockIndex(z) >= 0) ? CONFIG.SIDEWALK_H : 0;
+  return (blockIndexX(x) >= 0 && blockIndexZ(z) >= 0) ? CONFIG.SIDEWALK_H : 0;
 }
+const isPark = (bx, bz) => CONFIG.PARKS.some(([a, b]) => a === bx && b === bz);
 
-// Детерминированный генератор случайных чисел: одно и то же «зерно» → один и тот же город
+// Детерминированный генератор случайных чисел: одно «зерно» → один и тот же город у всех
 function makeRandom(seed) {
   let a = seed >>> 0;
   return function () {
@@ -323,6 +375,7 @@ function makeRandom(seed) {
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 /* ================================================================
  * 3. ТЕКСТУРЫ (рисуются кодом, файлы не нужны)
@@ -344,55 +397,84 @@ function toTexture(canvas) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.encoding = THREE.sRGBEncoding;
-  t.anisotropy = 8;
+  t.anisotropy = IS_TOUCH ? 4 : 8;
   return t;
 }
 
-// Фасад: 2×2 окна на 6×6 м (стена светлая — цвет здания задаётся отдельно)
+// Кирпичный/каменный фасад: 2×2 окна на 6×6 м (цвет здания — через цвет вершин)
 function texFacade() {
   const c = makeCanvas(256), g = c.getContext('2d');
   g.fillStyle = '#ece8e1'; g.fillRect(0, 0, 256, 256);
   for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) {
-    const x = k * 128 + 26, y = r * 128 + 26, w = 76, h = 74;
+    const x = k * 128 + 30, y = r * 128 + 24, w = 68, h = 80;
     const grad = g.createLinearGradient(x, y, x + w, y + h);
-    grad.addColorStop(0, '#5f86a8'); grad.addColorStop(0.5, '#9cc0db'); grad.addColorStop(1, '#41637f');
+    grad.addColorStop(0, '#4f6f8c'); grad.addColorStop(0.55, '#9dbcd6'); grad.addColorStop(1, '#3a5671');
     g.fillStyle = grad; g.fillRect(x, y, w, h);
-    g.strokeStyle = '#3a3f46'; g.lineWidth = 4; g.strokeRect(x, y, w, h);
-    g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); g.stroke();
-    g.fillStyle = '#c9c3b8'; g.fillRect(x - 6, y + h + 2, w + 12, 7); // подоконник
+    g.strokeStyle = '#2f343b'; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+    g.beginPath(); g.moveTo(x, y + h * 0.45); g.lineTo(x + w, y + h * 0.45); g.stroke();
+    g.fillStyle = '#d2cbbf'; g.fillRect(x - 5, y + h + 2, w + 10, 6);   // подоконник
+    g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(x - 6, y - 8, w + 12, 6); // перемычка
   }
   addNoise(g, 256, 256, 10);
   return toTexture(c);
 }
-// Дорога: 14 м поперёк × 14 м вдоль, пунктир по центру, сплошные у края
-function texRoad() {
+// Стеклянный небоскрёб: сетка панелей 4×4 на 8×8 м
+function texGlass() {
   const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#3d4045'; g.fillRect(0, 0, 256, 256);
-  addNoise(g, 256, 256, 18);
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#7f9fbd'); grad.addColorStop(0.5, '#c4d8e8'); grad.addColorStop(1, '#6d8eac');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    g.fillStyle = `rgba(${Math.random() < 0.3 ? '255,255,255' : '20,40,60'},${0.05 + Math.random() * 0.12})`;
+    g.fillRect(x * 64, y * 64, 64, 64);
+  }
+  g.strokeStyle = '#3c4a57'; g.lineWidth = 4;
+  for (let i = 0; i <= 256; i += 64) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  }
+  return toTexture(c);
+}
+// Авеню: 16 м поперёк, двойная жёлтая по центру, пунктир между полосами
+function texAvenue() {
+  const c = makeCanvas(256), g = c.getContext('2d');
+  g.fillStyle = '#3b3e43'; g.fillRect(0, 0, 256, 256);
+  addNoise(g, 256, 256, 16);
+  g.fillStyle = '#f2c230'; g.fillRect(122, 0, 4, 256); g.fillRect(130, 0, 4, 256);
   g.fillStyle = '#e8e8e0';
-  for (let y = 0; y < 256; y += 128) g.fillRect(125, y + 20, 6, 60);   // пунктир
-  g.fillRect(14, 0, 4, 256); g.fillRect(238, 0, 4, 256);                // края
+  for (let y = 0; y < 256; y += 128) { g.fillRect(62, y + 20, 4, 60); g.fillRect(190, y + 20, 4, 60); }
+  g.fillRect(8, 0, 3, 256); g.fillRect(245, 0, 3, 256);
+  return toTexture(c);
+}
+// Улица: 12 м поперёк, пунктир по центру
+function texStreet() {
+  const c = makeCanvas(256), g = c.getContext('2d');
+  g.fillStyle = '#3e4146'; g.fillRect(0, 0, 256, 256);
+  addNoise(g, 256, 256, 16);
+  g.fillStyle = '#e8e8e0';
+  for (let y = 0; y < 256; y += 128) g.fillRect(126, y + 24, 5, 56);
+  g.fillRect(10, 0, 3, 256); g.fillRect(243, 0, 3, 256);
   return toTexture(c);
 }
 // Перекрёсток с «зеброй» на каждой стороне
 function texCrossing() {
   const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#3d4045'; g.fillRect(0, 0, 256, 256);
-  addNoise(g, 256, 256, 18);
+  g.fillStyle = '#3c3f44'; g.fillRect(0, 0, 256, 256);
+  addNoise(g, 256, 256, 16);
   g.fillStyle = '#e8e8e0';
   for (let i = 0; i < 9; i++) {
     const p = 26 + i * 24;
-    g.fillRect(p, 2, 11, 44); g.fillRect(p, 210, 11, 44);   // зебра сверху и снизу
-    g.fillRect(2, p, 44, 11); g.fillRect(210, p, 44, 11);   // слева и справа
+    g.fillRect(p, 2, 11, 40); g.fillRect(p, 214, 11, 40);
+    g.fillRect(2, p, 40, 11); g.fillRect(214, p, 40, 11);
   }
   return toTexture(c);
 }
 // Тротуарная плитка 4×4 м
 function texSidewalk() {
   const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#b9b5ad'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#b5b1a9'; g.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-    const v = 175 + Math.random() * 20 | 0;
+    const v = 172 + Math.random() * 20 | 0;
     g.fillStyle = `rgb(${v},${v - 3},${v - 9})`;
     g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
   }
@@ -401,24 +483,48 @@ function texSidewalk() {
 }
 function texGrass() {
   const c = makeCanvas(256), g = c.getContext('2d');
-  g.fillStyle = '#5d8f3e'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#5b8d3d'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1800; i++) {
     g.fillStyle = Math.random() < 0.5 ? 'rgba(40,80,25,0.35)' : 'rgba(140,190,90,0.3)';
     g.fillRect(Math.random() * 256, Math.random() * 256, 2, 3);
   }
   return toTexture(c);
 }
+// Деревянный пол для магазинов
+function texWood() {
+  const c = makeCanvas(256), g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) {
+    const v = 150 + Math.random() * 30 | 0;
+    g.fillStyle = `rgb(${v},${(v * 0.7) | 0},${(v * 0.45) | 0})`;
+    g.fillRect(0, i * 32, 256, 32);
+    g.fillStyle = 'rgba(60,35,15,0.6)'; g.fillRect(0, i * 32, 256, 2);
+    g.fillRect(((i * 97) % 256), i * 32, 2, 32);
+  }
+  addNoise(g, 256, 256, 14);
+  return toTexture(c);
+}
+// Вывеска с текстом
+function texSign(text, color) {
+  const c = makeCanvas(512, 112), g = c.getContext('2d');
+  g.fillStyle = color; g.fillRect(0, 0, 512, 112);
+  g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 6; g.strokeRect(6, 6, 500, 100);
+  g.fillStyle = '#fff'; g.font = '900 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text.toUpperCase(), 256, 60, 470);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  return t;
+}
 
 /* ================================================================
  * 4. ПОСТРОЙКА ГОРОДА
- * Чтобы телефон не тормозил, все дома (и все дороги) склеиваются
- * в одну геометрию — так видеокарте нужно меньше вызовов отрисовки.
+ * Ради FPS на телефоне все дома склеиваются в ДВЕ геометрии (камень
+ * и стекло), все дороги — в одну и т.д. Видеокарте так нужно в разы
+ * меньше «вызовов отрисовки».
  * ================================================================ */
 
 // Сборщик геометрии: складывает много кусков в один BufferGeometry
 class GeoBuilder {
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; }
-  // geo — любая геометрия; colorOf(normalY) возвращает цвет вершины; uvOf(face, u, v) меняет UV
+  // geo — любая геометрия; color — цвет или функция(normalY); uvOf(face, u, v) меняет UV
   add(geo, color, uvOf) {
     const p = geo.attributes.position, n = geo.attributes.normal, u = geo.attributes.uv;
     const base = this.pos.length / 3;
@@ -435,8 +541,7 @@ class GeoBuilder {
   // Прямоугольник на земле с явными UV в 4 углах
   addQuad(x0, z0, x1, z1, y, uvs) {
     const base = this.pos.length / 3;
-    const pts = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
-    pts.forEach(([x, z], k) => {
+    [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].forEach(([x, z], k) => {
       this.pos.push(x, y, z); this.nor.push(0, 1, 0);
       this.uv.push(uvs[k][0], uvs[k][1]); this.col.push(1, 1, 1);
     });
@@ -455,105 +560,173 @@ class GeoBuilder {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
-const BOXES = [];       // препятствия {minX, maxX, minZ, maxZ, h} — дома, стены, деревья
-const CAR_SPAWNS = [];  // стартовые места машин
+const BOXES = [];         // препятствия {minX, maxX, minZ, maxZ, h}
+const CAR_SPAWNS = [];    // стартовые места машин
 const MAP_BUILDINGS = []; // для миникарты
+const SHOPS = [];         // готовые магазины (см. раздел 5)
 
-// Коробка с UV в «метрах»: scale — сколько метров на один повтор текстуры
 function boxGeo(cx, cy, cz, w, h, d) {
   const g = new THREE.BoxGeometry(w, h, d);
   g.translate(cx, cy, cz);
   return g;
 }
-// UV граней коробки: порядок граней +X, -X, +Y, -Y, +Z, -Z
+// UV граней коробки в «метрах»: порядок граней +X, -X, +Y, -Y, +Z, -Z
 function worldUV(w, h, d, scale) {
   const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   return (face, u, v) => [u * size[face][0] / scale, v * size[face][1] / scale];
 }
+// UV для фасада: окна на стенах, крыша — однотонная (точка «стены» текстуры)
+function facadeUV(w, h, d, scale) {
+  const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  return (face, u, v) => (face === 2 || face === 3) ? [0.02, 0.02] : [u * size[face][0] / scale, v * size[face][1] / scale];
+}
+
+// «Деловые центры»: чем ближе к ним, тем выше дома (как Мидтаун и Даунтаун)
+function heightFactor(x, z) {
+  const g = (cx, cz, r) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (2 * r * r));
+  return Math.max(g(0, -120, 115), g(40, 175, 85) * 0.95, g(-60, 40, 60) * 0.5);
+}
+
+const STONE = ['#b5694a', '#8f4c3b', '#d6c4a2', '#c4ad88', '#a8a39b', '#e2d6c0', '#7e5b49', '#c98f6a'].map((c) => new THREE.Color(c));
+const GLASS = ['#a9c0d6', '#8eaac2', '#b6c6cc', '#9db8b2', '#c4cad4', '#7f97b0'].map((c) => new THREE.Color(c));
+
+// Здание: низкое — одна коробка (иногда с водонапорной башней на крыше),
+// высокое — небоскрёб из 2–3 ярусов с уступами и шпилем
+function addBuilding(stone, glass, cx, cz, w, d, h, rnd) {
+  const SH = CONFIG.SIDEWALK_H;
+  const isGlass = h > 45 && rnd() < 0.65;
+  const builder = isGlass ? glass : stone;
+  const color = (isGlass ? GLASS : STONE)[(rnd() * (isGlass ? GLASS.length : STONE.length)) | 0];
+  const roof = color.clone().multiplyScalar(0.55);
+  const scale = isGlass ? 8 : 6;
+  const tierBox = (y0, tw, th, td) => {
+    builder.add(boxGeo(cx, y0 + th / 2, cz, tw, th, td), (ny) => (ny > 0.5 ? roof : color), facadeUV(tw, th, td, scale));
+  };
+
+  if (h <= 45) {
+    tierBox(SH, w, h, d);
+    if (h < 32 && rnd() < 0.45) {
+      // водонапорная башня — узнаваемая деталь нью-йоркских крыш
+      const tx = cx + (rnd() - 0.5) * (w - 4), tz = cz + (rnd() - 0.5) * (d - 4), y = SH + h;
+      const wood = new THREE.Color('#6e4b33');
+      const legs = new THREE.CylinderGeometry(1.3, 1.3, 2, 6); legs.translate(tx, y + 1, tz);
+      const tank = new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10); tank.translate(tx, y + 3.2, tz);
+      const cap = new THREE.ConeGeometry(1.35, 1.2, 10); cap.translate(tx, y + 5, tz);
+      stone.add(legs, roof, () => [0.02, 0.02]);
+      stone.add(tank, wood, () => [0.02, 0.02]);
+      stone.add(cap, wood.clone().multiplyScalar(0.7), () => [0.02, 0.02]);
+    } else if (rnd() < 0.6) {
+      stone.add(boxGeo(cx + (rnd() - 0.5) * (w - 4), SH + h + 0.7, cz + (rnd() - 0.5) * (d - 4), 2.5, 1.4, 2), roof, () => [0.02, 0.02]);
+    }
+  } else {
+    // ярусы с уступами
+    const h1 = 10 + rnd() * 12;
+    stone.add(boxGeo(cx, SH + h1 / 2, cz, w, h1, d), (ny) => (ny > 0.5 ? roof : color), facadeUV(w, h1, d, 6));
+    const h2 = h * (0.55 + rnd() * 0.2);
+    tierBox(SH + h1, w * 0.86, h2 - h1, d * 0.86);
+    tierBox(SH + h2, w * 0.66, h - h2, d * 0.66);
+    if (h > 110) {
+      const sp = boxGeo(cx, SH + h + h * 0.07, cz, 0.7, h * 0.14, 0.7);
+      glass.add(sp, new THREE.Color('#d9dde2'), () => [0.02, 0.02]);
+    }
+  }
+  BOXES.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: h + SH });
+  MAP_BUILDINGS.push([cx - w / 2, cz - d / 2, w, d, h]);
+}
 
 function buildCity(scene) {
   const rnd = makeRandom(CONFIG.SEED);
-  const R = CONFIG.ROAD, B = CONFIG.BLOCK, SW = CONFIG.SIDEWALK, SH = CONFIG.SIDEWALK_H;
+  const AV = CONFIG.AVENUE, ST = CONFIG.STREET, BX = CONFIG.BLOCK_X, BZ = CONFIG.BLOCK_Z;
+  const SW = CONFIG.SIDEWALK, SH = CONFIG.SIDEWALK_H;
 
-  // ---- Трава вокруг ----
+  // ---- Трава ----
   const grassTex = texGrass();
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(WORLD_HALF * 2 + 200, WORLD_HALF * 2 + 200),
-    new THREE.MeshLambertMaterial({ map: grassTex })
-  );
-  grassTex.repeat.set((WORLD_HALF * 2 + 200) / 6, (WORLD_HALF * 2 + 200) / 6);
+  const gsize = Math.max(WORLD_X, WORLD_Z) * 2 + 300;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gsize, gsize), new THREE.MeshLambertMaterial({ map: grassTex }));
+  grassTex.repeat.set(gsize / 6, gsize / 6);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // ---- Дороги и перекрёстки ----
-  const roads = new GeoBuilder(), crossings = new GeoBuilder();
-  for (let i = 0; i <= N; i++) {
-    const a = roadStart(i);
-    for (let j = 0; j < N; j++) {
-      const b = blockStart(j), L = B / R;
-      // дорога вдоль Z (вертикальная на карте)
-      roads.addQuad(a, b, a + R, b + B, 0.01, [[0, 0], [1, 0], [0, L], [1, L]]);
-      // дорога вдоль X
-      roads.addQuad(b, a, b + B, a + R, 0.01, [[0, 0], [0, L], [1, 0], [1, L]]);
-    }
-    for (let k = 0; k <= N; k++) {
-      const c = roadStart(k);
-      crossings.addQuad(a, c, a + R, c + R, 0.012, [[0, 0], [1, 0], [0, 1], [1, 1]]);
+  // ---- Дороги: авеню (вдоль Z), улицы (вдоль X), перекрёстки ----
+  const avenues = new GeoBuilder(), streets = new GeoBuilder(), crossings = new GeoBuilder();
+  for (let i = 0; i <= NX; i++) {
+    const x = avenueStart(i);
+    for (let b = 0; b < NZ; b++) {
+      const z = blockStartZ(b), L = BZ / AV;
+      avenues.addQuad(x, z, x + AV, z + BZ, 0.01, [[0, 0], [1, 0], [0, L], [1, L]]);
     }
   }
-  const roadMesh = new THREE.Mesh(roads.build(), new THREE.MeshLambertMaterial({ map: texRoad() }));
-  const crossMesh = new THREE.Mesh(crossings.build(), new THREE.MeshLambertMaterial({ map: texCrossing() }));
-  roadMesh.receiveShadow = crossMesh.receiveShadow = true;
-  scene.add(roadMesh, crossMesh);
+  for (let k = 0; k <= NZ; k++) {
+    const z = streetStart(k);
+    for (let b = 0; b < NX; b++) {
+      const x = blockStartX(b), L = BX / ST;
+      streets.addQuad(x, z, x + BX, z + ST, 0.01, [[0, 0], [0, L], [1, 0], [1, L]]);
+    }
+    for (let i = 0; i <= NX; i++) crossings.addQuad(avenueStart(i), z, avenueStart(i) + AV, z + ST, 0.012, [[0, 0], [1, 0], [0, 1], [1, 1]]);
+  }
+  [[avenues, texAvenue()], [streets, texStreet()], [crossings, texCrossing()]].forEach(([b, t]) => {
+    const m = new THREE.Mesh(b.build(), new THREE.MeshLambertMaterial({ map: t }));
+    m.receiveShadow = true;
+    scene.add(m);
+  });
 
   // ---- Кварталы ----
-  const slabs = new GeoBuilder();     // приподнятые тротуары
-  const parks = new GeoBuilder();     // газоны в парках
-  const houses = new GeoBuilder();    // все дома одной геометрией
+  const slabs = new GeoBuilder(), parks = new GeoBuilder(), stone = new GeoBuilder(), glass = new GeoBuilder();
   const treePos = [], lampPos = [];
-  const PALETTE = ['#d9c7a7', '#c9cdd2', '#b5654a', '#a9c1d1', '#e6dcc3', '#c98b5e', '#9aa39b', '#d7b48a'].map((c) => new THREE.Color(c));
 
-  for (let bj = 0; bj < N; bj++) {
-    for (let bi = 0; bi < N; bi++) {
-      const x0 = blockStart(bi), z0 = blockStart(bj);
-      const cx = x0 + B / 2, cz = z0 + B / 2;
-      slabs.add(boxGeo(cx, SH / 2, cz, B, SH, B), WHITE, worldUV(B, SH, B, 4));
+  for (let bz = 0; bz < NZ; bz++) {
+    for (let bx = 0; bx < NX; bx++) {
+      const x0 = blockStartX(bx), z0 = blockStartZ(bz);
+      const cx = x0 + BX / 2, cz = z0 + BZ / 2;
+      slabs.add(boxGeo(cx, SH / 2, cz, BX, SH, BZ), WHITE, worldUV(BX, SH, BZ, 4));
 
-      // фонари по углам квартала
-      lampPos.push([x0 + 1, z0 + 1], [x0 + B - 1, z0 + 1], [x0 + 1, z0 + B - 1], [x0 + B - 1, z0 + B - 1]);
-      // деревья вдоль тротуара (не на углах)
-      for (const t of [0.33, 0.66]) {
-        if (rnd() < 0.6) treePos.push([x0 + B * t, z0 + 1.5]);
-        if (rnd() < 0.6) treePos.push([x0 + B * t, z0 + B - 1.5]);
-        if (rnd() < 0.6) treePos.push([x0 + 1.5, z0 + B * t]);
-        if (rnd() < 0.6) treePos.push([x0 + B - 1.5, z0 + B * t]);
+      lampPos.push([x0 + 1, z0 + 1], [x0 + BX - 1, z0 + 1], [x0 + 1, z0 + BZ - 1], [x0 + BX - 1, z0 + BZ - 1]);
+      // деревья у бордюра вдоль длинных сторон квартала
+      for (let t = 8; t < BX - 6; t += 9) {
+        if (rnd() < 0.45) treePos.push([x0 + t, z0 + 0.8]);
+        if (rnd() < 0.45) treePos.push([x0 + t, z0 + BZ - 0.8]);
       }
 
-      const inner = B - SW * 2, ix = x0 + SW, iz = z0 + SW;
-      const centerDist = Math.hypot(cx, cz) / HALF;               // 0 в центре, ~1.4 в углу
-      const tall = Math.pow(Math.max(0, 1 - centerDist), 1.4);    // в центре выше
+      const iw = BX - SW * 2, id = BZ - SW * 2, ix = x0 + SW, iz = z0 + SW;
 
-      const roll = rnd();
-      if (roll < 0.12 && Math.abs(cx) > 10) {
+      if (isPark(bx, bz)) {
         // ---- парк ----
-        parks.add(boxGeo(cx, SH + 0.02, cz, inner, 0.04, inner), WHITE, worldUV(inner, 0.04, inner, 6));
-        for (let k = 0; k < 7; k++) treePos.push([ix + 3 + rnd() * (inner - 6), iz + 3 + rnd() * (inner - 6)]);
-      } else if (roll < 0.25) {
-        // ---- одно большое здание на весь квартал ----
-        const w = inner - 2, d = inner - 2, h = 14 + rnd() * 12 + tall * 45;
-        addBuilding(houses, cx, cz, w, d, h, PALETTE[(rnd() * PALETTE.length) | 0], rnd);
-      } else {
-        // ---- 4 участка с отдельными домами ----
-        const lot = inner / 2;
-        for (let ly = 0; ly < 2; ly++) for (let lx = 0; lx < 2; lx++) {
-          const w = 8 + rnd() * (lot - 9), d = 8 + rnd() * (lot - 9);
-          const lcx = ix + lot * lx + lot / 2 + (rnd() - 0.5) * (lot - w - 1);
-          const lcz = iz + lot * ly + lot / 2 + (rnd() - 0.5) * (lot - d - 1);
-          const h = 6 + rnd() * (8 + tall * 34);
-          addBuilding(houses, lcx, lcz, w, d, h, PALETTE[(rnd() * PALETTE.length) | 0], rnd);
+        parks.add(boxGeo(cx, SH + 0.02, cz, iw, 0.04, id), WHITE, worldUV(iw, 0.04, id, 6));
+        for (let k = 0; k < 22; k++) treePos.push([ix + 2 + rnd() * (iw - 4), iz + 2 + rnd() * (id - 4)]);
+        continue;
+      }
+
+      // ---- магазин в этом квартале? Он занимает 14 м с края, ближнего к центру города ----
+      const shopCfg = CONFIG.SHOPS.find((s) => s.block[0] === bx && s.block[1] === bz);
+      let fromX = ix, toX = ix + iw;
+      if (shopCfg) {
+        const sx = cx < 0 ? ix + iw - 7 : ix + 7;
+        const sz = shopCfg.side < 0 ? iz + 6 : iz + id - 6;
+        createShop(stone, shopCfg, sx, sz, rnd);
+        if (cx < 0) toX -= 15; else fromX += 15;
+      }
+
+      // ---- обычная застройка: участки разной ширины ----
+      if (!shopCfg && rnd() < 0.12) {
+        const h = 30 + rnd() * 40 + heightFactor(cx, cz) * 150;   // один большой небоскрёб на квартал
+        addBuilding(stone, glass, cx, cz, iw - 6, id - 2, h, rnd);
+        continue;
+      }
+      let x = fromX;
+      while (toX - x > 8) {
+        const lw = Math.min(toX - x, 10 + rnd() * 10);
+        const lcx = x + lw / 2;
+        const hf = heightFactor(lcx, cz);
+        const tall = () => 9 + rnd() * 18 + hf * (55 + rnd() * 120) * (rnd() < 0.15 ? 1.3 : 1);
+        if (rnd() < 0.5 || hf > 0.5) {
+          addBuilding(stone, glass, lcx, cz, lw - 0.6, id - 0.6, tall(), rnd);
+        } else {
+          addBuilding(stone, glass, lcx, iz + id / 4, lw - 0.6, id / 2 - 0.6, tall(), rnd);
+          addBuilding(stone, glass, lcx, iz + id * 3 / 4, lw - 0.6, id / 2 - 0.6, tall(), rnd);
         }
+        x += lw;
       }
     }
   }
@@ -561,16 +734,24 @@ function buildCity(scene) {
   const sidewalkMat = new THREE.MeshLambertMaterial({ map: texSidewalk() });
   const slabMesh = new THREE.Mesh(slabs.build(), sidewalkMat);
   slabMesh.receiveShadow = true;
-  const parkMesh = new THREE.Mesh(parks.build(), new THREE.MeshLambertMaterial({ map: grassTex.clone() }));
-  parkMesh.material.map.repeat.set(1, 1); parkMesh.material.map.needsUpdate = true;
+  const parkMat = new THREE.MeshLambertMaterial({ map: grassTex.clone() });
+  parkMat.map.repeat.set(1, 1); parkMat.map.needsUpdate = true;
+  const parkMesh = new THREE.Mesh(parks.build(), parkMat);
   parkMesh.receiveShadow = true;
-  const houseMesh = new THREE.Mesh(houses.build(), new THREE.MeshLambertMaterial({ map: texFacade(), vertexColors: true }));
-  houseMesh.castShadow = houseMesh.receiveShadow = true;
-  scene.add(slabMesh, parkMesh, houseMesh);
+  const stoneMesh = new THREE.Mesh(stone.build(), new THREE.MeshLambertMaterial({ map: texFacade(), vertexColors: true }));
+  const glassMesh = new THREE.Mesh(glass.build(), new THREE.MeshLambertMaterial({ map: texGlass(), vertexColors: true }));
+  stoneMesh.castShadow = stoneMesh.receiveShadow = glassMesh.castShadow = glassMesh.receiveShadow = true;
+  scene.add(slabMesh, parkMesh, stoneMesh, glassMesh);
+
+  // пруд в парке
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(9, 20), new THREE.MeshLambertMaterial({ color: 0x4d86b0, emissive: 0x0b1a26 }));
+  pond.rotation.x = -Math.PI / 2;
+  pond.position.set(blockStartX(2) + CONFIG.BLOCK_X / 2, SH + 0.05, blockStartZ(3) + CONFIG.BLOCK_Z / 2);
+  scene.add(pond);
 
   // ---- Бетонный забор по краю мира ----
-  const walls = new GeoBuilder(), WH = 1.2, E = WORLD_HALF;
-  [[0, -E, E * 2, 1], [0, E, E * 2, 1], [-E, 0, 1, E * 2], [E, 0, 1, E * 2]].forEach(([x, z, w, d]) => {
+  const walls = new GeoBuilder(), WH = 1.2;
+  [[0, -WORLD_Z, WORLD_X * 2, 1], [0, WORLD_Z, WORLD_X * 2, 1], [-WORLD_X, 0, 1, WORLD_Z * 2], [WORLD_X, 0, 1, WORLD_Z * 2]].forEach(([x, z, w, d]) => {
     walls.add(boxGeo(x, WH / 2, z, w, WH, d), WHITE, worldUV(w, WH, d, 4));
     BOXES.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h: WH });
   });
@@ -579,32 +760,34 @@ function buildCity(scene) {
   scene.add(wallMesh);
 
   // деревья в полосе травы вокруг города
-  for (let k = 0; k < 70; k++) {
-    const side = k % 4, t = rnd() * 2 - 1, off = HALF + 6 + rnd() * (CONFIG.MARGIN - 10);
-    const p = side === 0 ? [t * E * 0.95, -off] : side === 1 ? [t * E * 0.95, off] : side === 2 ? [-off, t * E * 0.95] : [off, t * E * 0.95];
-    treePos.push(p);
+  for (let k = 0; k < 90; k++) {
+    const side = k % 4, t = rnd() * 2 - 1;
+    const offX = CITY_X / 2 + 6 + rnd() * (CONFIG.MARGIN - 10), offZ = CITY_Z / 2 + 6 + rnd() * (CONFIG.MARGIN - 10);
+    treePos.push(side === 0 ? [t * WORLD_X * 0.95, -offZ] : side === 1 ? [t * WORLD_X * 0.95, offZ] : side === 2 ? [-offX, t * WORLD_Z * 0.95] : [offX, t * WORLD_Z * 0.95]);
   }
 
-  // ---- Деревья (InstancedMesh — много одинаковых объектов за один вызов) ----
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 2.4, 6); trunkGeo.translate(0, 1.2, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(1.7, 0); crownGeo.translate(0, 3.6, 0);
+  // ---- Деревья (InstancedMesh — сотни деревьев за 2 вызова отрисовки) ----
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 2.4, 5); trunkGeo.translate(0, 1.2, 0);
+  const crownGeo = new THREE.IcosahedronGeometry(1.6, 0); crownGeo.translate(0, 3.5, 0);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), treePos.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0x3f7d34, flatShading: true }), treePos.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), treePos.length);   // цвет — у каждого дерева свой
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const crownColor = new THREE.Color();
   treePos.forEach(([x, z], k) => {
-    const sc = 0.8 + rnd() * 0.5;
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
+    const sc = 0.8 + rnd() * 0.45;
+    q.setFromAxisAngle(up, rnd() * 6.28);
     m.compose(v.set(x, groundHeight(x, z), z), q, s.set(sc, sc, sc));
     trunks.setMatrixAt(k, m); crowns.setMatrixAt(k, m);
+    crowns.setColorAt(k, crownColor.setHSL(0.27 + rnd() * 0.06, 0.45, 0.32 + rnd() * 0.1));
     BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 3 });
   });
   trunks.castShadow = crowns.castShadow = true;
   scene.add(trunks, crowns);
 
   // ---- Фонари ----
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 5, 6); poleGeo.translate(0, 2.5 + SH, 0);
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 5, 5); poleGeo.translate(0, 2.5 + SH, 0);
   const headGeo = new THREE.BoxGeometry(0.35, 0.18, 0.6); headGeo.translate(0, 5 + SH, 0);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x3a3f46 }), lampPos.length);
+  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x2f4a3a }), lampPos.length);
   const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xf2efe0, emissive: 0x333322 }), lampPos.length);
   lampPos.forEach(([x, z], k) => {
     m.compose(v.set(x, 0, z), q.identity(), s.set(1, 1, 1));
@@ -612,80 +795,202 @@ function buildCity(scene) {
   });
   scene.add(poles, heads);
 
-  // ---- Места для машин (вдоль правой полосы дорог) ----
+  // ---- Места для машин игроков: у бордюра, по ходу движения (правостороннее) ----
   const used = [];
   const tryAddCar = (x, z, h) => {
-    if (used.some(([ux, uz]) => Math.hypot(ux - x, uz - z) < 7)) return false;
+    if (used.some(([ux, uz]) => Math.hypot(ux - x, uz - z) < 8)) return false;
     used.push([x, z]); CAR_SPAWNS.push({ x, z, h }); return true;
   };
-  // первые машины — рядом с центральным перекрёстком, чтобы сразу было на чём ехать
-  tryAddCar(3.5, 16, 0); tryAddCar(-3.5, -16, Math.PI); tryAddCar(16, -3.5, Math.PI / 2); tryAddCar(-16, 3.5, -Math.PI / 2);
+  const avPark = AV / 2 - 1.4, stPark = ST / 2 - 1.4;
+  // первые — у центрального перекрёстка, чтобы сразу было на чём ехать
+  tryAddCar(-avPark, 18, 0); tryAddCar(avPark, -18, Math.PI); tryAddCar(18, stPark, Math.PI / 2); tryAddCar(-18, -stPark, -Math.PI / 2);
   let guard = 0;
-  while (CAR_SPAWNS.length < CONFIG.CARS_COUNT && guard++ < 500) {
-    const i = (rnd() * (N + 1)) | 0, j = (rnd() * N) | 0, t = 0.2 + rnd() * 0.6;
-    const lane = rnd() < 0.5 ? 1 : -1;               // правостороннее движение
-    const along = blockStart(j) + B * t, center = roadStart(i) + R / 2;
-    if (rnd() < 0.5) tryAddCar(center + lane * 3.5, along, lane > 0 ? 0 : Math.PI);
-    else tryAddCar(along, center - lane * 3.5, lane > 0 ? Math.PI / 2 : -Math.PI / 2);
+  while (CAR_SPAWNS.length < CONFIG.CARS_COUNT && guard++ < 800) {
+    const dir = rnd() < 0.5 ? 1 : -1;
+    if (rnd() < 0.5) {   // на авеню
+      const i = (rnd() * (NX + 1)) | 0, b = (rnd() * NZ) | 0;
+      tryAddCar(nodeX(i) - dir * avPark, blockStartZ(b) + BZ * (0.2 + rnd() * 0.6), dir > 0 ? 0 : Math.PI);
+    } else {             // на улице
+      const k = (rnd() * (NZ + 1)) | 0, b = (rnd() * NX) | 0;
+      tryAddCar(blockStartX(b) + BX * (0.2 + rnd() * 0.6), nodeZ(k) + dir * stPark, dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
   }
-}
-
-// Дом: коробка + немного «техники» на крыше. Добавляет препятствие.
-function addBuilding(builder, cx, cz, w, d, h, color, rnd) {
-  const SH = CONFIG.SIDEWALK_H;
-  const roofColor = color.clone().multiplyScalar(0.55);
-  // у крыши и низа нет окон: UV указывают на «стену» текстуры, цвет темнее
-  const facadeUV = (face, u, v) => {
-    const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]][face];
-    if (face === 2 || face === 3) return [0.02, 0.02];
-    return [u * size[0] / 6, v * size[1] / 6];
-  };
-  builder.add(boxGeo(cx, SH + h / 2, cz, w, h, d), (ny) => (ny > 0.5 ? roofColor : color), facadeUV);
-  // парапет и кондиционеры на крыше
-  if (rnd() < 0.7) {
-    const bw = 1.5 + rnd() * 2, bd = 1.5 + rnd() * 2;
-    builder.add(boxGeo(cx + (rnd() - 0.5) * (w - bw - 1), SH + h + 0.6, cz + (rnd() - 0.5) * (d - bd - 1), bw, 1.2, bd),
-      roofColor.clone().multiplyScalar(1.3), () => [0.02, 0.02]);
-  }
-  BOXES.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: h + SH });
-  MAP_BUILDINGS.push([cx - w / 2, cz - d / 2, w, d]);
 }
 
 /* ================================================================
- * 5. МОДЕЛИ: машина, человечек, табличка с именем
- * Все модели смотрят «вперёд» по оси +Z.
+ * 5. МАГАЗИНЫ И ИНТЕРЬЕРЫ
+ * Снаружи — невысокое здание с витриной, навесом и вывеской.
+ * Интерьер — отдельная комната далеко за городом: при входе игрок
+ * просто переносится туда (так проще и быстрее для телефона).
  * ================================================================ */
-const CAR_COLORS = ['#c0392b', '#2e86de', '#f1c40f', '#ecf0f1', '#27ae60', '#8e44ad', '#e67e22', '#2c3e50', '#16a085', '#7f8c8d'];
+const INTERIOR = { W: 16, D: 12, H: 4.5, X0: 2000, Z0: 2000, GAP: 60 };
+let shopMarkers = [];
 
-function makeCarMesh(color) {
+// Здание магазина + витрина. sx, sz — центр здания; вход со стороны cfg.side
+function createShop(stone, cfg, sx, sz, rnd) {
+  const SH = CONFIG.SIDEWALK_H, w = 14, d = 12, h = 9;
+  const color = new THREE.Color(cfg.color);
+  const wall = new THREE.Color('#c9b9a0').lerp(color, 0.15);
+  stone.add(boxGeo(sx, SH + h / 2, sz, w, h, d), (ny) => (ny > 0.5 ? wall.clone().multiplyScalar(0.55) : wall), facadeUV(w, h, d, 6));
+  BOXES.push({ minX: sx - w / 2, maxX: sx + w / 2, minZ: sz - d / 2, maxZ: sz + d / 2, h: h + SH });
+  MAP_BUILDINGS.push([sx - w / 2, sz - d / 2, w, d, h]);
+
+  const k = SHOPS.length;
+  const face = sz + cfg.side * (d / 2);              // плоскость фасада
+  const door = { x: sx, z: face + cfg.side * 1.3 };  // точка входа на тротуаре
+  const ix = INTERIOR.X0 + k * INTERIOR.GAP, iz = INTERIOR.Z0;
+  SHOPS.push({
+    name: cfg.name, color: cfg.color, side: cfg.side,
+    door, faceZ: face, x: sx,
+    inside: { x: ix, z: iz - INTERIOR.D / 2 + 1.6 },       // где появляемся внутри
+    exit: { x: ix, z: iz - INTERIOR.D / 2 + 0.6 },          // где выход изнутри
+    ix, iz,
+  });
+}
+
+// Витрины, навесы, вывески и маркеры над входом (вызывается после buildCity)
+function buildShopFronts(scene) {
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x9fc6de, emissive: 0x1d3442 });
+  const doorMat = new THREE.MeshLambertMaterial({ color: 0x2b2f35, emissive: 0x111111 });
+  const markerGeo = new THREE.ConeGeometry(0.45, 0.9, 4);
+  markerGeo.rotateX(Math.PI);   // остриём вниз
+  const SH = CONFIG.SIDEWALK_H;
+  for (const shop of SHOPS) {
+    const g = new THREE.Group();
+    g.position.set(shop.x, SH, shop.faceZ);
+    g.rotation.y = shop.side < 0 ? Math.PI : 0;     // локальная +Z смотрит на улицу
+    const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
+    add(new THREE.BoxGeometry(12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
+    add(new THREE.BoxGeometry(2.2, 2.7, 0.14), doorMat, 0, 1.35, 0.1);                       // дверь
+    const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), new THREE.MeshLambertMaterial({ color: shop.color }), 0, 3.6, 0.85);
+    awning.rotation.x = 0.25; awning.castShadow = true;
+    add(new THREE.PlaneGeometry(8, 1.75), new THREE.MeshBasicMaterial({ map: texSign(shop.name, shop.color) }), 0, 5.1, 0.08);   // вывеска
+    scene.add(g);
+    // маркер над входом — видно издалека, куда можно зайти
+    const marker = new THREE.Mesh(markerGeo, new THREE.MeshLambertMaterial({ color: shop.color, emissive: shop.color, emissiveIntensity: 0.5 }));
+    marker.position.set(shop.door.x, SH + 4.2, shop.door.z);
+    scene.add(marker);
+    shopMarkers.push(marker);
+  }
+}
+
+// Интерьеры всех магазинов: стены, прилавок, стеллажи с товарами, продавец
+function buildInteriors(scene) {
+  const { W, D, H } = INTERIOR;
+  const solid = new GeoBuilder(), floors = new GeoBuilder();
+  const prodRnd = makeRandom(7);
+  const productColors = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#9b59b6', '#e67e22', '#ecf0f1', '#1abc9c'].map((c) => new THREE.Color(c));
+  const nouv = () => [0.02, 0.02];
+  const wallBox = (x0, z0, x1, z1, h, color) => {
+    solid.add(boxGeo((x0 + x1) / 2, h / 2, (z0 + z1) / 2, x1 - x0, h, z1 - z0), color, nouv);
+    BOXES.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, h });
+  };
+
+  for (const shop of SHOPS) {
+    const cx = shop.ix, cz = shop.iz, x0 = cx - W / 2, x1 = cx + W / 2, z0 = cz - D / 2, z1 = cz + D / 2, T = 0.3;
+    const wallColor = new THREE.Color('#efe6d6').lerp(new THREE.Color(shop.color), 0.18);
+    const accent = new THREE.Color(shop.color);
+    floors.addQuad(x0, z0, x1, z1, 0.01, [[0, 0], [W / 4, 0], [0, D / 4], [W / 4, D / 4]]);
+    // стены (в южной — проём двери 2.4 м)
+    wallBox(x0 - T, z1, x1 + T, z1 + T, H, wallColor);
+    wallBox(x0 - T, z0 - T, x0, z1, H, wallColor);
+    wallBox(x1, z0 - T, x1 + T, z1, H, wallColor);
+    wallBox(x0, z0 - T, cx - 1.2, z0, H, wallColor);
+    wallBox(cx + 1.2, z0 - T, x1, z0, H, wallColor);
+    solid.add(boxGeo(cx, H + 0.1, cz, W + 0.6, 0.2, D + 0.6), wallColor.clone().multiplyScalar(0.9), nouv);   // потолок
+    solid.add(boxGeo(cx, 0.4, z1 - 0.05, W, 0.8, 0.1), accent, nouv);                                       // цветная панель
+    // светильники
+    for (const lx of [-4, 0, 4]) solid.add(boxGeo(cx + lx, H - 0.05, cz, 2, 0.08, 0.6), new THREE.Color('#fffbe8'), nouv);
+    // прилавок
+    wallBox(cx - 3, z1 - 3.2, cx + 3, z1 - 2.2, 1.1, accent.clone().multiplyScalar(0.8));
+    solid.add(boxGeo(cx, 1.15, z1 - 2.7, 6.2, 0.1, 1.2), new THREE.Color('#3a3a3a'), nouv);
+    // стеллажи вдоль боковых стен + товары
+    for (const sideX of [x0 + 0.5, x1 - 0.5]) {
+      wallBox(sideX - 0.35, z0 + 2, sideX + 0.35, z1 - 4, 2.2, new THREE.Color('#7a5a3c'));
+      for (let lvl = 0; lvl < 3; lvl++) {
+        for (let zz = z0 + 2.4; zz < z1 - 4.3; zz += 0.75) {
+          const c = productColors[(prodRnd() * productColors.length) | 0];
+          const ph = 0.3 + prodRnd() * 0.25;
+          solid.add(boxGeo(sideX + (sideX < cx ? 0.45 : -0.45), 0.5 + lvl * 0.7 + ph / 2, zz, 0.3, ph, 0.55), c, nouv);
+        }
+      }
+    }
+    // витринные столы в центре
+    for (const tx of [-2.5, 2.5]) {
+      wallBox(cx + tx - 1, cz - 1.5, cx + tx + 1, cz + 0.3, 0.9, new THREE.Color('#e9e2d5'));
+      for (let p = 0; p < 4; p++) {
+        solid.add(boxGeo(cx + tx - 0.6 + p * 0.4, 1.05, cz - 0.6, 0.28, 0.3, 0.28), productColors[(prodRnd() * 8) | 0], nouv);
+      }
+    }
+    // вывеска на задней стене
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.1), new THREE.MeshBasicMaterial({ map: texSign(shop.name, shop.color) }));
+    sign.position.set(cx, 3.3, z1 - 0.02);
+    sign.rotation.y = Math.PI;
+    scene.add(sign);
+    // продавец за прилавком
+    const keeper = makeCharacter(shop.color);
+    keeper.position.set(cx, 0, z1 - 1.5);
+    keeper.rotation.y = Math.PI;
+    keeper.traverse((o) => { o.castShadow = false; });
+    scene.add(keeper);
+    // светлая полоса за дверью (вид «наружу»)
+    const outside = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3), new THREE.MeshBasicMaterial({ color: 0xcfe6f7 }));
+    outside.position.set(cx, 1.5, z0 - T - 0.02);
+    scene.add(outside);
+  }
+  // материалы чуть «светятся», чтобы в комнатах было светло без дорогих ламп
+  const solidMesh = new THREE.Mesh(solid.build(), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2a2a }));
+  const floorMesh = new THREE.Mesh(floors.build(), new THREE.MeshLambertMaterial({ map: texWood(), emissive: 0x1a1208 }));
+  floorMesh.receiveShadow = true;
+  scene.add(solidMesh, floorMesh);
+}
+
+/* ================================================================
+ * 6. МОДЕЛИ: машина, человечек, табличка с именем
+ * Все модели смотрят «вперёд» по оси +Z.
+ * Кузов машины — одна склеенная геометрия (1 вызов отрисовки) + 4 колеса.
+ * ================================================================ */
+const CAR_COLORS = ['#c0392b', '#2e86de', '#ecf0f1', '#27ae60', '#8e44ad', '#e67e22', '#2c3e50', '#16a085', '#7f8c8d', '#1f1f1f'];
+const carBodyCache = new Map();
+const carMaterial = new Map();
+let WHEEL_GEO = null, TIRE_MAT = null;   // общие для всех колёс, создаются в initThree
+
+function carBodyGeometry(color, taxi) {
+  const key = color + (taxi ? 't' : '');
+  if (carBodyCache.has(key)) return carBodyCache.get(key);
+  const b = new GeoBuilder(), nouv = () => [0.02, 0.02];
+  const paint = new THREE.Color(color), glass = new THREE.Color('#25384a'), dark = new THREE.Color('#1d2228');
+  const head = new THREE.Color('#fff6d8'), tail = new THREE.Color('#d0182a');
+  b.add(boxGeo(0, 0.62, 0, 1.9, 0.6, 4.2), paint, nouv);              // кузов
+  b.add(boxGeo(0, 1.18, -0.25, 1.7, 0.55, 2.1), glass, nouv);         // стёкла
+  b.add(boxGeo(0, 1.48, -0.25, 1.72, 0.08, 2.0), paint, nouv);        // крыша
+  b.add(boxGeo(0, 0.45, 2.1, 1.92, 0.22, 0.25), dark, nouv);          // бамперы
+  b.add(boxGeo(0, 0.45, -2.1, 1.92, 0.22, 0.25), dark, nouv);
+  b.add(boxGeo(0.62, 0.72, 2.11, 0.4, 0.14, 0.05), head, nouv);       // фары
+  b.add(boxGeo(-0.62, 0.72, 2.11, 0.4, 0.14, 0.05), head, nouv);
+  b.add(boxGeo(0.62, 0.72, -2.11, 0.4, 0.12, 0.05), tail, nouv);
+  b.add(boxGeo(-0.62, 0.72, -2.11, 0.4, 0.12, 0.05), tail, nouv);
+  if (taxi) {
+    b.add(boxGeo(0, 1.64, -0.25, 0.7, 0.25, 0.35), new THREE.Color('#fff4b0'), nouv);   // «шашечка» такси
+    b.add(boxGeo(0, 0.7, 0, 1.92, 0.08, 2.4), dark, nouv);                             // полоса
+  }
+  const geo = b.build();
+  carBodyCache.set(key, geo);
+  return geo;
+}
+
+function makeCarMesh(color, taxi) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshLambertMaterial({ color });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1d2228 });
-  const glass = new THREE.MeshLambertMaterial({ color: 0x223344, emissive: 0x0a141e });
-  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-
-  add(new THREE.BoxGeometry(1.9, 0.6, 4.2), paint, 0, 0.62, 0);             // кузов
-  add(new THREE.BoxGeometry(1.7, 0.55, 2.1), glass, 0, 1.18, -0.25);        // стёкла
-  add(new THREE.BoxGeometry(1.72, 0.08, 2.0), paint, 0, 1.48, -0.25);       // крыша
-  add(new THREE.BoxGeometry(1.92, 0.22, 0.25), dark, 0, 0.45, 2.1);         // передний бампер
-  add(new THREE.BoxGeometry(1.92, 0.22, 0.25), dark, 0, 0.45, -2.1);        // задний бампер
-  const head = new THREE.MeshLambertMaterial({ color: 0xfff6d8, emissive: 0x777766 });
-  const tail = new THREE.MeshLambertMaterial({ color: 0xc0182a, emissive: 0x550000 });
-  add(new THREE.BoxGeometry(0.4, 0.14, 0.05), head, 0.62, 0.72, 2.11);
-  add(new THREE.BoxGeometry(0.4, 0.14, 0.05), head, -0.62, 0.72, 2.11);
-  add(new THREE.BoxGeometry(0.4, 0.12, 0.05), tail, 0.62, 0.72, -2.11);
-  add(new THREE.BoxGeometry(0.4, 0.12, 0.05), tail, -0.62, 0.72, -2.11);
-
-  // колёса: передние в «шарнирах», чтобы поворачиваться рулём
-  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 12);
-  const tire = new THREE.MeshLambertMaterial({ color: 0x15171a });
+  if (!carMaterial.has('body')) carMaterial.set('body', new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const body = new THREE.Mesh(carBodyGeometry(color, taxi), carMaterial.get('body'));
+  body.castShadow = true;
+  g.add(body);
   const wheels = [], steerPivots = [];
   [[0.88, 1.35, true], [-0.88, 1.35, true], [0.88, -1.35, false], [-0.88, -1.35, false]].forEach(([x, z, front]) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.36, z);
-    const w = new THREE.Mesh(wheelGeo, tire);
+    const w = new THREE.Mesh(WHEEL_GEO, TIRE_MAT);
     w.rotation.z = Math.PI / 2;
-    w.castShadow = true;
     pivot.add(w);
     g.add(pivot);
     wheels.push(w);
@@ -705,10 +1010,10 @@ function makeCharacter(color) {
     const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
   };
-  box(0.52, 0.66, 0.3, shirt, 0, 1.15, 0);       // туловище
-  box(0.32, 0.32, 0.32, skin, 0, 1.66, 0);       // голова
-  box(0.34, 0.1, 0.34, hair, 0, 1.85, -0.01);    // волосы
-  box(0.22, 0.06, 0.05, hair, 0, 1.7, 0.165);    // «глаза»
+  box(0.52, 0.66, 0.3, shirt, 0, 1.15, 0);
+  box(0.32, 0.32, 0.32, skin, 0, 1.66, 0);
+  box(0.34, 0.1, 0.34, hair, 0, 1.85, -0.01);
+  box(0.22, 0.06, 0.05, hair, 0, 1.7, 0.165);
   const joint = (x, y) => { const j = new THREE.Group(); j.position.set(x, y, 0); g.add(j); return j; };
   const legL = joint(-0.13, 0.82), legR = joint(0.13, 0.82);
   const armL = joint(-0.34, 1.44), armR = joint(0.34, 1.44);
@@ -720,7 +1025,6 @@ function makeCharacter(color) {
   return g;
 }
 
-// Анимация ходьбы: phase растёт со скоростью, amount 0..1
 function animateCharacter(ch, phase, amount, inAir) {
   const u = ch.userData;
   const s = Math.sin(phase) * 0.7 * amount;
@@ -746,15 +1050,32 @@ function makeNameTag(text, color) {
 }
 
 /* ================================================================
- * 6. СТОЛКНОВЕНИЯ
- * Препятствия — прямоугольники на плане (BOXES). Пешеход — круг.
- * Машина — два круга (перед и зад).
+ * 7. СТОЛКНОВЕНИЯ
+ * Препятствия — прямоугольники на плане (BOXES). Чтобы не перебирать
+ * тысячу зданий каждый кадр, они разложены по сетке клеток 16×16 м.
  * ================================================================ */
-// Выталкивает круг из прямоугольников. Возвращает true, если было столкновение.
-function pushOutCircle(p, r, maxY) {
-  let hit = false;
+const GRID_CELL = 16, GRID = new Map(), NO_BOXES = [];
+const gridKey = (ix, iz) => ix * 100003 + iz;
+function indexBoxes() {
+  GRID.clear();
   for (const b of BOXES) {
-    if (maxY !== undefined && b.h < maxY) continue;           // через низкое можно перепрыгнуть
+    for (let ix = Math.floor((b.minX - 2) / GRID_CELL); ix <= Math.floor((b.maxX + 2) / GRID_CELL); ix++) {
+      for (let iz = Math.floor((b.minZ - 2) / GRID_CELL); iz <= Math.floor((b.maxZ + 2) / GRID_CELL); iz++) {
+        const k = gridKey(ix, iz);
+        if (!GRID.has(k)) GRID.set(k, []);
+        GRID.get(k).push(b);
+      }
+    }
+  }
+}
+const nearBoxes = (x, z) => GRID.get(gridKey(Math.floor(x / GRID_CELL), Math.floor(z / GRID_CELL))) || NO_BOXES;
+
+// Выталкивает круг из прямоугольников. Возвращает true, если было столкновение.
+// minH — пропускать препятствия ниже (на них можно запрыгнуть); free — не держать в границах города
+function pushOutCircle(p, r, minH, free) {
+  let hit = false;
+  for (const b of nearBoxes(p.x, p.z)) {
+    if (minH !== undefined && b.h < minH) continue;
     const cx = clamp(p.x, b.minX, b.maxX), cz = clamp(p.z, b.minZ, b.maxZ);
     const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
     if (d2 >= r * r) continue;
@@ -768,46 +1089,330 @@ function pushOutCircle(p, r, maxY) {
       else if (mn === t) p.z = b.minZ - r; else p.z = b.maxZ + r;
     }
   }
-  const lim = WORLD_HALF - 1 - r;
-  if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) hit = true;
-  p.x = clamp(p.x, -lim, lim); p.z = clamp(p.z, -lim, lim);
+  if (!free) {
+    const lx = WORLD_X - 1 - r, lz = WORLD_Z - 1 - r;
+    if (Math.abs(p.x) > lx || Math.abs(p.z) > lz) hit = true;
+    p.x = clamp(p.x, -lx, lx); p.z = clamp(p.z, -lz, lz);
+  }
   return hit;
 }
-// Круги машины (перед и зад) в мировых координатах
+// Два круга машины (перед и зад) в мировых координатах
 function carCircles(c) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
   return [{ x: c.x + fx * 1.15, z: c.z + fz * 1.15 }, { x: c.x - fx * 1.15, z: c.z - fz * 1.15 }];
 }
-// Отталкиваем круг p (радиус r) от всех машин, кроме skip
+// Отталкиваем круг p (радиус r) от всех машин (и ботов), кроме skip
 function pushFromCars(p, r, skip) {
   let hit = false;
-  for (const c of cars) {
-    if (c === skip) continue;
+  const test = (c) => {
+    if (c === skip || Math.abs(c.x - p.x) > 6 || Math.abs(c.z - p.z) > 6) return;
     for (const k of carCircles(c)) {
       const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz), min = r + 1.0;
       if (d < min && d > 1e-4) { p.x += (dx / d) * (min - d); p.z += (dz / d) * (min - d); hit = true; }
     }
-  }
+  };
+  for (const c of cars) test(c);
+  for (const t of Traffic.list) if (t.active) test(t);
   return hit;
 }
 
 /* ================================================================
- * 7. СОСТОЯНИЕ ИГРЫ
+ * 8. NPC: ПЕШЕХОДЫ И МАШИНЫ-БОТЫ
+ * NPC существуют только вокруг игрока: кто ушёл далеко — появляется
+ * заново рядом. Так их мало, а город кажется живым.
+ * ================================================================ */
+
+// Где «центр жизни» для NPC: игрок, а если он в магазине — вход в магазин
+function npcAnchor() {
+  if (me.inside >= 0) return SHOPS[me.inside].door;
+  if (me.car >= 0) return cars[me.car];
+  return me;
+}
+
+// ---------- Пешеходы ----------
+// Ходят по кругу вдоль тротуара своего квартала, на углах иногда
+// переходят дорогу по «зебре» на соседний квартал.
+// Рисуются через InstancedMesh: все пешеходы — 4 вызова отрисовки.
+const PED_OFFSET = 1.8;   // расстояние от края квартала до «тропинки»
+const PED_W = CONFIG.BLOCK_X - PED_OFFSET * 2, PED_D = CONFIG.BLOCK_Z - PED_OFFSET * 2;
+const PED_P = 2 * (PED_W + PED_D);                     // длина обхода квартала
+const PED_CORNERS = [0, PED_W, PED_W + PED_D, 2 * PED_W + PED_D];
+// куда можно перейти с каждого угла: [смещение квартала по X, по Z, угол на новом квартале]
+const PED_CROSS = [
+  [[-1, 0, 1], [0, -1, 3]],   // угол A (minX, minZ)
+  [[1, 0, 0], [0, -1, 2]],    // угол B (maxX, minZ)
+  [[1, 0, 3], [0, 1, 1]],     // угол C (maxX, maxZ)
+  [[-1, 0, 2], [0, 1, 0]],    // угол D (minX, maxZ)
+];
+
+const Peds = {
+  list: [], legs: null, torso: null, head: null,
+  init(scene) {
+    const n = CONFIG.NPC.PEDS;
+    const legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22); legGeo.translate(0, -0.4, 0);
+    const torsoGeo = new THREE.BoxGeometry(0.5, 0.64, 0.3); torsoGeo.translate(0, 1.13, 0);
+    const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); headGeo.translate(0, 1.62, 0);
+    this.legs = new THREE.InstancedMesh(legGeo, new THREE.MeshLambertMaterial(), n * 2);
+    this.torso = new THREE.InstancedMesh(torsoGeo, new THREE.MeshLambertMaterial(), n);
+    this.head = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial(), n);
+    const col = new THREE.Color();
+    const shirts = ['#d35400', '#2980b9', '#27ae60', '#8e44ad', '#f39c12', '#c0392b', '#ecf0f1', '#34495e', '#e84393', '#16a085'];
+    const pants = ['#2d3e5e', '#3b3b3b', '#5a4632', '#1f2a36', '#6b6b6b'];
+    const skins = ['#f1c7a1', '#d9a47c', '#a86f4c', '#6e4630', '#e8b996'];
+    for (let i = 0; i < n; i++) {
+      this.torso.setColorAt(i, col.set(shirts[i % shirts.length]));
+      this.head.setColorAt(i, col.set(skins[(i * 3) % skins.length]));
+      const pc = pants[(i * 7) % pants.length];
+      this.legs.setColorAt(i * 2, col.set(pc)); this.legs.setColorAt(i * 2 + 1, col.set(pc));
+      this.list.push({ active: false, bx: 0, bz: 0, s: 0, dir: 1, speed: 1.3, x: 0, z: 0, ry: 0, phase: Math.random() * 6, cross: null, push: 0 });
+    }
+    for (const m of [this.legs, this.torso, this.head]) {
+      m.frustumCulled = false;   // экземпляры разбросаны по городу — отсечение по рамке не работает
+      m.castShadow = true;
+      scene.add(m);
+    }
+  },
+  // точка на «тропинке» квартала по пройденному пути s
+  pathPoint(bx, bz, s, out) {
+    const x0 = blockStartX(bx) + PED_OFFSET, z0 = blockStartZ(bz) + PED_OFFSET;
+    s = ((s % PED_P) + PED_P) % PED_P;
+    if (s < PED_W) { out.x = x0 + s; out.z = z0; }
+    else if (s < PED_W + PED_D) { out.x = x0 + PED_W; out.z = z0 + (s - PED_W); }
+    else if (s < 2 * PED_W + PED_D) { out.x = x0 + PED_W - (s - PED_W - PED_D); out.z = z0 + PED_D; }
+    else { out.x = x0; out.z = z0 + PED_D - (s - 2 * PED_W - PED_D); }
+    return out;
+  },
+  spawn(p, far) {
+    const a = npcAnchor();
+    for (let tries = 0; tries < 25; tries++) {
+      const ang = Math.random() * Math.PI * 2, d = (far ? 45 : 8) + Math.random() * (CONFIG.NPC.PED_RADIUS - (far ? 50 : 15));
+      const bx = blockIndexX(a.x + Math.cos(ang) * d), bz = blockIndexZ(a.z + Math.sin(ang) * d);
+      if (bx < 0 || bz < 0) continue;
+      p.bx = bx; p.bz = bz; p.s = Math.random() * PED_P;
+      this.pathPoint(bx, bz, p.s, p);
+      if (Math.hypot(p.x - a.x, p.z - a.z) > CONFIG.NPC.PED_RADIUS) continue;
+      p.dir = Math.random() < 0.5 ? 1 : -1;
+      p.speed = 1.1 + Math.random() * 0.6;
+      p.cross = null; p.active = true;
+      return;
+    }
+  },
+  update(dt) {
+    const a = npcAnchor(), R = CONFIG.NPC.PED_RADIUS;
+    const m = this._m || (this._m = new THREE.Matrix4());
+    const base = this._b || (this._b = new THREE.Matrix4());
+    const local = this._l || (this._l = new THREE.Matrix4());
+    const q = this._q || (this._q = new THREE.Quaternion());
+    const pos = this._v || (this._v = new THREE.Vector3());
+    const one = this._one || (this._one = new THREE.Vector3(1, 1, 1));
+    const up = this._up || (this._up = new THREE.Vector3(0, 1, 0));
+    const tmp = this._t || (this._t = { x: 0, z: 0 });
+
+    this.list.forEach((p, i) => {
+      if (!p.active) this.spawn(p, false);
+      else if (Math.hypot(p.x - a.x, p.z - a.z) > R + 20) this.spawn(p, true);   // ушёл далеко — новый рядом
+      const ox = p.x, oz = p.z;
+
+      if (p.cross) {
+        // переходит дорогу по прямой к углу соседнего квартала
+        const c = p.cross, dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
+        const step = p.speed * 1.3 * dt;
+        if (d <= step) { p.bx = c.bx; p.bz = c.bz; p.s = PED_CORNERS[c.corner]; p.cross = null; p.dir = Math.random() < 0.5 ? 1 : -1; }
+        else { p.x += dx / d * step; p.z += dz / d * step; }
+      } else {
+        // идём по кругу квартала; дошли до угла — может быть, переходим
+        const s0 = ((p.s % PED_P) + PED_P) % PED_P;
+        let next = null, dist = Infinity;
+        for (let k = 0; k < 4; k++) {
+          let dd = (PED_CORNERS[k] - s0) * p.dir;
+          if (dd <= 0.001) dd += PED_P;
+          if (dd < dist) { dist = dd; next = k; }
+        }
+        const step = p.speed * dt;
+        if (step >= dist) {
+          p.s = PED_CORNERS[next];
+          if (Math.random() < 0.35) {
+            const opt = PED_CROSS[next][Math.random() < 0.5 ? 0 : 1];
+            const nbx = p.bx + opt[0], nbz = p.bz + opt[1];
+            if (nbx >= 0 && nbx < NX && nbz >= 0 && nbz < NZ) {
+              this.pathPoint(nbx, nbz, PED_CORNERS[opt[2]], tmp);
+              p.cross = { bx: nbx, bz: nbz, corner: opt[2], tx: tmp.x, tz: tmp.z };
+            }
+          }
+        } else p.s = s0 + step * p.dir;
+        if (!p.cross) this.pathPoint(p.bx, p.bz, p.s, p);
+      }
+
+      // машина игрока «отодвигает» пешехода (он отпрыгивает в сторону)
+      for (const c of cars) {
+        if (c.driver === null || Math.abs(c.x - p.x) > 5 || Math.abs(c.z - p.z) > 5) continue;
+        for (const k of carCircles(c)) {
+          const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz);
+          if (d < 1.5 && d > 1e-3) { p.x += dx / d * (1.5 - d); p.z += dz / d * (1.5 - d); p.push = 0.6; }
+        }
+      }
+      if (p.push > 0) {   // после толчка возвращаемся на тропинку
+        p.push -= dt;
+        if (p.push <= 0 && !p.cross) { this.pathPoint(p.bx, p.bz, p.s, tmp); p.x = tmp.x; p.z = tmp.z; }
+      }
+
+      const mdx = p.x - ox, mdz = p.z - oz;
+      if (mdx * mdx + mdz * mdz > 1e-6) p.ry = lerpAngle(p.ry, Math.atan2(mdx, mdz), Math.min(1, dt * 10));
+      p.phase += dt * p.speed * 5;
+
+      // матрицы экземпляров: тело с покачиванием и две ноги с шагом
+      const y = groundHeight(p.x, p.z) + Math.abs(Math.sin(p.phase)) * 0.04;
+      q.setFromAxisAngle(up, p.ry);
+      base.compose(pos.set(p.x, y, p.z), q, one);
+      this.torso.setMatrixAt(i, base);
+      this.head.setMatrixAt(i, base);
+      const swing = Math.sin(p.phase) * 0.6;
+      for (let l = 0; l < 2; l++) {
+        local.makeRotationX(l ? -swing : swing);
+        local.setPosition(l ? 0.13 : -0.13, 0.82, 0);
+        m.multiplyMatrices(base, local);
+        this.legs.setMatrixAt(i * 2 + l, m);
+      }
+    });
+    this.torso.instanceMatrix.needsUpdate = this.head.instanceMatrix.needsUpdate = this.legs.instanceMatrix.needsUpdate = true;
+  },
+};
+
+// ---------- Машины-боты ----------
+// Едут по своей полосе от перекрёстка к перекрёстку, на перекрёстке
+// выбирают: прямо, налево или направо. Перед препятствием (машина,
+// пешеход, игрок) плавно тормозят. Застряли надолго — появляются заново.
+const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // 0: +Z, 1: +X, 2: -Z, 3: -X
+
+const Traffic = {
+  list: [],
+  init(scene) {
+    for (let k = 0; k < CONFIG.NPC.TRAFFIC; k++) {
+      const taxi = k % 2 === 0;   // половина ботов — жёлтые такси
+      const mesh = makeCarMesh(taxi ? '#f6c218' : CAR_COLORS[(k * 3) % CAR_COLORS.length], taxi);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.list.push({ active: false, mesh, x: 0, z: 0, y: 0, h: 0, speed: 0, steer: 0, wheelRot: 0, i: 0, k: 0, dir: 0, stuck: 0, cruise: 9 });
+    }
+  },
+  laneOffset(dir) { return dir % 2 === 0 ? CONFIG.NPC.AVENUE_LANE : CONFIG.NPC.STREET_LANE; },
+  // точка полосы: от центра перекрёстка вправо по ходу движения
+  laneEnd(t, out) {
+    const [dx, dz] = DIRS[t.dir], off = this.laneOffset(t.dir);
+    out.x = nodeX(t.i) + (-dz) * off;
+    out.z = nodeZ(t.k) + dx * off;
+    return out;
+  },
+  validDir(i, k, dir) {
+    const [dx, dz] = DIRS[dir];
+    const ni = i + dx, nk = k + dz;
+    return ni >= 0 && ni <= NX && nk >= 0 && nk <= NZ;
+  },
+  spawn(t, far) {
+    const a = npcAnchor(), R = CONFIG.NPC.TRAFFIC_RADIUS;
+    for (let tries = 0; tries < 30; tries++) {
+      // перекрёсток рядом с игроком
+      const i = clamp(Math.round((a.x + (Math.random() - 0.5) * R * 1.6 - ORIGIN_X - CONFIG.AVENUE / 2) / CELL_X), 0, NX);
+      const k = clamp(Math.round((a.z + (Math.random() - 0.5) * R * 1.6 - ORIGIN_Z - CONFIG.STREET / 2) / CELL_Z), 0, NZ);
+      const dir = (Math.random() * 4) | 0;
+      if (!this.validDir(i, k, dir)) continue;
+      const [dx, dz] = DIRS[dir];
+      // ставим машину на отрезке от перекрёстка (i,k) к следующему
+      t.i = i + dx; t.k = k + dz; t.dir = dir;
+      const end = this.laneEnd(t, {});
+      const segLen = dir % 2 === 0 ? CELL_Z : CELL_X;
+      const back = segLen * (0.3 + Math.random() * 0.4);
+      const x = end.x - dx * back, z = end.z - dz * back;
+      const d = Math.hypot(x - a.x, z - a.z);
+      if (d > R || (far && d < 60) || (!far && d < 15)) continue;
+      if (this.list.some((o) => o !== t && o.active && Math.hypot(o.x - x, o.z - z) < 12)) continue;
+      if (cars.some((c) => Math.hypot(c.x - x, c.z - z) < 6)) continue;
+      Object.assign(t, { x, z, h: Math.atan2(dx, dz), speed: CONFIG.NPC.TRAFFIC_SPEED * 0.6, stuck: 0, active: true, cruise: CONFIG.NPC.TRAFFIC_SPEED * (0.8 + Math.random() * 0.4) });
+      t.y = 0;
+      t.mesh.visible = true;
+      return;
+    }
+    t.active = false; t.mesh.visible = false;
+  },
+  // Есть ли что-то впереди? Возвращает расстояние до ближайшего препятствия или Infinity
+  obstacleAhead(t) {
+    const fx = Math.sin(t.h), fz = Math.cos(t.h);
+    const look = 6 + t.speed * 1.1;
+    let best = Infinity;
+    const check = (x, z, halfW) => {
+      const rx = x - t.x, rz = z - t.z;
+      if (Math.abs(rx) > look + 3 || Math.abs(rz) > look + 3) return;
+      const ahead = rx * fx + rz * fz, side = rx * fz - rz * fx;
+      if (ahead > 0.5 && ahead < look && Math.abs(side) < halfW && ahead < best) best = ahead;
+    };
+    for (const o of this.list) if (o !== t && o.active) check(o.x, o.z, 2.1);
+    for (const c of cars) check(c.x, c.z, 2.1);
+    for (const p of Peds.list) if (p.active) check(p.x, p.z, 1.4);
+    if (me.car < 0 && me.inside < 0) check(me.x, me.z, 1.4);
+    for (const p of players.values()) if (p.car < 0) check(p.x, p.z, 1.4);
+    return best;
+  },
+  update(dt) {
+    const a = npcAnchor(), R = CONFIG.NPC.TRAFFIC_RADIUS;
+    const tgt = this._p || (this._p = { x: 0, z: 0 });
+    for (const t of this.list) {
+      if (!t.active) { this.spawn(t, false); if (!t.active) continue; }
+      if (Math.hypot(t.x - a.x, t.z - a.z) > R + 25 || t.stuck > 6) { this.spawn(t, true); if (!t.active) continue; }
+
+      // цель — точка на своей полосе впереди (следование за линией полосы)
+      const [dx, dz] = DIRS[t.dir];
+      this.laneEnd(t, tgt);
+      const toEnd = (tgt.x - t.x) * dx + (tgt.z - t.z) * dz;   // сколько осталось до конца отрезка
+      if (toEnd < 3) {
+        // доехали до перекрёстка — выбираем, куда дальше (без разворота)
+        const opts = [t.dir, (t.dir + 1) % 4, (t.dir + 3) % 4].filter((d) => this.validDir(t.i, t.k, d));
+        const ndir = opts.length ? (Math.random() < 0.6 && opts.includes(t.dir) ? t.dir : opts[(Math.random() * opts.length) | 0]) : (t.dir + 2) % 4;
+        const [ndx, ndz] = DIRS[ndir];
+        t.dir = ndir; t.i += ndx; t.k += ndz;
+        continue;
+      }
+      // точка на линии полосы на 8 м впереди проекции машины
+      const offL = this.laneOffset(t.dir);
+      const lx = nodeX(t.i) + (-dz) * offL, lz = nodeZ(t.k) + dx * offL;
+      const along = (t.x - lx) * dx + (t.z - lz) * dz;
+      const aimX = lx + dx * (along + 8), aimZ = lz + dz * (along + 8);
+      const want = Math.atan2(aimX - t.x, aimZ - t.z);
+      const turn = angleDiff(want, t.h);
+      t.h += clamp(turn, -1.6 * dt, 1.6 * dt);
+      t.steer = clamp(turn, -0.5, 0.5);
+
+      // скорость: медленнее в повороте, стоп перед препятствием
+      let target = t.cruise * (Math.abs(turn) > 0.3 ? 0.5 : 1);
+      const obs = this.obstacleAhead(t);
+      if (obs < Infinity) target = Math.min(target, Math.max(0, (obs - 5) * 1.2));
+      t.speed += clamp(target - t.speed, -12 * dt, 4 * dt);
+      t.stuck = t.speed < 0.3 ? t.stuck + dt : 0;
+
+      t.x += Math.sin(t.h) * t.speed * dt;
+      t.z += Math.cos(t.h) * t.speed * dt;
+      updateCarMesh(t, dt);
+    }
+  },
+};
+
+/* ================================================================
+ * 9. СОСТОЯНИЕ ИГРЫ И УПРАВЛЕНИЕ
  * ================================================================ */
 let scene, camera, renderer, sun;
-const cars = [];          // все машины: {id, mesh, x, z, h, y, speed, steer, wheelRot, driver, tx, tz, th, tspeed}
-const players = new Map(); // другие игроки: id → {id, slot, name, char, tag, x,y,z,ry, tx,ty,tz,tr, car, spd, phase}
+const cars = [];           // машины игроков: {id, mesh, x, z, h, y, speed, steer, wheelRot, driver, tx, tz, th, tspeed, tsteer}
+const players = new Map(); // другие игроки: id → {...}
 const me = {
   id: 'H', slot: 0, name: 'Игрок',
   x: 0, y: 0, z: 0, vy: 0, ry: 0, onGround: true,
-  car: -1,             // номер машины, в которой я еду (-1 — пешком)
+  car: -1,             // номер машины (-1 — пешком)
+  inside: -1,          // номер магазина, в котором я (-1 — на улице)
   spd: 0, phase: 0, char: null,
 };
 const game = { started: false, toastTimer: 0, pendingEnter: -1 };
 
 function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
-    const mesh = makeCarMesh(CAR_COLORS[id % CAR_COLORS.length]);
+    const mesh = makeCarMesh(CAR_COLORS[id % CAR_COLORS.length], false);
     scene.add(mesh);
     cars.push({ id, mesh, x: s.x, z: s.z, h: s.h, y: 0, speed: 0, steer: 0, wheelRot: 0, driver: null, tx: s.x, tz: s.z, th: s.h, tspeed: 0, tsteer: 0 });
   });
@@ -815,9 +1420,10 @@ function createCars() {
 
 function playerColor(slot) { return CONFIG.PLAYER_COLORS[slot % CONFIG.PLAYER_COLORS.length]; }
 
-// Стартовые места игроков — на углах центрального перекрёстка
+// Стартовые места — на углах центрального перекрёстка (у магазинов)
 function spawnPoint(slot) {
-  const p = [[8.5, 8.5], [-8.5, 8.5], [8.5, -8.5], [-8.5, -8.5]][slot % 4];
+  const x = CONFIG.AVENUE / 2 + 2.3, z = CONFIG.STREET / 2 + 2.0;
+  const p = [[x, z], [-x, z], [x, -z], [-x, -z]][slot % 4];
   return { x: p[0], z: p[1] };
 }
 
@@ -839,13 +1445,10 @@ function removeRemotePlayer(id) {
   players.delete(id);
 }
 
-/* ================================================================
- * 8. УПРАВЛЕНИЕ
- * ================================================================ */
 const Input = {
   keys: {},
-  joy: { id: null, bx: 0, by: 0, x: 0, y: 0, dx: 0, dy: 0, r: 60 },   // левый джойстик
-  look: { id: null, lx: 0, ly: 0 },                                   // поворот камеры пальцем
+  joy: { id: null, bx: 0, by: 0, x: 0, y: 0, dx: 0, dy: 0, r: 60 },
+  look: { id: null, lx: 0, ly: 0 },
   gas: false, brake: false, jump: false, action: false,
   mouseDX: 0, mouseDY: 0, locked: false, lastLook: 0,
 };
@@ -862,7 +1465,6 @@ function setupInput() {
   document.addEventListener('keyup', (e) => { Input.keys[e.code] = false; });
   window.addEventListener('blur', () => { Input.keys = {}; });
 
-  // мышь (ПК): клик включает захват указателя
   canvas.addEventListener('click', () => {
     if (!IS_TOUCH && game.started && !Input.locked) {
       try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
@@ -879,7 +1481,6 @@ function setupInput() {
     Input.lastLook = performance.now();
   });
 
-  // сенсор: левая половина — джойстик, правая — поворот камеры
   canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
     Sound.init();
@@ -919,7 +1520,6 @@ function setupInput() {
   canvas.addEventListener('touchend', end);
   canvas.addEventListener('touchcancel', end);
 
-  // кнопки справа (pointer-события — работают при нескольких пальцах)
   const hold = (id, prop) => {
     const el = document.getElementById(id);
     const on = (e) => { e.preventDefault(); Sound.init(); Input[prop] = true; el.classList.add('down'); };
@@ -935,7 +1535,6 @@ function setupInput() {
   hold('btn-jump', 'jump');
 }
 
-// Итоговое «желание» игрока за кадр: move (вперёд/вбок), газ/тормоз, руль
 function readControls() {
   const k = Input.keys;
   let fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
@@ -953,10 +1552,9 @@ function readControls() {
 }
 
 /* ================================================================
- * 9. ХОДЬБА И ЕЗДА
+ * 10. ХОДЬБА И ЕЗДА
  * ================================================================ */
 function updateWalking(dt, ctl) {
-  // направление относительно камеры
   const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
   const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
   let mx = fwdX * ctl.moveY + rightX * ctl.moveX;
@@ -968,11 +1566,11 @@ function updateWalking(dt, ctl) {
 
   me.x += mx * speed * dt;
   me.z += mz * speed * dt;
-  pushOutCircle(me, CONFIG.PLAYER_R, me.y - 0.2);   // на низкие препятствия можно запрыгнуть
-  pushFromCars(me, CONFIG.PLAYER_R, null);
+  const inside = me.inside >= 0;
+  pushOutCircle(me, CONFIG.PLAYER_R, me.y - 0.2, inside);
+  if (!inside) pushFromCars(me, CONFIG.PLAYER_R, null);
 
-  // прыжок и гравитация
-  const gh = groundHeight(me.x, me.z);
+  const gh = inside ? 0 : groundHeight(me.x, me.z);
   if (Input.jump && me.onGround) { me.vy = CONFIG.JUMP_SPEED; me.onGround = false; }
   me.vy -= CONFIG.GRAVITY * dt;
   me.y += me.vy * dt;
@@ -988,16 +1586,15 @@ function updateWalking(dt, ctl) {
   animateCharacter(me.char, me.phase, Math.min(1, me.spd / 4), !me.onGround);
 }
 
-// Физика машины, которой управляю я
 function updateCarPhysics(c, ctl, dt) {
   const C = CONFIG.CAR;
   const t = ctl.throttle;
   if (t > 0.05) {
-    if (c.speed < -0.5) c.speed += C.brake * t * dt;                 // ехали назад — тормозим
+    if (c.speed < -0.5) c.speed += C.brake * t * dt;
     else c.speed += C.accel * t * (1 - Math.max(0, c.speed) / C.maxSpeed * 0.6) * dt;
   } else if (t < -0.05) {
-    if (c.speed > 0.5) c.speed += C.brake * t * dt;                  // тормоз
-    else c.speed += C.accel * 0.6 * t * dt;                          // задний ход
+    if (c.speed > 0.5) c.speed += C.brake * t * dt;
+    else c.speed += C.accel * 0.6 * t * dt;
   } else {
     c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), C.roll * dt);
   }
@@ -1005,7 +1602,6 @@ function updateCarPhysics(c, ctl, dt) {
   c.speed -= c.speed * C.drag * 0.05 * dt;
   c.speed = clamp(c.speed, -C.reverseMax, C.maxSpeed);
 
-  // руль: на скорости поворачивает меньше, ручник — больше
   const steerLimit = C.maxSteer * (1 - 0.55 * Math.min(1, Math.abs(c.speed) / C.maxSpeed)) * (ctl.handbrake ? 1.5 : 1);
   c.steer += (-ctl.steer * steerLimit - c.steer) * Math.min(1, dt * 8);
   c.h += (c.speed / C.wheelBase) * Math.tan(c.steer) * dt;
@@ -1013,15 +1609,13 @@ function updateCarPhysics(c, ctl, dt) {
   c.x += Math.sin(c.h) * c.speed * dt;
   c.z += Math.cos(c.h) * c.speed * dt;
 
-  // столкновения: двигаем оба круга машины, затем возвращаем центр
-  const circles = carCircles(c);
   let hit = false;
-  for (const k of circles) {
-    const before = { x: k.x, z: k.z };
+  for (const k of carCircles(c)) {
+    const bx = k.x, bz = k.z;
     if (pushOutCircle(k, 1.0)) hit = true;
     if (pushFromCars(k, 1.0, c)) hit = true;
-    c.x += (k.x - before.x) * 0.5;
-    c.z += (k.z - before.z) * 0.5;
+    c.x += (k.x - bx) * 0.5;
+    c.z += (k.z - bz) * 0.5;
   }
   if (hit && Math.abs(c.speed) > 1) {
     if (Math.abs(c.speed) > 8) Sound.crash(Math.abs(c.speed));
@@ -1030,19 +1624,18 @@ function updateCarPhysics(c, ctl, dt) {
   c.tx = c.x; c.tz = c.z; c.th = c.h; c.tspeed = c.speed; c.tsteer = c.steer;
 }
 
-// Обновить меш машины по её состоянию
 function updateCarMesh(c, dt) {
   c.y += (groundHeight(c.x, c.z) - c.y) * Math.min(1, dt * 10);
   c.mesh.position.set(c.x, c.y, c.z);
   c.mesh.rotation.y = c.h;
   c.wheelRot += c.speed * dt / 0.36;
   const u = c.mesh.userData;
-  u.wheels.forEach((w) => { w.rotation.x = c.wheelRot; });
-  u.steerPivots.forEach((p) => { p.rotation.y = c.steer; });
+  for (const w of u.wheels) w.rotation.x = c.wheelRot;
+  for (const p of u.steerPivots) p.rotation.y = c.steer;
 }
 
-// Ближайшая свободная машина рядом со мной
 function nearestFreeCar() {
+  if (me.inside >= 0) return null;
   let best = null, bd = CONFIG.ENTER_DIST;
   for (const c of cars) {
     if (c.driver !== null) continue;
@@ -1052,19 +1645,20 @@ function nearestFreeCar() {
   return best;
 }
 
-// Нажали E / СЕСТЬ / ВЫЙТИ
+// Нажали E / кнопку действия. Порядок: выйти из машины → выйти из магазина →
+// войти в магазин → сесть в машину
 function onActionPressed() {
-  if (me.car >= 0) {
-    exitCar();
-  } else {
-    const c = nearestFreeCar();
-    if (!c) return;
-    if (Net.isAuthority()) {
-      if (hostTryEnter(me.id, c.id)) enterCar(c.id);
-    } else if (game.pendingEnter < 0) {
-      game.pendingEnter = c.id;                       // спрашиваем хоста, свободна ли машина
-      Net.sendToHost({ t: 'enter', car: c.id });
-    }
+  if (me.car >= 0) { exitCar(); return; }
+  if (me.inside >= 0) { if (nearShopExit()) exitShop(); return; }
+  const shop = nearShopDoor();
+  if (shop) { enterShop(shop); return; }
+  const c = nearestFreeCar();
+  if (!c) return;
+  if (Net.isAuthority()) {
+    if (hostTryEnter(me.id, c.id)) enterCar(c.id);
+  } else if (game.pendingEnter < 0) {
+    game.pendingEnter = c.id;
+    Net.sendToHost({ t: 'enter', car: c.id });
   }
 }
 
@@ -1081,7 +1675,6 @@ function enterCar(id) {
 
 function exitCar() {
   const c = cars[me.car];
-  // выходим слева от машины, если там стена — справа
   const lx = Math.cos(c.h), lz = -Math.sin(c.h);
   let spot = { x: c.x + lx * 1.9, z: c.z + lz * 1.9 };
   const test = { x: spot.x, z: spot.z };
@@ -1097,48 +1690,84 @@ function exitCar() {
 }
 
 /* ================================================================
- * 10. КАМЕРА (от третьего лица)
- * camYaw/camPitch — где камера относительно игрока.
+ * 11. МАГАЗИНЫ: ВХОД И ВЫХОД
+ * ================================================================ */
+function nearShopDoor() {
+  if (me.inside >= 0 || me.car >= 0) return null;
+  return SHOPS.find((s) => Math.hypot(s.door.x - me.x, s.door.z - me.z) < 2.2) || null;
+}
+function nearShopExit() {
+  if (me.inside < 0) return false;
+  const s = SHOPS[me.inside];
+  return Math.hypot(s.exit.x - me.x, s.exit.z - me.z) < 2.2;
+}
+function enterShop(shop) {
+  me.inside = SHOPS.indexOf(shop);
+  me.x = shop.inside.x; me.z = shop.inside.z; me.y = 0; me.vy = 0;
+  me.ry = 0;                       // лицом в магазин (+Z)
+  camYaw = Math.PI; camPitch = 0.25;
+  Sound.door();
+  UI.toast('Добро пожаловать в «' + shop.name + '»!', 2.5);
+  UI.updateTouchButtons();
+}
+function exitShop() {
+  const shop = SHOPS[me.inside];
+  me.inside = -1;
+  me.x = shop.door.x; me.z = shop.door.z + shop.side * 0.8;
+  me.y = groundHeight(me.x, me.z); me.vy = 0;
+  me.ry = shop.side > 0 ? 0 : Math.PI;     // лицом на улицу
+  camYaw = me.ry + Math.PI; camPitch = 0.3;
+  Sound.door();
+  UI.updateTouchButtons();
+}
+
+/* ================================================================
+ * 12. КАМЕРА (от третьего лица)
  * ================================================================ */
 let camYaw = 0, camPitch = 0.35;
 
 function updateCamera(dt) {
-  // поворот мышью / пальцем
   camYaw -= Input.mouseDX * 0.0028;
-  camPitch = clamp(camPitch + Input.mouseDY * 0.0022, -0.15, 1.2);
+  const inside = me.inside >= 0;
+  camPitch = clamp(camPitch + Input.mouseDY * 0.0022, -0.15, inside ? 0.6 : 1.2);
   Input.mouseDX = Input.mouseDY = 0;
 
   let tx, ty, tz, dist;
   if (me.car >= 0) {
     const c = cars[me.car];
     tx = c.x; ty = c.y + 1.6; tz = c.z; dist = 8.5;
-    // если игрок давно не крутил камеру — она сама встаёт за машиной
     if (performance.now() - Input.lastLook > 1500 && Math.abs(c.speed) > 1) {
       const behind = c.speed >= 0 ? c.h + Math.PI : c.h;
       camYaw = lerpAngle(camYaw, behind, Math.min(1, dt * 2.5));
       camPitch += (0.28 - camPitch) * Math.min(1, dt * 2);
     }
   } else {
-    tx = me.x; ty = me.y + 1.6; tz = me.z; dist = 5;
+    tx = me.x; ty = me.y + 1.6; tz = me.z; dist = inside ? 3.4 : 5;
   }
 
-  // камера не должна залезать в дома: идём от игрока назад, пока не упрёмся
+  // камера не залезает в стены: идём от игрока назад, пока не упрёмся
   const dx = Math.sin(camYaw) * Math.cos(camPitch), dy = Math.sin(camPitch), dz = Math.cos(camYaw) * Math.cos(camPitch);
   let d = dist;
   for (let s = 0.5; s <= dist; s += 0.5) {
     const px = tx + dx * s, py = ty + dy * s, pz = tz + dz * s;
-    if (BOXES.some((b) => py < b.h && px > b.minX - 0.3 && px < b.maxX + 0.3 && pz > b.minZ - 0.3 && pz < b.maxZ + 0.3)) { d = Math.max(0.8, s - 0.5); break; }
+    let blocked = false;
+    for (const b of nearBoxes(px, pz)) {
+      if (py < b.h && px > b.minX - 0.3 && px < b.maxX + 0.3 && pz > b.minZ - 0.3 && pz < b.maxZ + 0.3) { blocked = true; break; }
+    }
+    if (blocked) { d = Math.max(0.6, s - 0.5); break; }
   }
-  camera.position.set(tx + dx * d, Math.max(0.4, ty + dy * d), tz + dz * d);
+  let cy = Math.max(0.4, ty + dy * d);
+  if (inside) cy = Math.min(cy, INTERIOR.H - 0.4);
+  camera.position.set(tx + dx * d, cy, tz + dz * d);
   camera.lookAt(tx, ty, tz);
 
-  // солнце (и его тени) следует за игроком
-  sun.position.set(tx + 40, 70, tz + 25);
+  // солнце (и его тени) следует за игроком; свет издалека, чтобы небоскрёбы попадали в тень
+  sun.position.set(tx + 90, 170, tz + 60);
   sun.target.position.set(tx, 0, tz);
 }
 
 /* ================================================================
- * 11. СЕТЬ (PeerJS)
+ * 13. СЕТЬ (PeerJS)
  * Режимы: 'offline' — один; 'host' — создал комнату; 'client' — подключился.
  *
  * Клиент → хост:
@@ -1151,12 +1780,13 @@ function updateCamera(dt) {
  *   w {p:[...], c:[...]}  — состояние всего мира (15 раз/с)
  *   grant {car} / deny {car} — ответ на просьбу сесть
  *   left {id}             — игрок вышел;  full — комната заполнена
+ * NPC по сети не передаются — у каждого свои.
  * ================================================================ */
 const Net = {
   mode: 'offline',
   peer: null,
-  hostConn: null,           // у клиента: соединение с хостом
-  clients: new Map(),       // у хоста: peerId → {conn, slot}
+  hostConn: null,
+  clients: new Map(),
   code: '',
   sendTimer: 0,
   reconnectTries: 0,
@@ -1196,7 +1826,7 @@ const Net = {
     });
     this.peer.on('connection', (c) => this.onClientConnection(c));
     this.peer.on('error', (err) => {
-      if (err.type === 'unavailable-id') { this.host(); return; }   // код занят — берём другой
+      if (err.type === 'unavailable-id') { this.host(); return; }
       if (err.type === 'peer-unavailable') return;
       this.onError(err);
     });
@@ -1306,7 +1936,8 @@ const Net = {
         break;
       case 'grant':
         game.pendingEnter = -1;
-        if (me.car < 0) enterCar(d.car);
+        if (me.car < 0 && me.inside < 0) enterCar(d.car);
+        else this.sendToHost({ t: 'exit', car: d.car, x: cars[d.car].x, z: cars[d.car].z, h: cars[d.car].h });
         break;
       case 'deny':
         game.pendingEnter = -1;
@@ -1328,7 +1959,6 @@ const Net = {
     backToMenu('Хост закрыл комнату или связь пропала.');
   },
 
-  // ---------- Снимки состояния (компактные массивы) ----------
   playersSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
     const list = [[me.id, me.slot, me.name, r2(me.x), r2(me.y), r2(me.z), r2(me.ry), me.car, r2(me.spd)]];
@@ -1352,17 +1982,17 @@ const Net = {
   applyCars(list, snap) {
     list.forEach(([x, z, h, speed, steer, driver], i) => {
       const c = cars[i];
-      if (!c || (me.car === i && driver === me.id)) return;   // своей машиной управляю сам
-      if (me.car === i && driver !== me.id) {                 // хост отдал машину другому (редко)
+      if (!c || (me.car === i && driver === me.id)) return;
+      if (me.car === i && driver !== me.id && driver !== null) {
         me.car = -1; me.x = c.x + 2; me.z = c.z; UI.updateTouchButtons();
       }
+      if (me.car === i) return;
       c.driver = driver;
       c.tx = x; c.tz = z; c.th = h; c.tspeed = speed; c.tsteer = steer;
       if (snap) { c.x = x; c.z = z; c.h = h; }
     });
   },
 
-  // ---------- Отправка ----------
   sendToHost(msg) {
     if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(msg); } catch (e) {} }
   },
@@ -1405,7 +2035,7 @@ const Net = {
     };
     const text = texts[err.type] || ('Ошибка: ' + (err.type || err.message || err));
     if (game.started && this.mode === 'host' && (err.type === 'network' || err.type === 'socket-closed' || err.type === 'server-error')) {
-      UI.toast(text + ' Новые игроки пока не смогут войти.', 4);   // уже подключённые продолжают играть
+      UI.toast(text + ' Новые игроки пока не смогут войти.', 4);
       return;
     }
     this.reset();
@@ -1426,7 +2056,6 @@ const Net = {
   },
 };
 
-// Хост решает, можно ли игроку id сесть в машину carId
 function hostTryEnter(id, carId) {
   const c = cars[carId];
   if (!c || c.driver !== null) return false;
@@ -1439,9 +2068,12 @@ function hostTryEnter(id, carId) {
 }
 
 /* ================================================================
- * 12. ИНТЕРФЕЙС И МИНИКАРТА
+ * 14. ИНТЕРФЕЙС И МИНИКАРТА
  * ================================================================ */
 const $ = (id) => document.getElementById(id);
+const MAP_SCALE = 2;          // пикселей подложки на метр
+const MAP_VIEW = 230;         // сколько метров видно на миникарте
+
 const UI = {
   mapBase: null,
   status(text, kind) { const el = $('status'); el.textContent = text || ''; el.className = kind || ''; },
@@ -1455,10 +2087,8 @@ const UI = {
     $('btn-gas').classList.toggle('hidden', !inCar);
     $('btn-brake').classList.toggle('hidden', !inCar);
     $('btn-jump').classList.toggle('hidden', inCar);
-    $('btn-action').textContent = inCar ? 'ВЫЙТИ' : 'СЕСТЬ';
   },
 
-  // джойстик рисуем отдельным canvas-слоем поверх игры
   joyCanvas: null,
   drawJoystick() {
     if (!IS_TOUCH) return;
@@ -1475,39 +2105,55 @@ const UI = {
     g.beginPath(); g.arc(active ? j.x : bx, active ? j.y : by, j.r * 0.42, 0, Math.PI * 2); g.fill();
   },
 
-  // статичная подложка миникарты (дороги и дома) — рисуется один раз
+  // подложка миникарты всего города (рисуется один раз)
   buildMapBase() {
-    const S = 300, c = makeCanvas(S), g = c.getContext('2d');
-    const k = S / (WORLD_HALF * 2), toPx = (v) => (v + WORLD_HALF) * k;
-    g.fillStyle = '#4f7a37'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#50545b'; g.fillRect(toPx(ORIGIN), toPx(ORIGIN), CITY * k, CITY * k);
-    g.fillStyle = '#a9a59c';
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) g.fillRect(toPx(blockStart(i)), toPx(blockStart(j)), CONFIG.BLOCK * k, CONFIG.BLOCK * k);
-    g.fillStyle = '#6c6f78';
-    for (const [x, z, w, d] of MAP_BUILDINGS) g.fillRect(toPx(x), toPx(z), w * k, d * k);
+    const W = Math.ceil(WORLD_X * 2 * MAP_SCALE), H = Math.ceil(WORLD_Z * 2 * MAP_SCALE);
+    const c = makeCanvas(W, H), g = c.getContext('2d');
+    const px = (x) => (x + WORLD_X) * MAP_SCALE, pz = (z) => (z + WORLD_Z) * MAP_SCALE;
+    g.fillStyle = '#4f7a37'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#4a4e55'; g.fillRect(px(ORIGIN_X), pz(ORIGIN_Z), CITY_X * MAP_SCALE, CITY_Z * MAP_SCALE);
+    for (let bz = 0; bz < NZ; bz++) for (let bx = 0; bx < NX; bx++) {
+      g.fillStyle = isPark(bx, bz) ? '#5f9a45' : '#a5a198';
+      g.fillRect(px(blockStartX(bx)), pz(blockStartZ(bz)), CONFIG.BLOCK_X * MAP_SCALE, CONFIG.BLOCK_Z * MAP_SCALE);
+    }
+    for (const [x, z, w, d, h] of MAP_BUILDINGS) {
+      const t = clamp(h / 150, 0, 1);
+      g.fillStyle = `rgb(${110 - t * 50},${114 - t * 50},${124 - t * 45})`;   // выше — темнее
+      g.fillRect(px(x), pz(z), w * MAP_SCALE, d * MAP_SCALE);
+    }
     this.mapBase = c;
   },
   drawMinimap() {
     const c = $('minimap'), g = c.getContext('2d'), S = c.width;
-    const k = S / (WORLD_HALF * 2), toPx = (v) => (v + WORLD_HALF) * k;
-    g.drawImage(this.mapBase, 0, 0);
-    for (const car of cars) {   // машины
-      g.fillStyle = car.driver === null ? '#d8d8d8' : '#ffffff';
-      g.save(); g.translate(toPx(car.x), toPx(car.z)); g.rotate(-car.h);
-      g.fillRect(-2.5, -4.5, 5, 9); g.restore();
+    const center = me.inside >= 0 ? SHOPS[me.inside].door : (me.car >= 0 ? cars[me.car] : me);
+    const k = S / MAP_VIEW;                                   // пикселей миникарты на метр
+    const toX = (x) => (x - center.x) * k + S / 2, toZ = (z) => (z - center.z) * k + S / 2;
+    g.fillStyle = '#4f7a37'; g.fillRect(0, 0, S, S);
+    const src = MAP_VIEW * MAP_SCALE;
+    g.drawImage(this.mapBase, (center.x + WORLD_X) * MAP_SCALE - src / 2, (center.z + WORLD_Z) * MAP_SCALE - src / 2, src, src, 0, 0, S, S);
+    // магазины
+    for (const s of SHOPS) {
+      g.fillStyle = s.color; g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.beginPath(); g.arc(toX(s.door.x), toZ(s.door.z), 7, 0, Math.PI * 2); g.fill(); g.stroke();
     }
-    for (const p of players.values()) {   // другие игроки
+    // машины игроков (свободные — светлые)
+    for (const car of cars) {
+      g.fillStyle = car.driver === null ? '#e8e8e8' : '#ffffff';
+      g.save(); g.translate(toX(car.x), toZ(car.z)); g.rotate(-car.h);
+      g.fillRect(-3, -5, 6, 10); g.restore();
+    }
+    // другие игроки
+    for (const p of players.values()) {
       const pos = p.car >= 0 && cars[p.car] ? cars[p.car] : p;
       g.fillStyle = playerColor(p.slot);
-      g.beginPath(); g.arc(toPx(pos.x), toPx(pos.z), 6, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(toX(pos.x), toZ(pos.z), 6, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke();
     }
-    // я — стрелка по направлению взгляда/движения
-    const mine = me.car >= 0 ? cars[me.car] : me;
-    const ang = me.car >= 0 ? mine.h : me.ry;
-    g.save(); g.translate(toPx(mine.x), toPx(mine.z)); g.rotate(-ang);
+    // я — стрелка в центре
+    const ang = me.car >= 0 ? cars[me.car].h : me.ry;
+    g.save(); g.translate(S / 2, S / 2); g.rotate(-ang);
     g.fillStyle = playerColor(me.slot); g.strokeStyle = '#fff'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, 10); g.lineTo(7, -7); g.lineTo(0, -3); g.lineTo(-7, -7); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(0, 11); g.lineTo(8, -8); g.lineTo(0, -3); g.lineTo(-8, -8); g.closePath(); g.fill(); g.stroke();
     g.restore();
   },
 
@@ -1529,24 +2175,39 @@ const UI = {
   },
 
   updateHud(dt) {
-    // спидометр
     const inCar = me.car >= 0;
     $('speedo').classList.toggle('hidden', !inCar);
     if (inCar) $('speed-value').textContent = Math.round(Math.abs(cars[me.car].speed) * 3.6);
-    // подсказка «сесть»
-    const near = !inCar && nearestFreeCar();
+
+    // подсказка и надпись на кнопке действия
+    const shop = nearShopDoor(), exitHere = nearShopExit(), car = !inCar && !shop && nearestFreeCar();
+    let text = '', btn = 'СЕСТЬ', active = false;
+    if (inCar) { text = '<kbd>E</kbd>выйти · <kbd>Пробел</kbd>ручник'; btn = 'ВЫЙТИ'; active = true; }
+    else if (exitHere) { text = '<kbd>E</kbd>выйти на улицу'; btn = 'ВЫЙТИ'; active = true; }
+    else if (me.inside >= 0) { text = 'Выход — у двери позади'; btn = 'ВЫЙТИ'; }
+    else if (shop) { text = '<kbd>E</kbd>войти: ' + shop.name; btn = 'ВОЙТИ'; active = true; }
+    else if (car) { text = '<kbd>E</kbd>сесть в машину'; active = true; }
     const prompt = $('prompt');
-    if (near && !IS_TOUCH) { prompt.innerHTML = '<kbd>E</kbd>сесть в машину'; prompt.classList.remove('hidden'); }
-    else if (inCar && !IS_TOUCH) { prompt.innerHTML = '<kbd>E</kbd>выйти · <kbd>Пробел</kbd>ручник'; prompt.classList.remove('hidden'); }
+    if (IS_TOUCH) {
+      const b = $('btn-action');
+      b.textContent = btn; b.style.opacity = active ? '1' : '0.45';
+      // на телефоне показываем только подсказки без клавиш
+      if (shop) { prompt.textContent = shop.name; prompt.classList.remove('hidden'); }
+      else if (me.inside >= 0 && !exitHere) { prompt.textContent = 'Выход — у двери позади'; prompt.classList.remove('hidden'); }
+      else prompt.classList.add('hidden');
+    } else if (text) { prompt.innerHTML = text; prompt.classList.remove('hidden'); }
     else prompt.classList.add('hidden');
-    if (IS_TOUCH) $('btn-action').style.opacity = (inCar || near) ? '1' : '0.45';
-    // всплывающее сообщение
+
+    const place = $('place');
+    if (me.inside >= 0) { place.textContent = 'Магазин «' + SHOPS[me.inside].name + '»'; place.classList.remove('hidden'); }
+    else place.classList.add('hidden');
+
     if (game.toastTimer > 0) { game.toastTimer -= dt; if (game.toastTimer <= 0) $('toast').classList.remove('show'); }
   },
 };
 
 /* ================================================================
- * 13. ЗВУК (синтез, без файлов): мотор, дверь, удар
+ * 15. ЗВУК (синтез, без файлов): мотор, дверь, удар
  * ================================================================ */
 const Sound = {
   ctx: null, engine: null, engineGain: null,
@@ -1557,7 +2218,6 @@ const Sound = {
     this.ctx = new AC();
     const master = this.ctx.createGain(); master.gain.value = 0.35; master.connect(this.ctx.destination);
     this.master = master;
-    // мотор: пилообразный тон через фильтр, частота растёт со скоростью
     this.engine = this.ctx.createOscillator(); this.engine.type = 'sawtooth'; this.engine.frequency.value = 40;
     const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
     this.engineGain = this.ctx.createGain(); this.engineGain.gain.value = 0;
@@ -1584,52 +2244,62 @@ const Sound = {
 };
 
 /* ================================================================
- * 14. ЗАПУСК И ГЛАВНЫЙ ЦИКЛ
+ * 16. ЗАПУСК И ГЛАВНЫЙ ЦИКЛ
  * ================================================================ */
 function initThree() {
-  if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false; // правильные цвета
-  renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !IS_TOUCH || devicePixelRatio < 2 });
+  if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+  renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !IS_TOUCH || devicePixelRatio < 2, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, IS_TOUCH ? 1.5 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xa9cfee);
-  scene.fog = new THREE.Fog(0xbcd7ee, 90, 300);
+  // туман скрывает дальние кварталы — и красиво, и меньше нагрузка на глаз
+  scene.fog = new THREE.Fog(0xbcd3e8, 110, IS_TOUCH ? 380 : 480);
 
-  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 600);
+  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, IS_TOUCH ? 420 : 520);
 
-  // небо: градиентная полусфера
-  const skyGeo = new THREE.SphereGeometry(500, 24, 12);
-  const top = new THREE.Color(0x4a8fd6), bottom = new THREE.Color(0xd5e8f7), cols = [];
+  // небо: градиентная сфера
+  const SKY_R = (IS_TOUCH ? 420 : 520) * 0.9;   // меньше дальности камеры, иначе небо обрежется
+  const skyGeo = new THREE.SphereGeometry(SKY_R, 24, 12);
+  const top = new THREE.Color(0x4a8fd6), bottom = new THREE.Color(0xd5e6f5), cols = [];
   for (let i = 0; i < skyGeo.attributes.position.count; i++) {
-    const t = clamp(skyGeo.attributes.position.getY(i) / 500, 0, 1);
+    const t = clamp(skyGeo.attributes.position.getY(i) / SKY_R, 0, 1);
     const c = bottom.clone().lerp(top, Math.pow(t, 0.5)); cols.push(c.r, c.g, c.b);
   }
   skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  scene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
+  sky.onBeforeRender = () => sky.position.copy(camera.position);   // небо всегда вокруг камеры
+  scene.add(sky);
 
-  // свет: небо + солнце с тенями вокруг игрока
   scene.add(new THREE.HemisphereLight(0xe3efff, 0x6a6250, 0.8));
   sun = new THREE.DirectionalLight(0xfff1d8, 1.15);
   sun.castShadow = true;
   const sm = IS_TOUCH ? 1024 : 2048;
   sun.shadow.mapSize.set(sm, sm);
-  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 420 });
+  sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
 
+  WHEEL_GEO = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
+  TIRE_MAT = new THREE.MeshLambertMaterial({ color: 0x15171a });
+
   buildCity(scene);
+  buildShopFronts(scene);
+  buildInteriors(scene);
+  indexBoxes();
   createCars();
+  Peds.init(scene);
+  Traffic.init(scene);
 
   me.char = makeCharacter(playerColor(0));
   scene.add(me.char);
   me.char.visible = false;
 
-  // слой для джойстика
   const jc = document.createElement('canvas');
   jc.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
   document.body.insertBefore(jc, $('touch'));
@@ -1642,8 +2312,6 @@ function initThree() {
     renderer.setSize(innerWidth, innerHeight);
     UI.drawJoystick();
   });
-
-  // заставка: камера над городом
   camYaw = 0.8; camPitch = 0.5;
 }
 
@@ -1653,9 +2321,8 @@ function startGame() {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   if (IS_TOUCH) { $('touch').classList.remove('hidden'); UI.drawJoystick(); }
-  // своё место появления и цвет
   const sp = spawnPoint(me.slot);
-  me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0; me.car = -1;
+  me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0; me.car = -1; me.inside = -1;
   me.ry = Math.atan2(-me.x, -me.z);
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   scene.remove(me.char);
@@ -1672,7 +2339,7 @@ function backToMenu(msg) {
   for (const id of [...players.keys()]) removeRemotePlayer(id);
   if (me.car >= 0) { cars[me.car].driver = null; me.car = -1; }
   for (const c of cars) c.driver = null;
-  me.id = 'H'; me.slot = 0;
+  me.id = 'H'; me.slot = 0; me.inside = -1;
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');
   $('touch').classList.add('hidden');
@@ -1684,12 +2351,13 @@ function backToMenu(msg) {
 let wakeLock = null;
 async function requestWakeLock() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 
-let lastTime = performance.now(), listTimer = 0;
+let lastTime = performance.now(), listTimer = 0, fpsFrames = 0, fpsTime = 0, clockT = 0;
 function loop() {
   requestAnimationFrame(loop);
   const t = performance.now();
   const dt = Math.min((t - lastTime) / 1000, 0.05);
   lastTime = t;
+  clockT += dt;
 
   if (game.started) {
     const ctl = readControls();
@@ -1705,12 +2373,11 @@ function loop() {
     }
     Input.jump = false;
 
-    // чужие машины и игроки плавно догоняют данные из сети
+    // машины игроков: свою считаю сам, чужие плавно догоняют данные из сети
     const k = Math.min(1, dt * 10);
     for (const c of cars) {
       if (me.car === c.id) { updateCarMesh(c, dt); continue; }
       if (c.driver !== null || Net.mode === 'client') {
-        // небольшое предсказание: едем вперёд с последней скоростью
         c.tx += Math.sin(c.th) * c.tspeed * dt; c.tz += Math.cos(c.th) * c.tspeed * dt;
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; c.h = lerpAngle(c.h, c.th, k);
         c.speed = c.tspeed; c.steer = c.tsteer;
@@ -1730,6 +2397,12 @@ function loop() {
       p.tag.position.set(at.x, (inCar ? at.y + 2.4 : p.y + 2.3), at.z);
     }
 
+    // NPC
+    Peds.update(dt);
+    Traffic.update(dt);
+    // маркеры магазинов покачиваются и вращаются
+    shopMarkers.forEach((mk, i) => { mk.rotation.y = clockT * 1.5; mk.position.y = 4.2 + Math.sin(clockT * 2 + i) * 0.25; });
+
     Net.update(dt);
     updateCamera(dt);
     Sound.update();
@@ -1737,14 +2410,19 @@ function loop() {
     UI.drawMinimap();
     listTimer -= dt;
     if (listTimer <= 0) { listTimer = 0.5; UI.updatePlayersList(); }
+
+    // счётчик FPS (раз в секунду)
+    fpsFrames++; fpsTime += (t - (loop.prev || t)) / 1000;
+    if (fpsTime >= 1) { $('fps').textContent = 'FPS ' + Math.round(fpsFrames / fpsTime); fpsFrames = 0; fpsTime = 0; }
   } else {
-    // заставка: медленный облёт города
+    // заставка: медленный облёт небоскрёбов
     camYaw += dt * 0.05;
-    const r = 120;
-    camera.position.set(Math.sin(camYaw) * r, 70, Math.cos(camYaw) * r);
-    camera.lookAt(0, 0, 0);
-    for (const c of cars) updateCarMesh(c, dt);
+    const r = 150;
+    camera.position.set(Math.sin(camYaw) * r, 75, -60 + Math.cos(camYaw) * r);
+    camera.lookAt(0, 30, -60);
+    sun.position.set(90, 170, 0); sun.target.position.set(0, 0, -60);
   }
+  loop.prev = t;
   renderer.render(scene, camera);
 }
 
@@ -1763,7 +2441,6 @@ function setupMenu() {
   $('btn-join').addEventListener('click', () => { readName(); Sound.init(); fullscreen(); Net.join($('code-input').value); });
   $('btn-solo').addEventListener('click', () => { readName(); Sound.init(); fullscreen(); Net.reset(); startGame(); });
   $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
-  // ссылка вида ...?room=ABCDE подставляет код
   const room = new URLSearchParams(location.search).get('room');
   if (room) { $('code-input').value = room.toUpperCase().slice(0, CONFIG.CODE_LENGTH); UI.status('Код подставлен — нажми «Подключиться».', 'ok'); }
 }
