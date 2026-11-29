@@ -155,6 +155,38 @@
   #btn-action { width: 70px; height: 70px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(130px + env(safe-area-inset-bottom)); }
   #btn-extra  { width: 80px; height: 80px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.6); font-size: 11px; }
   #btn-jump   { width: 76px; height: 76px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); }
+  #btn-fire   { width: 84px; height: 84px; right: calc(118px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.5); }
+  /* ---------- Оружие, моды, прицел ---------- */
+  #weapon-hud { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 13px; font-weight: 800; letter-spacing: 1px; }
+  #weapon-hud small { color: var(--muted); font-weight: 600; margin-left: 6px; }
+  #mods-line { font-size: 12px; font-weight: 800; color: #ffe27a; background: rgba(90, 40, 120, 0.8); border-color: rgba(220, 160, 255, 0.5); }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  #arsenal .card { max-width: 560px; text-align: left; }
+  #arsenal h3 { font-size: 13px; letter-spacing: 2px; color: var(--muted); margin: 12px 0 6px; }
+  #ars-money { color: var(--ok); font-weight: 900; font-size: 18px; margin-bottom: 4px; text-align: center; }
+  #ars-note { min-height: 18px; font-size: 13px; color: #ffd36b; text-align: center; margin: 6px 0; }
+  .ars-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
+  .ars-row b { display: block; font-size: 15px; }
+  .ars-row small { display: block; color: var(--muted); font-size: 12px; }
+  .ars-btn { min-width: 92px; padding: 9px 10px; border-radius: 9px; border: 2px solid var(--accent); background: transparent; color: var(--accent); font-weight: 800; font-size: 14px; cursor: pointer; }
+  .ars-btn.buy { background: var(--accent); color: #1a1a1a; }
+  .ars-btn.on { background: #4fd08a; border-color: #4fd08a; color: #10261a; }
+  .ars-btn.sel { border-color: rgba(255,255,255,0.25); color: var(--muted); }
+  .ars-btn:disabled { opacity: 0.45; }
+  @media (max-height: 520px) and (min-width: 600px) {
+    #arsenal .card { max-width: 820px; padding: 10px 14px; }
+    #arsenal .gfx-h { margin-bottom: 2px; font-size: 18px; }
+    #arsenal h3 { margin: 4px 0 4px; }
+    #ars-weapons, #ars-mods { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+    .ars-row { padding: 5px 8px; margin-bottom: 5px; }
+    .ars-row b { font-size: 13px; }
+    .ars-row small { font-size: 11px; }
+    .ars-btn { min-width: 76px; padding: 6px 8px; font-size: 13px; }
+    #arsenal .btn { margin-top: 4px; padding: 9px; }
+  }
 
   /* ---------- Меню ---------- */
   .overlay {
@@ -282,6 +314,7 @@
   #pb-action { width: 84px; height: 84px; right: calc(34px + env(safe-area-inset-right)); bottom: calc(148px + env(safe-area-inset-bottom)); }
   #pb-extra  { width: 84px; height: 84px; right: calc(136px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: rgba(232,89,12,0.45); font-size: 11px; }
   #pb-jump   { width: 70px; height: 70px; right: calc(236px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); font-size: 11px; }
+  #pb-fire   { width: 84px; height: 84px; right: calc(236px + env(safe-area-inset-right)); bottom: calc(116px + env(safe-area-inset-bottom)); background: rgba(220,40,60,0.45); font-size: 12px; }
 
   /* ---------- Загрузка и настройки графики ---------- */
   .load-track { height: 8px; margin-top: 10px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.12); }
@@ -344,7 +377,10 @@
     <div id="money-box" class="panel"><span id="money">$ 0</span><span id="money-gain"></span></div>
     <div id="mission" class="panel hidden"></div>
     <div id="heist" class="panel hidden"></div>
+    <div id="mods-line" class="panel hidden"></div>
   </div>
+  <div id="weapon-hud" class="panel hidden"></div>
+  <div id="crosshair" class="hidden"></div>
   <div id="speedo" class="panel hidden"><div id="speed-value">0</div><small>КМ/Ч</small><div id="fuel"><div id="fuel-bar"></div></div><small id="fuel-label">БЕНЗИН</small></div>
   <div id="prompt" class="panel hidden"></div>
   <div id="toast" class="panel"></div>
@@ -361,6 +397,7 @@
   <div id="btn-gas" class="tbtn hidden">ГАЗ</div>
   <div id="btn-brake" class="tbtn hidden">ТОРМОЗ</div>
   <div id="btn-extra" class="tbtn hidden">ЗАПРАВИТЬ</div>
+  <div id="btn-fire" class="tbtn hidden">ОГОНЬ</div>
 </div>
 
 <!-- ================= Меню ================= -->
@@ -427,6 +464,7 @@
     <button id="pb-action" class="pbtn dim">СЕСТЬ</button>
     <button id="pb-extra" class="pbtn dim">ДЕЙСТВИЕ</button>
     <button id="pb-jump" class="pbtn">ПРЫЖОК</button>
+    <button id="pb-fire" class="pbtn dim">ОГОНЬ</button>
     <button id="pb-brake" class="pbtn dim">ТОРМОЗ</button>
     <button id="pb-gas" class="pbtn dim">ГАЗ</button>
   </div>
@@ -440,6 +478,7 @@
       <button data-dest="bank">Банк</button>
       <button data-dest="gas">Заправка</button>
       <button data-dest="shop">Магазин</button>
+      <button data-dest="guns">Оружие</button>
       <button data-dest="beach">Пляж</button>
       <button data-dest="mount">Горы</button>
       <button data-dest="clear" class="ghost">Сбросить</button>
@@ -462,8 +501,23 @@
     <button id="btn-cancel-mission" class="btn ghost hidden">Отменить заказ</button>
     <button id="pause-continue" class="btn primary">Продолжить</button>
     <button id="pause-map" class="btn">Карта и навигатор</button>
+    <button id="pause-arsenal" class="btn">Оружие и моды</button>
     <button id="pause-gfx" class="btn ghost">Настройки графики</button>
     <button id="pause-exit" class="btn ghost">Выйти в главное меню</button>
+  </div>
+</div>
+
+<!-- ================= Оружие и моды ================= -->
+<div id="arsenal" class="overlay hidden">
+  <div class="card">
+    <h2 class="gfx-h" style="text-align:center">Арсенал</h2>
+    <div id="ars-money"></div>
+    <div id="ars-note"></div>
+    <h3>ОРУЖИЕ</h3>
+    <div id="ars-weapons"></div>
+    <h3>МОДЫ</h3>
+    <div id="ars-mods"></div>
+    <button id="ars-close" class="btn primary">Готово</button>
   </div>
 </div>
 
@@ -555,7 +609,7 @@
     peer: null, conn: null, code: '', timer: null, leaving: false,
     joy: { id: null, bx: 0, by: 0, dx: 0, dy: 0, r: 70 },
     look: { id: null, lx: 0, ly: 0, ax: 0, ay: 0 },
-    gas: false, brake: false,
+    gas: false, brake: false, fire: false, jumpH: false,
 
     peerOptions() {
       const opts = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] }, debug: 1 };
@@ -627,7 +681,7 @@
     send(m) { if (this.conn && this.conn.open) { try { this.conn.send(m); } catch (e) {} } },
     tick() {
       const j = this.joy, l = this.look;
-      this.send({ t: 'in', x: +j.dx.toFixed(3), y: +j.dy.toFixed(3), g: this.gas, b: this.brake, lx: Math.round(l.ax), ly: Math.round(l.ay) });
+      this.send({ t: 'in', x: +j.dx.toFixed(3), y: +j.dy.toFixed(3), g: this.gas, b: this.brake, f: this.fire, j: this.jumpH, lx: Math.round(l.ax), ly: Math.round(l.ay) });
       l.ax = l.ay = 0;
     },
     // состояние игры с экрана: подписи кнопок, скорость, бензин, розыск
@@ -643,6 +697,9 @@
       $('pb-gas').classList.toggle('dim', !d.car);
       $('pb-brake').classList.toggle('dim', !d.car);
       $('pb-jump').classList.toggle('dim', d.car);
+      const fb = $('pb-fire');                  // «ОГОНЬ»: активна, если есть оружие и ты пешком
+      fb.classList.toggle('dim', !d.wp);
+      fb.textContent = d.wp ? 'ОГОНЬ' : 'НЕТ ОРУЖИЯ';
       const w = $('pi-wanted');
       w.textContent = d.wanted || '';
       w.classList.toggle('hidden', !d.wanted);
@@ -716,8 +773,12 @@
         const off = () => el.classList.remove('down');
         el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
       };
-      hold('pb-gas', 'gas'); hold('pb-brake', 'brake');
+      hold('pb-gas', 'gas'); hold('pb-brake', 'brake'); hold('pb-fire', 'fire');
       tap('pb-action', 'action'); tap('pb-extra', 'extra'); tap('pb-jump', 'jump');
+      // прыжок ещё и «удерживается» — для полёта в моде «Супергерой»
+      const jb = $('pb-jump');
+      jb.addEventListener('pointerdown', () => { this.jumpH = true; });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jb.addEventListener(ev, () => { this.jumpH = false; });
       $('pb-leave').addEventListener('click', () => { this.disconnect(); this.showConnect(); this.status(''); });
     },
   };
@@ -853,7 +914,7 @@ const CONFIG = {
   },
 
   // ---- Здания, в которые можно войти: квартал [bx, bz], сторона входа (-1 — юг, +1 — север) ----
-  // kind: 'shop' — магазин, 'home' — жилой дом, 'bank' — банк (его можно ограбить)
+  // kind: 'shop' — магазин, 'home' — жилой дом, 'bank' — банк (его можно ограбить), 'guns' — оружейный
   PLACES: [
     { block: [3, 6], side: -1, kind: 'shop', name: 'Кофейня',     color: '#8b5a2b' },
     { block: [2, 6], side: -1, kind: 'shop', name: 'Пицца',       color: '#d33b2c' },
@@ -862,6 +923,7 @@ const CONFIG = {
     { block: [4, 6], side: -1, kind: 'shop', name: 'Электроника', color: '#2774c9' },
     { block: [1, 5], side: 1,  kind: 'shop', name: 'Книги',       color: '#c98a1b' },
     { block: [3, 7], side: -1, kind: 'bank', name: 'Банк',        color: '#1f4e79' },
+    { block: [4, 7], side: -1, kind: 'guns', name: 'Оружие',      color: '#9b1d20' },   // оружейный магазин
     { block: [2, 7], side: -1, kind: 'home', name: 'Дом 7',       color: '#a0604a' },
     { block: [4, 5], side: 1,  kind: 'home', name: 'Дом 15',      color: '#6d7f8c' },
     { block: [1, 6], side: -1, kind: 'home', name: 'Дом 21',      color: '#8a6d4f' },
@@ -2071,7 +2133,7 @@ function updateWater() {
  * ================================================================ */
 const INTERIOR = { W: 16, D: 12, H: 4.5, X0: 2000, Z0: 2000, GAP: 60 };
 // размеры зданий по типу: [ширина, глубина, высота]
-const PLACE_SIZE = { shop: [14, 12, 9], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
+const PLACE_SIZE = { shop: [14, 12, 9], guns: [14, 12, 9], home: [12, 14, 16], bank: [20, 16, 13], house: [11, 9, 5] };
 const GAS = [];          // заправки: {x, z, w, d} — зона, где можно заправиться
 let placeMarkers = [];
 // Мелкие детали (фасады, маркеры, знаки АЗС): дальше DETAIL_DIST от камеры их прячем —
@@ -2178,7 +2240,7 @@ function buildPlaceFronts(scene) {
       const wx = pl.fx + lx * Math.cos(rot) + lz * pl.nx, wz = pl.fz - lx * Math.sin(rot) + lz * pl.nz;
       BOXES.push({ minX: wx - w / 2, maxX: wx + w / 2, minZ: wz - d / 2, maxZ: wz + d / 2, h });
     };
-    if (pl.kind === 'shop') {
+    if (pl.kind === 'shop' || pl.kind === 'guns') {
       add(new THREE.BoxGeometry(12, 3, 0.1), glassMat, 0, 1.7, 0.06);                         // витрина
       add(new THREE.BoxGeometry(2.2, 2.7, 0.14), doorMat, 0, 1.35, 0.1);                       // дверь
       const awning = add(new THREE.BoxGeometry(13, 0.25, 1.8), makeMat({ color: pl.color }), 0, 3.6, 0.85);
@@ -2259,10 +2321,30 @@ function buildInteriors(scene) {
     outside.position.set(cx, 1.5, z0 - T - 0.02);
     scene.add(outside);
 
-    if (pl.kind === 'shop') {
+    if (pl.kind === 'shop' || pl.kind === 'guns') {
       wallBox(cx - 3, z1 - 3.2, cx + 3, z1 - 2.2, 1.1, accent.clone().multiplyScalar(0.8));   // прилавок
       deco(cx, 1.15, z1 - 2.7, 6.2, 0.1, 1.2, C('#3a3a3a'));
-      for (const sideX of [x0 + 0.5, x1 - 0.5]) {                                            // стеллажи с товарами
+      if (pl.kind === 'guns') {
+        // стойки на боковых стенах: тёмные панели с «силуэтами» оружия
+        const gunCol = C('#26292e'), wood = C('#7a4a28'), glow = [C('#ffe08a'), C('#ffb347'), C('#ff3df0')];
+        for (const sideX of [x0 + 0.25, x1 - 0.25]) {
+          const inX = sideX < cx ? 1 : -1;
+          wallBox(sideX - 0.25, z0 + 2, sideX + 0.25, z1 - 4, 3.2, C('#3b2f2a'));
+          for (let lvl = 0; lvl < 3; lvl++) {
+            for (let zz = z0 + 2.8; zz < z1 - 4.5; zz += 1.7) {
+              const y = 1.0 + lvl * 0.8, x = sideX + inX * 0.3, long = (lvl + Math.round(zz)) % 2 === 0;
+              deco(x, y, zz, 0.08, 0.1, long ? 1.3 : 0.7, gunCol);                         // ствол
+              deco(x, y - 0.12, zz + (long ? 0.45 : 0.2), 0.08, 0.22, 0.32, long ? wood : gunCol);   // приклад / рукоять
+              deco(x, y + 0.03, zz - (long ? 0.6 : 0.3), 0.09, 0.06, 0.08, glow[(lvl + zz | 0) % 3]);  // цветной кончик
+            }
+          }
+        }
+        // стеклянная витрина с пистолетами и мишень на стене у входа
+        wallBox(cx - 2.5, cz - 1, cx + 2.5, cz + 0.2, 0.95, C('#2b2f36'));
+        deco(cx, 1.0, cz - 0.4, 5.1, 0.06, 1.3, C('#bfe3f2'));
+        for (let p = 0; p < 4; p++) deco(cx - 1.8 + p * 1.2, 1.08, cz - 0.4, 0.5, 0.08, 0.16, glow[p % 3]);
+        for (let r = 0; r < 3; r++) deco(cx + 4, 2.2, z0 + 0.02 + r * 0.01, 1.6 - r * 0.5, 1.6 - r * 0.5, 0.02, C(r % 2 ? '#ffffff' : '#d33b2c'));
+      } else for (const sideX of [x0 + 0.5, x1 - 0.5]) {                                            // стеллажи с товарами
         wallBox(sideX - 0.35, z0 + 2, sideX + 0.35, z1 - 4, 2.2, C('#7a5a3c'));
         for (let lvl = 0; lvl < 3; lvl++) {
           for (let zz = z0 + 2.4; zz < z1 - 4.3; zz += 0.75) {
@@ -2271,7 +2353,7 @@ function buildInteriors(scene) {
           }
         }
       }
-      for (const tx of [-2.5, 2.5]) {                                                        // витринные столы
+      if (pl.kind === 'shop') for (const tx of [-2.5, 2.5]) {                                // витринные столы
         wallBox(cx + tx - 1, cz - 1.5, cx + tx + 1, cz + 0.3, 0.9, C('#e9e2d5'));
         for (let p = 0; p < 4; p++) deco(cx + tx - 0.6 + p * 0.4, 1.05, cz - 0.6, 0.28, 0.3, 0.28, productColors[(prodRnd() * 8) | 0]);
       }
@@ -2637,10 +2719,35 @@ const Peds = {
       else if (Math.hypot(p.x - a.x, p.z - a.z) > R + 20) this.spawn(p, true);   // ушёл далеко — новый рядом
       const ox = p.x, oz = p.z;
 
+      // попали из оружия: лежит пару секунд (аркадно, без крови), потом вскакивает и убегает
+      if (p.knock > 0) {
+        p.knock -= dt;
+        if (p.knock <= 0) p.panic = 6;
+        const gy = groundHeight(p.x, p.z);
+        if (p.slot >= 0) {
+          const ch = this.pool[p.slot].ch;
+          ch.position.set(p.x, gy + 0.25, p.z);
+          ch.rotation.set(0, p.ry, Math.PI / 2);                 // лёг на бок
+          animateCharacter(ch, 0, 0, false, dt);
+          this.torso.setMatrixAt(i, ZERO); this.head.setMatrixAt(i, ZERO);
+          this.legs.setMatrixAt(i * 2, ZERO); this.legs.setMatrixAt(i * 2 + 1, ZERO);
+          return;
+        }
+        const eul = this._e || (this._e = new THREE.Euler());
+        q.setFromEuler(eul.set(0, p.ry, Math.PI / 2));
+        base.compose(pos.set(p.x, gy + 0.25, p.z), q, one);
+        this.torso.setMatrixAt(i, base); this.head.setMatrixAt(i, base);
+        local.makeTranslation(-0.13, 0.82, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2, m);
+        local.makeTranslation(0.13, 0.82, 0); m.multiplyMatrices(base, local); this.legs.setMatrixAt(i * 2 + 1, m);
+        return;
+      }
+      const sp = p.panic > 0 ? p.speed * 3.2 : p.speed;          // в панике бегут втрое быстрее
+      if (p.panic > 0) p.panic -= dt;
+
       if (p.cross) {
         // переходит дорогу по прямой к углу соседнего квартала
         const c = p.cross, dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
-        const step = p.speed * 1.3 * dt;
+        const step = sp * 1.3 * dt;
         if (d <= step) { p.bx = c.bx; p.bz = c.bz; p.s = PED_CORNERS[c.corner]; p.cross = null; p.dir = Math.random() < 0.5 ? 1 : -1; }
         else { p.x += dx / d * step; p.z += dz / d * step; }
       } else {
@@ -2652,7 +2759,7 @@ const Peds = {
           if (dd <= 0.001) dd += PED_P;
           if (dd < dist) { dist = dd; next = k; }
         }
-        const step = p.speed * dt;
+        const step = sp * dt;
         if (step >= dist) {
           p.s = PED_CORNERS[next];
           if (Math.random() < 0.35) {
@@ -2684,14 +2791,14 @@ const Peds = {
 
       const mdx = p.x - ox, mdz = p.z - oz;
       if (mdx * mdx + mdz * mdz > 1e-6) p.ry = lerpAngle(p.ry, Math.atan2(mdx, mdz), Math.min(1, dt * 10));
-      p.phase += dt * p.speed * 5;
+      p.phase += dt * sp * 5;
 
       // этот пешеход нарисован полной моделью — простую фигурку прячем
       if (p.slot >= 0) {
         const ch = this.pool[p.slot].ch;
         ch.position.set(p.x, groundHeight(p.x, p.z), p.z);
-        ch.rotation.y = p.ry;
-        animateCharacter(ch, p.phase, p.speed / 4, false, dt);
+        ch.rotation.set(0, p.ry, 0);
+        animateCharacter(ch, p.phase, sp / 4, false, dt);
         this.torso.setMatrixAt(i, ZERO); this.head.setMatrixAt(i, ZERO);
         this.legs.setMatrixAt(i * 2, ZERO); this.legs.setMatrixAt(i * 2 + 1, ZERO);
         return;
@@ -2822,8 +2929,9 @@ const Traffic = {
       let target = t.cruise * (Math.abs(turn) > 0.3 ? 0.5 : 1);
       const obs = this.obstacleAhead(t);
       if (obs < Infinity) target = Math.min(target, Math.max(0, (obs - 5) * 1.2));
+      if (t.stun > 0) { t.stun -= dt; target = 0; t.steer = Math.sin(clockT * 20) * 0.3; }   // заглохла от выстрелов
       t.speed += clamp(target - t.speed, -12 * dt, 4 * dt);
-      t.stuck = t.speed < 0.3 ? t.stuck + dt : 0;
+      t.stuck = t.speed < 0.3 && !(t.stun > 0) ? t.stuck + dt : 0;
 
       t.x += Math.sin(t.h) * t.speed * dt;
       t.z += Math.cos(t.h) * t.speed * dt;
@@ -2887,6 +2995,7 @@ const Input = {
   joy: { id: null, bx: 0, by: 0, x: 0, y: 0, dx: 0, dy: 0, r: 60 },
   look: { id: null, lx: 0, ly: 0 },
   gas: false, brake: false, jump: false, action: false, extra: false,
+  fire: false, mouseFire: false, jumpHeld: false,     // огонь (кнопка/ЛКМ) и удержание прыжка (полёт)
   mouseDX: 0, mouseDY: 0, locked: false, lastLook: 0,
 };
 
@@ -2899,9 +3008,15 @@ function setupInput() {
     if (e.code === 'KeyE' && !e.repeat) Input.action = true;
     if (e.code === 'KeyF' && !e.repeat) Input.extra = true;
     if (e.code === 'Space') { Input.jump = true; e.preventDefault(); }
+    // 1…5 — быстрый выбор купленного оружия
+    const wk = { Digit1: 'none', Digit2: 'pistol', Digit3: 'shotgun', Digit4: 'rifle', Digit5: 'laser' }[e.code];
+    if (wk && game.started) Arsenal.select(wk);
   });
   document.addEventListener('keyup', (e) => { Input.keys[e.code] = false; });
-  window.addEventListener('blur', () => { Input.keys = {}; });
+  window.addEventListener('blur', () => { Input.keys = {}; Input.mouseFire = false; });
+  // ЛКМ — огонь (когда мышь захвачена)
+  canvas.addEventListener('mousedown', (e) => { if (Input.locked && e.button === 0) Input.mouseFire = true; });
+  document.addEventListener('mouseup', (e) => { if (e.button === 0) Input.mouseFire = false; });
 
   canvas.addEventListener('click', () => {
     if (!IS_TOUCH && game.started && !Input.locked) {
@@ -2960,8 +3075,12 @@ function setupInput() {
 
   const hold = (id, prop) => {
     const el = document.getElementById(id);
-    const on = (e) => { e.preventDefault(); Sound.init(); Input[prop] = true; el.classList.add('down'); };
-    const off = () => { if (prop === 'gas' || prop === 'brake') Input[prop] = false; el.classList.remove('down'); };
+    const on = (e) => { e.preventDefault(); Sound.init(); Input[prop] = true; if (prop === 'jump') Input.jumpHeld = true; el.classList.add('down'); };
+    const off = () => {
+      if (prop === 'gas' || prop === 'brake' || prop === 'fire') Input[prop] = false;   // эти работают, пока держишь
+      if (prop === 'jump') Input.jumpHeld = false;
+      el.classList.remove('down');
+    };
     el.addEventListener('pointerdown', on);
     el.addEventListener('pointerup', off);
     el.addEventListener('pointercancel', off);
@@ -2972,6 +3091,7 @@ function setupInput() {
   hold('btn-action', 'action');
   hold('btn-jump', 'jump');
   hold('btn-extra', 'extra');
+  hold('btn-fire', 'fire');
 }
 
 function readControls() {
@@ -2990,6 +3110,8 @@ function readControls() {
     run: k.ShiftLeft || k.ShiftRight || (Input.joy.id !== null && Math.hypot(Input.joy.dx, Input.joy.dy) > 0.92) || (!!pult && Math.hypot(pult.x, pult.y) > 0.92),
     throttle, steer: fx,
     handbrake: !!k.Space,
+    fire: Input.fire || Input.mouseFire || !!k.KeyQ || !!(pult && pult.f),
+    jumpHeld: !!k.Space || Input.jumpHeld || !!(pult && pult.j),
   };
 }
 
@@ -3003,20 +3125,31 @@ function updateWalking(dt, ctl) {
   let mz = fwdZ * ctl.moveY + rightZ * ctl.moveX;
   const len = Math.hypot(mx, mz);
   if (len > 1) { mx /= len; mz /= len; }
-  const speed = ctl.run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED;
+  const speed = (ctl.run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * Mods.runMul();
   const moving = len > 0.1;
 
   me.x += mx * speed * dt;
   me.z += mz * speed * dt;
   const inside = me.inside >= 0;
-  pushOutCircle(me, CONFIG.PLAYER_R, me.y - 0.2, inside);
+  // крыша под ногами (после высокого прыжка можно стоять на домах)
+  let roof = -Infinity;
+  if (!inside && me.y > 1.2) {
+    for (const b of nearBoxes(me.x, me.z)) {
+      if (b.h <= me.y + 0.3 && b.h > roof && me.x > b.minX && me.x < b.maxX && me.z > b.minZ && me.z < b.maxZ) roof = b.h;
+    }
+  }
+  pushOutCircle(me, CONFIG.PLAYER_R, Math.max(me.y - 0.2, roof + 0.05), inside);
   if (!inside) pushFromCars(me, CONFIG.PLAYER_R, null);
 
-  const gh = inside ? 0 : groundHeight(me.x, me.z);
-  if (Input.jump && me.onGround) { me.vy = CONFIG.JUMP_SPEED; me.onGround = false; }
-  me.vy -= CONFIG.GRAVITY * dt;
+  const gh = inside ? 0 : Math.max(groundHeight(me.x, me.z), roof);
+  if (Input.jump && me.onGround) { me.vy = Mods.jumpSpeed(); me.onGround = false; }
+  // «Супергерой»: держишь прыжок в воздухе — летишь вверх (до потолка 160 м)
+  if (Mods.on('hero') && ctl.jumpHeld && !me.onGround && !inside && me.y < 160) me.vy = Math.min(me.vy + 34 * dt, 9);
+  me.vy -= Mods.gravity() * dt;
   me.y += me.vy * dt;
   if (me.y <= gh) { me.y = gh; me.vy = 0; me.onGround = true; }
+  else if (me.y > gh + 0.6 && me.vy <= 0 && me.onGround) me.onGround = false;     // сошёл с крыши — падаем
+  if (inside && me.y > INTERIOR.H - 2) { me.y = INTERIOR.H - 2; me.vy = Math.min(me.vy, 0); }   // в комнате — не выше потолка
 
   if (moving) me.ry = lerpAngle(me.ry, Math.atan2(mx, mz), Math.min(1, dt * 12));
   me.spd = moving ? speed * Math.min(1, len) : 0;
@@ -3029,7 +3162,8 @@ function updateWalking(dt, ctl) {
 }
 
 function updateCarPhysics(c, ctl, dt) {
-  const C = CONFIG.CAR;
+  // мод «Турбо-машина»: выше предел скорости и сильнее разгон (только для своей машины)
+  const C = Mods.on('turbo') ? Object.assign({}, CONFIG.CAR, { maxSpeed: CONFIG.CAR.maxSpeed * Mods.carMul(), accel: CONFIG.CAR.accel * Mods.carAccel() }) : CONFIG.CAR;
   let t = ctl.throttle;
   // без бензина работает только тормоз
   if (c.fuel <= 0 && !(t < -0.05 && c.speed > 0.5) && !(t > 0.05 && c.speed < -0.5)) t = 0;
@@ -3162,6 +3296,7 @@ const fmt = (v) => Math.round(v).toLocaleString('ru-RU');
 // ---------- Вход и выход из зданий ----------
 function nearPlaceDoor() {
   if (me.inside >= 0 || me.car >= 0) return null;
+  if (me.y - groundHeight(me.x, me.z) > 2.5) return null;       // летишь над дверью — войти нельзя
   return PLACES.find((s) => Math.hypot(s.door.x - me.x, s.door.z - me.z) < 2.2) || null;
 }
 function nearPlaceExit() {
@@ -3178,6 +3313,7 @@ function enterPlace(pl) {
   let msg = pl.kind === 'bank' ? 'Банк. Хранилище — в глубине зала'
     : pl.kind === 'home' ? 'Ты в здании «' + pl.name + '»'
     : pl.kind === 'house' ? 'Ты дома: ' + pl.name
+    : pl.kind === 'guns' ? 'Оружейный магазин! Подойди к прилавку'
     : 'Добро пожаловать в «' + pl.name + '»!';
   if (Heist.state === 'wanted' && pl.kind !== 'bank') msg = 'Прячься! Через ' + CONFIG.HEIST.HIDE_TIME + ' с полиция потеряет след';
   UI.toast(msg, 2.5);
@@ -3210,7 +3346,7 @@ function refuel() {
 }
 // Расход бензина: зависит от пройденного пути + немного на работу мотора
 function burnFuel(c, throttle, dt) {
-  if (c.fuel <= 0) return;
+  if (c.fuel <= 0 || Mods.on('fuel')) return;     // мод «Вечный бак»
   c.fuel -= Math.abs(c.speed) * dt * CONFIG.FUEL.PER_METER + (Math.abs(throttle) > 0.05 ? CONFIG.FUEL.IDLE * dt : 0);
   if (c.fuel <= 0) {
     c.fuel = 0;
@@ -3223,8 +3359,247 @@ function burnFuel(c, throttle, dt) {
 function onExtraPressed() {
   if (canRefuel()) refuel();
   else if (Heist.canRob()) Heist.start();
+  else if (Arsenal.atCounter()) Arsenal.open(true);
   else if (Mission.canTake()) Mission.take();
 }
+
+/* ================================================================
+ * 11б. ОРУЖИЕ И МОДЫ (всё аркадно и несерьёзно)
+ * Оружие покупается в оружейном магазине, выбирается в меню «Арсенал».
+ * Выстрел — луч на плоскости (без физики пуль) + трассер и искры.
+ * Попадание: пешеход «вырубается» и убегает, машина-бот глохнет,
+ * полицейская машина на время выходит из строя. Без крови.
+ * Моды покупаются один раз и включаются/выключаются в меню.
+ * Всё хранится в браузере.
+ * ================================================================ */
+const WEAPONS = {
+  none:    { name: 'Без оружия', price: 0, desc: 'Руки в карманах' },
+  pistol:  { name: 'Пистолет', price: 300, rate: 3, dmg: 1, range: 60, spread: 0.02, pellets: 1, color: 0xffe08a, desc: 'Точный, 3 выстрела в секунду' },
+  shotgun: { name: 'Дробовик', price: 900, rate: 1.2, dmg: 1, range: 28, spread: 0.16, pellets: 6, color: 0xffb347, desc: '6 дробин веером — вблизи' },
+  rifle:   { name: 'Автомат', price: 1800, rate: 10, dmg: 1, range: 80, spread: 0.05, pellets: 1, color: 0xfff1a8, desc: 'Очередями, 10 в секунду' },
+  laser:   { name: 'Лазер', price: 3500, rate: 6, dmg: 2, range: 120, spread: 0, pellets: 1, color: 0xff3df0, desc: 'Розовый луч — далеко и мощно', beam: true },
+};
+const MODS = {
+  hero:  { name: 'Супергерой', price: 2500, desc: 'Бег ×2, прыжок ×3, держи «прыжок» в воздухе — летишь' },
+  turbo: { name: 'Турбо-машина', price: 2000, desc: 'Любая машина: скорость ×2, разгон ×2.5' },
+  moon:  { name: 'Лунная гравитация', price: 800, desc: 'Прыгаешь высоко и плавно приземляешься' },
+  fuel:  { name: 'Вечный бак', price: 1200, desc: 'Бензин не тратится' },
+};
+
+// ---------- Что куплено и что выбрано ----------
+const Arsenal = {
+  owned: { none: true }, weapon: 'none', mods: {},     // mods: { hero: { on: true } } — ключ есть, если куплен
+  shopMode: false,
+  load() {
+    try {
+      const d = JSON.parse(localStorage.getItem('cityDriveArsenal') || '{}');
+      Object.assign(this.owned, d.owned || {});
+      this.mods = d.mods || {};
+      if (d.weapon && this.owned[d.weapon]) this.weapon = d.weapon;
+    } catch (e) {}
+  },
+  save() { try { localStorage.setItem('cityDriveArsenal', JSON.stringify({ owned: this.owned, weapon: this.weapon, mods: this.mods })); } catch (e) {} },
+  // у прилавка оружейного магазина
+  atCounter() {
+    if (me.inside < 0) return false;
+    const pl = PLACES[me.inside];
+    if (pl.kind !== 'guns') return false;
+    const c = Mission.counterPoint(pl);
+    return Math.hypot(c.x - me.x, c.z - me.z) < 2.8;
+  },
+  open(shopMode) {
+    this.shopMode = !!shopMode; setPaused(true);
+    this.note(shopMode ? 'Выбирай! Купленное оружие остаётся у тебя навсегда.' : 'Купить оружие можно в оружейном магазине (значок «О»). Моды — прямо здесь.');
+    this.render(); $('arsenal').classList.remove('hidden'); },
+  close() { $('arsenal').classList.add('hidden'); if ($('pause').classList.contains('hidden') && !FullMap.open) setPaused(false); },
+  buyWeapon(id) {
+    const w = WEAPONS[id];
+    if (!this.shopMode) return this.note('Оружие продаётся в оружейном магазине (на карте — значок «О»)');
+    if (Heist.money < w.price) return this.note('Не хватает денег: нужно $' + fmt(w.price));
+    addMoney(-w.price);
+    this.owned[id] = true; this.weapon = id;
+    Sound.coin(); this.save(); this.render(); Weapons.updateGun();
+    this.note('Куплено: ' + w.name + '. Огонь — кнопка «ОГОНЬ», ЛКМ или Q');
+  },
+  select(id) { if (this.owned[id]) { this.weapon = id; this.save(); this.render(); Weapons.updateGun(); } },
+  buyMod(id) {
+    const m = MODS[id];
+    if (Heist.money < m.price) return this.note('Не хватает денег: нужно $' + fmt(m.price));
+    addMoney(-m.price);
+    this.mods[id] = { on: true };
+    Sound.win(); this.save(); this.render();
+    this.note('Мод «' + m.name + '» включён');
+  },
+  toggleMod(id) { if (this.mods[id]) { this.mods[id].on = !this.mods[id].on; this.save(); this.render(); } },
+  note(t) { $('ars-note').textContent = t; },
+  render() {
+    $('ars-money').textContent = 'Баланс: $ ' + fmt(Heist.money) + (this.shopMode ? ' · Оружейный магазин' : '');
+    const row = (title, desc, btn) => '<div class="ars-row"><div><b>' + title + '</b><small>' + desc + '</small></div>' + btn + '</div>';
+    $('ars-weapons').innerHTML = Object.entries(WEAPONS).map(([id, w]) => {
+      let btn;
+      if (this.weapon === id) btn = '<button class="ars-btn sel" disabled>Выбрано</button>';
+      else if (this.owned[id]) btn = '<button class="ars-btn" data-sel="' + id + '">Выбрать</button>';
+      else btn = '<button class="ars-btn buy" data-buyw="' + id + '"' + (this.shopMode ? '' : ' disabled') + '>$' + fmt(w.price) + '</button>';
+      return row(w.name, w.desc, btn);
+    }).join('');
+    $('ars-mods').innerHTML = Object.entries(MODS).map(([id, m]) => {
+      const st = this.mods[id];
+      const btn = st ? '<button class="ars-btn ' + (st.on ? 'on' : '') + '" data-tog="' + id + '">' + (st.on ? 'Вкл' : 'Выкл') + '</button>'
+        : '<button class="ars-btn buy" data-buym="' + id + '">$' + fmt(m.price) + '</button>';
+      return row(m.name, m.desc, btn);
+    }).join('');
+  },
+};
+
+// ---------- Моды: множители для движения и машины ----------
+const Mods = {
+  on(id) { return !!(Arsenal.mods[id] && Arsenal.mods[id].on); },
+  runMul() { return this.on('hero') ? 2.1 : 1; },
+  jumpSpeed() { return CONFIG.JUMP_SPEED * (this.on('hero') ? 3 : 1) * (this.on('moon') ? 1.35 : 1); },
+  gravity() { return CONFIG.GRAVITY * (this.on('moon') ? 0.25 : 1); },
+  carMul() { return this.on('turbo') ? 2 : 1; },
+  carAccel() { return this.on('turbo') ? 2.5 : 1; },
+  list() { return Object.keys(MODS).filter((id) => this.on(id)).map((id) => MODS[id].name); },
+};
+
+// ---------- Стрельба ----------
+const Weapons = {
+  cooldown: 0, tracers: [], sparks: [], ti: 0, si: 0, flash: null, gun: null, fovT: 65,
+  init(scene) {
+    const tg = new THREE.CylinderGeometry(0.06, 0.06, 1, 5);
+    tg.rotateX(Math.PI / 2); tg.translate(0, 0, 0.5);       // от 0 до 1 по +Z — растягиваем на длину выстрела
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, depthWrite: false }));
+      m.visible = false; m.userData.life = 0;
+      scene.add(m); this.tracers.push(m);
+    }
+    const sg = new THREE.IcosahedronGeometry(0.15, 0);
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false }));
+      m.visible = false; m.userData.life = 0;
+      scene.add(m); this.sparks.push(m);
+    }
+    this.flash = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+    this.flash.visible = false; this.flash.userData.life = 0;
+    scene.add(this.flash);
+  },
+  // маленький «ствол» в правой руке модели игрока
+  attachGun(ch) {
+    if (this.gun && this.gun.parent) this.gun.parent.remove(this.gun);
+    this.gun = null;
+    let hand = null;
+    ch.traverse((o) => { if (!hand && o.isBone && o.name === 'arm-right') hand = o; });
+    if (!hand) return;
+    const g = new THREE.Group();
+    const s = 1 / CHAR_SCALE;                                 // кость уже увеличена вместе с моделью
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.07 * s, 0.09 * s, 0.32 * s), makeMat({ color: 0x24272c, roughness: 0.4, metalness: 0.5 }));
+    body.position.set(0, -0.36 * s, 0.1 * s);
+    g.add(body);
+    this.gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.03 * s, 0.06 * s), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+    this.gunTip.position.set(0, -0.33 * s, 0.27 * s);
+    g.add(this.gunTip);
+    hand.add(g);
+    this.gun = g;
+    this.updateGun();
+  },
+  updateGun() {
+    if (!this.gun) return;
+    const w = WEAPONS[Arsenal.weapon];
+    this.gun.visible = Arsenal.weapon !== 'none';
+    if (w.color) this.gunTip.material.color.setHex(w.color);
+    this.gun.scale.set(1, 1, Arsenal.weapon === 'rifle' || Arsenal.weapon === 'laser' ? 1.4 : Arsenal.weapon === 'shotgun' ? 1.25 : 1);
+  },
+  canFire() { return Arsenal.weapon !== 'none' && me.car < 0 && me.inside < 0 && game.started; },
+  update(dt, ctl) {
+    this.cooldown -= dt;
+    if (this.gun) this.gun.visible = Arsenal.weapon !== 'none' && me.car < 0;
+    if (ctl.fire && this.canFire() && this.cooldown <= 0) this.fire();
+    // эффекты гаснут
+    for (const m of this.tracers) if (m.visible) { m.userData.life -= dt; m.material.opacity = Math.min(1, Math.max(0, m.userData.life / 0.08)); if (m.userData.life <= 0) m.visible = false; }
+    for (const m of this.sparks) if (m.visible) { m.userData.life -= dt; const k = 1 - m.userData.life / 0.18; m.scale.setScalar(1 + k * 2.5); m.material.opacity = 1 - k; if (m.userData.life <= 0) m.visible = false; }
+    if (this.flash.visible) { this.flash.userData.life -= dt; if (this.flash.userData.life <= 0) this.flash.visible = false; }
+    // «Турбо»: на большой скорости камера чуть шире — ощущение скорости
+    const want = me.car >= 0 && Mods.on('turbo') ? 65 + clamp((Math.abs(cars[me.car].speed) - 25) * 0.5, 0, 18) : 65;
+    if (Math.abs(camera.fov - want) > 0.05) { camera.fov += (want - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  },
+  // все, в кого можно попасть: { x, z, r, kind, obj }
+  targets() {
+    const out = [];
+    for (const p of Peds.list) if (p.active && !(p.knock > 0)) out.push({ x: p.x, z: p.z, r: 0.5, kind: 'ped', obj: p });
+    for (const t of Traffic.list) if (t.active) for (const k of carCircles(t)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'car', obj: t });
+    for (const pc of Police.list) if (pc.active) for (const k of carCircles(pc)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'police', obj: pc });
+    return out;
+  },
+  fire() {
+    const w = WEAPONS[Arsenal.weapon];
+    this.cooldown = 1 / w.rate;
+    const tg = this.targets();
+    // куда смотрит камера + помощь в прицеливании (±13°) — удобно на телефоне
+    let ang = camYaw + Math.PI, best = 0.23;
+    for (const t of tg) {
+      const d = Math.hypot(t.x - me.x, t.z - me.z);
+      if (d > w.range || d < 0.5) continue;
+      const da = Math.abs(angleDiff(Math.atan2(t.x - me.x, t.z - me.z), camYaw + Math.PI));
+      if (da < best && clearLine(me.x, me.z, t.x, t.z)) { best = da; ang = Math.atan2(t.x - me.x, t.z - me.z); }
+    }
+    me.ry = ang;                                              // разворачиваемся к цели
+    const oy = me.y + 1.25, ox = me.x + Math.sin(ang) * 0.7, oz = me.z + Math.cos(ang) * 0.7;
+    for (let n = 0; n < w.pellets; n++) {
+      const a = ang + (Math.random() - 0.5) * 2 * w.spread, dx = Math.sin(a), dz = Math.cos(a);
+      let hitD = w.range, hit = null;
+      for (const t of tg) {
+        const px = t.x - ox, pz = t.z - oz, along = px * dx + pz * dz;
+        if (along < 0 || along > hitD) continue;
+        const lat = Math.abs(px * dz - pz * dx);
+        if (lat < t.r) { hitD = along - Math.sqrt(t.r * t.r - lat * lat); hit = t; }
+      }
+      // стены и дома останавливают выстрел
+      for (let s = 1; s < hitD; s += 1.5) {
+        const x = ox + dx * s, z = oz + dz * s;
+        let wall = false;
+        for (const b of nearBoxes(x, z)) if (b.h > oy - 0.5 && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) { wall = true; break; }
+        if (wall) { hitD = s; hit = null; break; }
+      }
+      const ex = ox + dx * hitD, ez = oz + dz * hitD, ey = hit ? groundHeight(ex, ez) + 1 : oy - 0.1;
+      this.tracer(ox, oy, oz, ex, ey, ez, w);
+      this.spark(ex, ey, ez, hit ? 0xffffff : 0xffd36b);
+      if (hit) this.onHit(hit, w);
+    }
+    this.flash.position.set(ox, oy, oz); this.flash.visible = true; this.flash.userData.life = 0.05;
+    Sound.gun(Arsenal.weapon);
+    PultHost.buzz(20);
+  },
+  onHit(t, w) {
+    const o = t.obj;
+    if (t.kind === 'ped') {
+      o.knock = 3.5;                     // «вырубило» — полежит и убежит
+      o.panic = 0;
+      for (const p of Peds.list) if (p !== o && p.active && Math.hypot(p.x - o.x, p.z - o.z) < 25) p.panic = 6;   // остальные разбегаются
+      Sound.blip(500, 0.15, 0.25, 'triangle');
+    } else if (t.kind === 'car') {
+      o.hp = (o.hp ?? 4) - w.dmg;
+      if (o.hp <= 0) { o.hp = 4; o.stun = 6; Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
+    } else {
+      o.hp = (o.hp ?? 5) - w.dmg;
+      if (o.hp <= 0) { o.hp = 5; o.stun = 6; UI.toast('Полицейская машина заглохла на 6 секунд!', 2); Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
+    }
+  },
+  tracer(x1, y1, z1, x2, y2, z2, w) {
+    const m = this.tracers[this.ti++ % this.tracers.length];
+    m.position.set(x1, y1, z1);
+    m.lookAt(x2, y2, z2);
+    const len = Math.hypot(x2 - x1, y2 - y1, z2 - z1), th = w.beam ? 2.2 : 1;
+    m.scale.set(th, th, len);
+    m.material.color.setHex(w.color);
+    m.visible = true; m.userData.life = w.beam ? 0.14 : 0.11;
+  },
+  spark(x, y, z, color) {
+    const m = this.sparks[this.si++ % this.sparks.length];
+    m.position.set(x, y, z); m.scale.setScalar(1);
+    m.material.color.setHex(color);
+    m.visible = true; m.userData.life = 0.18;
+  },
+};
 
 // ---------- Ограбление банка ----------
 // idle → robbing (стоишь у сейфа, деньги капают, полиция выехала) →
@@ -3465,6 +3840,7 @@ const Police = {
         // тормозим заранее: скорость, с которой ещё успеем остановиться (замедление ~12 м/с²)
         want = Math.min(want, Math.sqrt(2 * 12 * Math.max(0, dist - stopDist)));
       }
+      if (p.stun > 0) { p.stun -= dt; want = 0; p.reverse = 0; }   // выведена из строя выстрелами
       p.steer = clamp(turn, -0.5, 0.5);
       p.speed += clamp(want - p.speed, -14 * dt, CONFIG.HEIST.POLICE_ACCEL * dt);
       p.x += Math.sin(p.h) * p.speed * dt;
@@ -3923,6 +4299,7 @@ const PultHost = {
       const n = (v) => clamp(Number(v) || 0, -1, 1);
       this.input.x = n(d.x); this.input.y = n(d.y);
       this.input.g = !!d.g; this.input.b = !!d.b;
+      this.input.f = !!d.f; this.input.j = !!d.j;              // огонь и удержание прыжка
       if (d.lx || d.ly) {                                      // поворот камеры свайпом на пульте
         Input.mouseDX += clamp(Number(d.lx) || 0, -400, 400) * 1.8;
         Input.mouseDY += clamp(Number(d.ly) || 0, -400, 400) * 1.8;
@@ -3950,6 +4327,7 @@ const PultHost = {
         sp: c ? Math.round(Math.abs(c.speed) * 3.6) : 0, fuel: c ? Math.round(c.fuel) : -1,
         act: this.labels.act, ex: this.labels.ex,
         money: Heist.money, wanted: Heist.state !== 'idle' ? Heist.status() : '',
+        wp: Weapons.canFire() ? WEAPONS[Arsenal.weapon].name : '',
       });
     } catch (e) {}
   },
@@ -4050,7 +4428,7 @@ const UI = {
       g.beginPath(); g.arc(px, pz, 8, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#fff'; g.fillText(letter, px, pz + 0.5);
     };
-    for (const s of PLACES) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
+    for (const s of PLACES) icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : (s.kind === 'home' || s.kind === 'house') ? 'Д' : 'М');
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А');
     // машины игроков (свободные — светлые)
     for (const car of cars) {
@@ -4147,6 +4525,7 @@ const UI = {
     else if (inCar && nearGasStation(cars[me.car]) && cars[me.car].fuel < 99.5) extraText = 'Остановись, чтобы заправиться';
     else if (Heist.canRob()) { extra = 'ОГРАБИТЬ'; extraText = '<kbd>F</kbd>ограбить банк'; }
     else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
+    else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
     else if (Mission.canTake()) { extra = 'ВЗЯТЬ ЗАКАЗ'; extraText = '<kbd>F</kbd>взять заказ на доставку'; }
     if (extraText) text = (me.inside >= 0 && !exitHere) || !text ? extraText : text + ' · ' + extraText;
 
@@ -4169,7 +4548,7 @@ const UI = {
     if (me.inside >= 0) {
       const pl = PLACES[me.inside];
       placeBox.textContent = pl.kind === 'bank' ? 'Банк' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
-        : pl.kind === 'house' ? 'Дом: ' + pl.name : 'Магазин «' + pl.name + '»';
+        : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : 'Магазин «' + pl.name + '»';
       placeBox.classList.remove('hidden');
     } else {
       // район за городом
@@ -4187,6 +4566,17 @@ const UI = {
     mb.classList.toggle('hidden', !ms);
     if (ms) mb.textContent = ms;
     $('money').textContent = '$ ' + fmt(Heist.money);
+    // оружие в руках и активные моды (тексты меняем, только когда они поменялись)
+    const armed = Weapons.canFire();
+    const wl = armed ? WEAPONS[Arsenal.weapon].name + '<small>' + (IS_TOUCH ? 'кнопка ОГОНЬ' : 'ЛКМ / Q · 1–5 смена') + '</small>' : '';
+    if (wl !== this._wl) { this._wl = wl; const wh = $('weapon-hud'); wh.innerHTML = wl; wh.classList.toggle('hidden', !wl); }
+    const ml = Mods.list().join(' · ');
+    if (ml !== this._ml) { this._ml = ml; const mb2 = $('mods-line'); mb2.textContent = ml ? 'МОДЫ: ' + ml : ''; mb2.classList.toggle('hidden', !ml); }
+    $('crosshair').classList.toggle('hidden', !armed || IS_TOUCH || !Input.locked);
+    if (IS_TOUCH) {
+      $('btn-fire').classList.toggle('hidden', !armed);
+      $('btn-jump').classList.toggle('hidden', me.car >= 0);
+    }
 
     if (game.toastTimer > 0) { game.toastTimer -= dt; if (game.toastTimer <= 0) $('toast').classList.remove('show'); }
   },
@@ -4478,7 +4868,7 @@ const FullMap = {
     };
     for (const s of PLACES) {
       if (s.kind === 'house') icon(s.door.x, s.door.z, s.color, 'Д', '');
-      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'shop' || s.kind === 'bank' ? s.name : '');
+      else icon(s.door.x, s.door.z, s.kind === 'bank' ? '#c9a227' : s.color, s.kind === 'bank' ? '$' : s.kind === 'guns' ? 'О' : s.kind === 'home' ? 'Д' : 'М', s.kind === 'guns' ? 'Оружие' : s.kind === 'shop' || s.kind === 'bank' ? s.name : '');
     }
     for (const st of GAS) icon(st.x, st.z, '#e8590c', 'А', 'АЗС');
     // полиция и другие игроки
@@ -4566,6 +4956,7 @@ function setupNavUI() {
     if (k === 'clear') { Nav.clear(); FullMap.draw(); return; }
     let d = null;
     if (k === 'bank') d = { place: Heist.bank() };
+    else if (k === 'guns') d = { place: PLACES.find((p) => p.kind === 'guns') };
     else if (k === 'gas') { const st = nearestOf(GAS); d = st && { x: st.x, z: st.z, label: 'Заправка' }; }
     else if (k === 'shop') { const s = nearestOf(PLACES.filter((p) => p.kind === 'shop').map((p) => ({ x: p.door.x, z: p.door.z, p }))); d = s && { place: s.p }; }
     else if (k === 'beach') d = { x: (BEACH_X + SHORE_X) / 2, z: nodeZ(6) + 15, label: 'Пляж' };
@@ -4574,6 +4965,17 @@ function setupNavUI() {
   }));
   $('pause-continue').addEventListener('click', () => PauseMenu.hide());
   $('pause-map').addEventListener('click', () => { PauseMenu.hide(); FullMap.show(); });
+  $('pause-arsenal').addEventListener('click', () => { PauseMenu.hide(); Arsenal.open(Arsenal.atCounter()); });
+  // кнопки в окне «Арсенал»
+  $('ars-close').addEventListener('click', () => Arsenal.close());
+  $('arsenal').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.buyw) Arsenal.buyWeapon(b.dataset.buyw);
+    else if (b.dataset.sel) Arsenal.select(b.dataset.sel);
+    else if (b.dataset.buym) Arsenal.buyMod(b.dataset.buym);
+    else if (b.dataset.tog) Arsenal.toggleMod(b.dataset.tog);
+  });
   $('pause-gfx').addEventListener('click', () => $('btn-gfx').click());
   $('btn-cancel-mission').addEventListener('click', () => { Mission.cancel(); PauseMenu.show(); });
   $('pause-exit').addEventListener('click', () => {
@@ -4584,6 +4986,9 @@ function setupNavUI() {
   // клавиши: M — карта, P или Esc — пауза
   document.addEventListener('keydown', (e) => {
     if (!game.started || e.target.tagName === 'INPUT' || e.repeat) return;
+    const arsOpen = !$('arsenal').classList.contains('hidden');
+    if (arsOpen && (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyG')) { Arsenal.close(); return; }
+    if (e.code === 'KeyG') { Arsenal.open(Arsenal.atCounter()); return; }          // G — оружие и моды
     if (e.code === 'KeyM') FullMap.open ? FullMap.hide() : FullMap.show();
     else if (e.code === 'KeyP' || e.code === 'Escape') {
       if (FullMap.open) FullMap.hide();
@@ -4655,6 +5060,13 @@ const Sound = {
   coin() { this.tone(1320, 0.12, 0.2); this.tone(1760, 0.15, 0.18, 0.06); },
   refuel() { this.tone(520, 0.15, 0.25); this.tone(780, 0.25, 0.25, 0.12); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 0.25, i * 0.12)); },
+  // выстрелы: короткие «пиу» разной высоты, у лазера — свист вниз
+  gun(kind) {
+    if (kind === 'shotgun') { this.blip(140, 0.22, 0.45, 'sawtooth'); this.blip(70, 0.25, 0.35, 'square'); }
+    else if (kind === 'rifle') this.blip(320, 0.06, 0.22, 'square');
+    else if (kind === 'laser') this.blip(1800, 0.16, 0.18, 'sine');
+    else this.blip(420, 0.09, 0.3, 'square');
+  },
 };
 
 /* ================================================================
@@ -4841,8 +5253,10 @@ function initThree() {
   Traffic.init(scene);
   Police.init(scene);
   Nav.init(scene);
+  Weapons.init(scene);
   Heist.load();
   Stats.load();
+  Arsenal.load();
 
   me.char = makeCharacter('p0');
   scene.add(me.char);
@@ -4879,6 +5293,7 @@ function startGame() {
   scene.remove(me.char);
   me.char = makeCharacter('p' + me.slot);
   scene.add(me.char);
+  Weapons.attachGun(me.char);       // ствол в правой руке
   Heist.reset();
   Mission.active = null;
   Nav.clear();
@@ -4970,6 +5385,8 @@ function loop() {
     Heist.update(dt);
     Police.update(dt);
     RemotePolice.update(dt);
+    // оружие: стрельба, трассеры, эффекты
+    Weapons.update(dt, ctl);
     // доставки, навигатор, статистика
     Mission.update(dt);
     Nav.update(dt);
