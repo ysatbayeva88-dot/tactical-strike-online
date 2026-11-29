@@ -168,6 +168,10 @@
   #hp { width: 80px; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; }
   #hp-bar { height: 100%; width: 100%; background: #ff5a6e; transition: width 0.3s; }
   #hp-box.low { animation: blink 0.8s infinite; }
+  #en-box { display: flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 12px; }
+  #en-box span { color: #7fd0ff; }
+  #en { width: 80px; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  #en-bar { height: 100%; width: 100%; background: #7fd0ff; }
   #wardrobe, #carshop { background: linear-gradient(90deg, rgba(8,10,14,0.92) 0%, rgba(8,10,14,0.85) 55%, rgba(8,10,14,0) 100%); }
   #wardrobe .card, #carshop .card { margin: auto auto auto 0; max-width: 470px; text-align: left; }
   #wr-money, #cs-money { color: var(--ok); font-weight: 900; margin-bottom: 6px; }
@@ -200,6 +204,11 @@
   .lift-btn small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 0; }
   .lift-btn.cur { border-color: rgba(255,255,255,0.25); opacity: 0.5; }
   #talk-text { font-size: 16px; line-height: 1.45; background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 14px; text-align: left; min-height: 64px; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(255,0,0,0.75); opacity: 0; z-index: 40; }
+  #hurt.on { animation: hurt 0.5s ease-out; }
+  @keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
+  #dead { background: rgba(60,0,0,0.45); pointer-events: none; }
+  #dead-why { font-size: 16px; margin-bottom: 6px; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 50; }
   #fade.on { opacity: 1; }
   @media (max-height: 520px) {
@@ -433,6 +442,7 @@
     <div id="mission" class="panel hidden"></div>
     <div id="heist" class="panel hidden"></div>
     <div id="hp-box" class="panel"><span>❤</span><div id="hp"><div id="hp-bar"></div></div><b id="hp-val">100</b></div>
+    <div id="en-box" class="panel hidden"><span>⚡</span><div id="en"><div id="en-bar"></div></div></div>
     <div id="mods-line" class="panel hidden"></div>
   </div>
   <div id="weapon-hud" class="panel hidden"></div>
@@ -591,6 +601,8 @@
   </div>
 </div>
 <div id="fade"></div>
+<div id="hurt"></div>
+<div id="dead" class="overlay hidden"><div class="card"><h2 class="gfx-h">ТЫ ВЫБЫЛ</h2><div id="dead-why"></div><div id="dead-t" class="tag"></div></div></div>
 <!-- ================= Гардероб и магазин одежды ================= -->
 <div id="wardrobe" class="overlay hidden">
   <div class="card">
@@ -808,7 +820,7 @@
       $('pb-jump').classList.toggle('dim', d.car);
       const fb = $('pb-fire');                  // «ОГОНЬ»: активна, если есть оружие и ты пешком
       fb.classList.toggle('dim', !d.wp);
-      fb.textContent = d.wp ? 'ОГОНЬ' : 'НЕТ ОРУЖИЯ';
+      fb.textContent = d.wp === 'Кулаки' ? 'БИТЬ' : d.wp ? 'ОГОНЬ' : 'ОГОНЬ';
       // супергерой: 0 — нет мода, 1 — можно превратиться, 2 — превращён
       $('pb-hero').classList.toggle('dim', !d.hero);
       $('pb-hero').textContent = d.hero === 2 ? 'ОБЫЧН.' : 'ГЕРОЙ';
@@ -1949,6 +1961,12 @@ function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
     foreL: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air, foreR: -(0.12 + 0.25 * walk + 1.05 * run) * (1 - air) - 0.6 * air,
     spine: 0.04 * walk + 0.18 * run + breathe, chest: -breathe * 0.5,
   };
+  // удар рукой: правая рука резко вперёд
+  if (u.punchT > 0) {
+    u.punchT -= dt;
+    const pk = Math.sin(Math.min(1, u.punchT / 0.3) * Math.PI);
+    pose.armR = pose.armR * (1 - pk) - 1.55 * pk; pose.foreR = pose.foreR * (1 - pk) - 0.05 * pk; pose.chest -= 0;
+  }
   // полёт супергероя: руки вытянуты вперёд, ноги прямые
   u.flyW += ((u.fly ? 1 : 0) - u.flyW) * Math.min(1, dt * 6);
   const fw = u.flyW;
@@ -3526,6 +3544,19 @@ function makeBoxCar(color, taxi, police) {
   return g;
 }
 
+// перерисовать табличку: имя и полоска здоровья
+function drawTag(sp, text, color, hp) {
+  const c = sp.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 64);
+  g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.min(250, g.measureText(text).width + 30);
+  g.fillStyle = 'rgba(10,14,20,0.7)';
+  g.beginPath(); g.roundRect ? g.roundRect(128 - w / 2, 4, w, 46, 14) : g.rect(128 - w / 2, 4, w, 46); g.fill();
+  g.fillStyle = color; g.fillText(text, 128, 28);
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(48, 52, 160, 9);
+  g.fillStyle = hp > 30 ? '#4fd08a' : '#ff5a5a'; g.fillRect(48, 52, 160 * clamp(hp, 0, 100) / 100, 9);
+  sp.material.map.needsUpdate = true;
+}
 function makeNameTag(text, color) {
   const c = makeCanvas(256, 64), g = c.getContext('2d');
   g.font = 'bold 34px sans-serif';
@@ -3538,6 +3569,7 @@ function makeNameTag(text, color) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
   sp.scale.set(2.4, 0.6, 1);
   sp.renderOrder = 10;
+  sp.userData.canvas = c;
   return sp;
 }
 
@@ -4212,7 +4244,7 @@ function updateWalking(dt, ctl) {
   // «Супергерой»: держишь прыжок в воздухе — летишь вверх (до потолка 160 м),
   // отпустил — плавно паришь вниз (если не делаешь «УДАР»)
   const heroAir = Hero.active && !me.onGround && !inside;
-  if (heroAir && ctl.jumpHeld && me.y < 160) me.vy = Math.min(me.vy + 34 * dt, 9);
+  if (heroAir && ctl.jumpHeld && me.y < 160 && Hero.energy > 0) { me.vy = Math.min(me.vy + 34 * dt, 9); Hero.energy = Math.max(0, Hero.energy - dt * 14); }
   me.vy -= Mods.gravity() * dt;
   if (heroAir && !ctl.jumpHeld && !Hero.slamming && me.vy < -3.5) me.vy = -3.5;
   me.y += me.vy * dt;
@@ -4488,7 +4520,7 @@ function onExtraPressed() {
  * Всё хранится в браузере.
  * ================================================================ */
 const WEAPONS = {
-  none:    { name: 'Без оружия', price: 0, desc: 'Руки в карманах' },
+  none:    { name: 'Кулаки', price: 0, rate: 2.2, dmg: 1, range: 1.9, melee: true, desc: 'Удар рукой — бесплатно' },
   pistol:  { name: 'Пистолет', price: 300, rate: 3, dmg: 1, range: 60, spread: 0.02, pellets: 1, color: 0xffe08a, desc: 'Точный, 3 выстрела в секунду' },
   shotgun: { name: 'Дробовик', price: 900, rate: 1.2, dmg: 1, range: 28, spread: 0.16, pellets: 6, color: 0xffb347, desc: '6 дробин веером — вблизи' },
   rifle:   { name: 'Автомат', price: 1800, rate: 10, dmg: 1, range: 80, spread: 0.05, pellets: 1, color: 0xfff1a8, desc: 'Очередями, 10 в секунду' },
@@ -4539,6 +4571,7 @@ const Arsenal = {
   select(id) { if (this.owned[id]) { this.weapon = id; this.save(); this.render(); Weapons.updateGun(); } },
   buyMod(id) {
     const m = MODS[id];
+    if (id === 'hero' && Net.mode === 'client') return this.note('Супергерой доступен только хозяину комнаты');
     if (Heist.money < m.price) return this.note('Не хватает денег: нужно $' + fmt(m.price));
     addMoney(-m.price);
     this.mods[id] = { on: true };
@@ -4558,6 +4591,7 @@ const Arsenal = {
       return row(w.name, w.desc, btn);
     }).join('');
     $('ars-mods').innerHTML = Object.entries(MODS).map(([id, m]) => {
+      if (id === 'hero' && Net.mode === 'client') return row(m.name, 'Только у хозяина комнаты. Друзья играют обычными людьми.', '<button class="ars-btn" disabled>Хозяину</button>');
       const st = this.mods[id];
       const btn = st ? '<button class="ars-btn ' + (st.on ? 'on' : '') + '" data-tog="' + id + '">' + (st.on ? 'Вкл' : 'Выкл') + '</button>'
         : '<button class="ars-btn buy" data-buym="' + id + '">$' + fmt(m.price) + '</button>';
@@ -4594,12 +4628,15 @@ const Hero = {
       scene.add(m); this.rings.push(m);
     }
   },
-  can() { return Mods.on('hero'); },                       // мод куплен и включён в меню
+  // мод куплен и включён — и ты хозяин комнаты (или играешь один): друзья играют обычными людьми
+  can() { return Mods.on('hero') && Net.mode !== 'client'; },
+  slamCD: 0, energy: 100,
   costume() {
     const l = Object.assign({}, Outfit.myLook(me.slot));
     return Object.assign(l, { top: 'herosuit_blue', bot: 'tights_blue', shoe: 'boots_red', hat: '', acc: '' });
   },
   toggle() {
+    if (Net.mode === 'client') { UI.toast('Супергерой доступен только хозяину комнаты', 2.5); return; }
     if (!this.can()) { UI.toast('Сначала купи мод «Супергерой»: меню ☰ → «Оружие и моды»', 3); return; }
     this.set(!this.active);
   },
@@ -4620,6 +4657,8 @@ const Hero = {
   // удар: на земле — подскок и удар о землю, в воздухе — пике вниз
   slam() {
     if (!this.active || me.car >= 0 || me.inside >= 0 || this.slamming) return;
+    if (this.slamCD > 0) { UI.toast('Удар перезаряжается: ' + Math.ceil(this.slamCD) + ' с', 1); return; }
+    this.slamCD = 6;                                       // перезарядка удара
     if (me.onGround) { me.vy = 12; me.onGround = false; this.slamT = 0.35; }
     else this.slamT = 0.05;
     this.slamming = true;
@@ -4662,6 +4701,9 @@ const Hero = {
     m.visible = true; m.userData.life = 0.6;
   },
   update(dt) {
+    this.slamCD = Math.max(0, this.slamCD - dt);
+    // энергия полёта: тратится на подъём, копится на земле
+    if (this.active && me.onGround) this.energy = Math.min(100, this.energy + dt * 25);
     // нырок вниз после короткой паузы наверху
     if (this.slamming && !me.onGround) { this.slamT -= dt; if (this.slamT <= 0) me.vy = Math.min(me.vy, -34); }
     if (this.active && !this.can()) this.set(false);       // мод выключили в меню
@@ -4673,6 +4715,116 @@ const Hero = {
     }
   },
 };
+
+
+// ---------- Бой: цели, урон, смерть и возрождение ----------
+// Все, в кого можно попасть, собираются «поставщиками» целей: прохожие, машины,
+// полиция, другие игроки, а дальше — охрана банков, камеры, враги битвы.
+// Поставщик: { list(out) — добавить цели {x, z, r, kind, obj}, hit(t, w, dmg) — попадание }.
+const HITTABLES = [];
+function addHittable(p) { HITTABLES.push(p); }
+
+// урон по людям (игрокам, охране, врагам): у каждого оружия свой
+const PDMG = { none: 8, pistol: 12, shotgun: 8, rifle: 7, laser: 16 };
+
+const Combat = {
+  dead: false, until: 0, pvp: false,
+  // по мне попали (выстрел, удар, враг): героя бьёт слабее, но он не бессмертен
+  take(dmg, fromId, fromName) {
+    if (this.dead || !game.started) return;
+    if (Hero.active) dmg *= 0.6;
+    Health.hp = Math.max(0, Health.hp - dmg);
+    Health.save();
+    const el = $('hurt');
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');   // красная вспышка по краям
+    Sound.blip(160, 0.15, 0.3, 'square');
+    PultHost.buzz(80);
+    if (Health.hp <= 0) this.die(fromName ? 'Тебя вырубил(а) ' + fromName : 'Ты потерял(а) сознание', fromId);
+  },
+  die(reason, byId) {
+    if (this.dead) return;
+    this.dead = true; this.until = performance.now() + 4000; this.pvp = !!byId;   // по реальному времени
+    if (me.car >= 0) exitCar();
+    if (Hero.active) Hero.set(false);
+    if (Heist.state !== 'idle') Heist.end(false);           // добыча пропадает
+    Stats.data.deaths = (Stats.data.deaths || 0) + 1;
+    $('dead-why').textContent = reason;
+    $('dead').classList.remove('hidden');
+    if (byId) Net.ko(byId);
+    Sound.blip(110, 0.9, 0.5, 'sawtooth');
+    UI.updateTouchButtons();
+  },
+  // возрождение: у своего жилья (если есть) или на старте; больница — если не в драке с игроком
+  respawn() {
+    this.dead = false;
+    $('dead').classList.add('hidden');
+    if (me.inside >= 0) me.inside = -1;
+    const home = PLACES.find((p) => Property.owned.has(p.name));
+    const sp = home ? { x: home.door.x + home.nx * 1.5, z: home.door.z + home.nz * 1.5 } : spawnPoint(me.slot);
+    me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0; me.onGround = true;
+    if (me.char) me.char.rotation.z = 0;
+    Health.hp = 100; Health.save();
+    let msg = home ? 'Ты очнулся дома' : 'Ты очнулся на улице';
+    if (!this.pvp) { const fee = Math.min(100, Heist.money); if (fee > 0) { addMoney(-fee); msg += ' · больница −$' + fee; } }
+    UI.toast(msg, 3);
+  },
+  // я кого-то вырубил (игрока)
+  onKill(name) {
+    Stats.data.kills = (Stats.data.kills || 0) + 1;
+    UI.toast('Ты вырубил(а) ' + name + '!', 2.5);
+    Sound.win();
+  },
+  update(dt) {
+    if (!this.dead) return;
+    const left = (this.until - performance.now()) / 1000;
+    $('dead-t').textContent = 'Возрождение через ' + Math.max(0, Math.ceil(left)) + ' с';
+    if (me.char && me.car < 0) {             // лежим
+      me.char.visible = true;
+      me.char.position.set(me.x, me.y + 0.2, me.z);
+      me.char.rotation.z += (Math.PI / 2 - me.char.rotation.z) * Math.min(1, dt * 6);
+      animateCharacter(me.char, 0, 0, false, dt);
+    }
+    if (left <= 0) this.respawn();
+  },
+};
+
+// стандартные цели: прохожие, машины-боты, полиция, другие игроки
+addHittable({
+  list(out) { for (const p of Peds.list) if (p.active && !(p.knock > 0)) out.push({ x: p.x, z: p.z, r: 0.5, kind: 'ped', obj: p }); },
+  hit(t) {
+    const o = t.obj;
+    o.knock = 3.5; o.panic = 0;                         // «вырубило» — полежит и убежит (или разозлится — раздел 8)
+    if (o.onHurt) o.onHurt();
+    for (const p of Peds.list) if (p !== o && p.active && Math.hypot(p.x - o.x, p.z - o.z) < 25) p.panic = Math.max(p.panic || 0, 6);
+    Sound.blip(500, 0.15, 0.25, 'triangle');
+  },
+});
+addHittable({
+  list(out) { for (const t of Traffic.list) if (t.active) for (const k of carCircles(t)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'car', obj: t }); },
+  hit(t, w) {
+    const o = t.obj;
+    o.hp = (o.hp ?? 4) - (w.dmg || 1);
+    if (o.hp <= 0) { o.hp = 4; o.stun = 6; Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
+  },
+});
+addHittable({
+  list(out) { for (const pc of Police.list) if (pc.active) for (const k of carCircles(pc)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'police', obj: pc }); },
+  hit(t, w) {
+    const o = t.obj;
+    o.hp = (o.hp ?? 5) - (w.dmg || 1);
+    if (o.hp <= 0) { o.hp = 5; o.stun = 6; UI.toast('Полицейская машина заглохла на 6 секунд!', 2); Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
+  },
+});
+addHittable({
+  // другие игроки (друзья): урон уходит по сети, а здоровье считает сам игрок
+  list(out) {
+    for (const p of players.values()) {
+      if (p.dead || (p.car >= 0 && cars[p.car])) continue;
+      out.push({ x: p.x, z: p.z, r: 0.45, kind: 'player', obj: p });
+    }
+  },
+  hit(t, w, dmg) { Net.hit(t.obj.id, Math.round(dmg)); Sound.blip(300, 0.1, 0.2, 'square'); },
+});
 
 // ---------- Стрельба ----------
 const Weapons = {
@@ -4719,7 +4871,7 @@ const Weapons = {
     if (w.color) this.gunTip.material.color.setHex(w.color);
     this.gun.scale.set(1, 1, Arsenal.weapon === 'rifle' || Arsenal.weapon === 'laser' ? 1.4 : Arsenal.weapon === 'shotgun' ? 1.25 : 1);
   },
-  canFire() { return Arsenal.weapon !== 'none' && me.car < 0 && me.inside < 0 && game.started; },
+  canFire() { return me.car < 0 && me.inside < 0 && game.started && !Combat.dead; },     // кулаки есть всегда
   update(dt, ctl) {
     this.cooldown -= dt;
     if (this.gun) this.gun.visible = Arsenal.weapon !== 'none' && me.car < 0;
@@ -4735,14 +4887,30 @@ const Weapons = {
   // все, в кого можно попасть: { x, z, r, kind, obj }
   targets() {
     const out = [];
-    for (const p of Peds.list) if (p.active && !(p.knock > 0)) out.push({ x: p.x, z: p.z, r: 0.5, kind: 'ped', obj: p });
-    for (const t of Traffic.list) if (t.active) for (const k of carCircles(t)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'car', obj: t });
-    for (const pc of Police.list) if (pc.active) for (const k of carCircles(pc)) out.push({ x: k.x, z: k.z, r: 1.1, kind: 'police', obj: pc });
+    for (const h of HITTABLES) { const n = out.length; h.list(out); for (let i = n; i < out.length; i++) out[i].src = h; }
     return out;
+  },
+  // урон по людям: у героя кулаки и оружие сильнее
+  pdmg() { return (PDMG[Arsenal.weapon] || 8) * (Hero.active ? (Arsenal.weapon === 'none' ? 3 : 1.5) : 1); },
+  // удар рукой: ближайшая цель впереди (у героя — дальше и сильнее)
+  punch(w) {
+    const range = w.range + (Hero.active ? 0.8 : 0);
+    let best = null, bd = range;
+    for (const t of this.targets()) {
+      if (t.kind === 'car' || t.kind === 'police') continue;
+      const d = Math.hypot(t.x - me.x, t.z - me.z) - t.r;
+      if (d > bd) continue;
+      const da = Math.abs(angleDiff(Math.atan2(t.x - me.x, t.z - me.z), camYaw + Math.PI));
+      if (da < 1.1) { bd = d; best = t; }
+    }
+    me.char.userData.punchT = 0.3;                          // анимация удара
+    if (best) { me.ry = Math.atan2(best.x - me.x, best.z - me.z); best.src.hit(best, w, this.pdmg()); Sound.blip(180, 0.08, 0.35, 'square'); }
+    else Sound.blip(600, 0.05, 0.08, 'sine');
   },
   fire() {
     const w = WEAPONS[Arsenal.weapon];
     this.cooldown = 1 / w.rate;
+    if (w.melee) { this.punch(w); return; }
     const tg = this.targets();
     // куда смотрит камера + помощь в прицеливании (±13°) — удобно на телефоне
     let ang = camYaw + Math.PI, best = 0.23;
@@ -4773,26 +4941,11 @@ const Weapons = {
       const ex = ox + dx * hitD, ez = oz + dz * hitD, ey = hit ? groundHeight(ex, ez) + 1 : oy - 0.1;
       this.tracer(ox, oy, oz, ex, ey, ez, w);
       this.spark(ex, ey, ez, hit ? 0xffffff : 0xffd36b);
-      if (hit) this.onHit(hit, w);
+      if (hit) hit.src.hit(hit, w, this.pdmg());
     }
     this.flash.position.set(ox, oy, oz); this.flash.visible = true; this.flash.userData.life = 0.05;
     Sound.gun(Arsenal.weapon);
     PultHost.buzz(20);
-  },
-  onHit(t, w) {
-    const o = t.obj;
-    if (t.kind === 'ped') {
-      o.knock = 3.5;                     // «вырубило» — полежит и убежит
-      o.panic = 0;
-      for (const p of Peds.list) if (p !== o && p.active && Math.hypot(p.x - o.x, p.z - o.z) < 25) p.panic = 6;   // остальные разбегаются
-      Sound.blip(500, 0.15, 0.25, 'triangle');
-    } else if (t.kind === 'car') {
-      o.hp = (o.hp ?? 4) - w.dmg;
-      if (o.hp <= 0) { o.hp = 4; o.stun = 6; Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
-    } else {
-      o.hp = (o.hp ?? 5) - w.dmg;
-      if (o.hp <= 0) { o.hp = 5; o.stun = 6; UI.toast('Полицейская машина заглохла на 6 секунд!', 2); Sound.blip(120, 0.4, 0.4, 'sawtooth'); }
-    }
   },
   tracer(x1, y1, z1, x2, y2, z2, w) {
     const m = this.tracers[this.ti++ % this.tracers.length];
@@ -5258,13 +5411,23 @@ const Net = {
       case 's': {
         const p = players.get(id);
         if (!p) return;
-        Object.assign(p, { tx: d.x, ty: d.y, tz: d.z, tr: d.ry, spd: d.spd, car: d.car, wanted: d.w | 0, money: d.m | 0, pol: d.pol || null });
+        Object.assign(p, { tx: d.x, ty: d.y, tz: d.z, tr: d.ry, spd: d.spd, car: d.car, wanted: d.w | 0, money: d.m | 0, pol: d.pol || null, hp: d.h === undefined ? 100 : d.h, dead: !!d.dd });
         applyRemoteLook(p, d.lk);
         if (d.car >= 0 && cars[d.car] && cars[d.car].driver === id && d.c) {
           const c = cars[d.car];
           [c.tx, c.tz, c.th, c.tspeed, c.tsteer] = d.c;
           if (d.c[5] !== undefined) c.fuel = d.c[5];
         }
+        break;
+      }
+      case 'hit': {                     // гость попал в игрока — доставить адресату
+        const p = players.get(id);
+        if (typeof d.to === 'string') this.deliver(d.to, { t: 'hit', dmg: clamp(+d.dmg || 0, 0, 60), from: id, name: p ? p.name : 'Игрок' });
+        break;
+      }
+      case 'ko': {                      // гость выбыл от игрока d.by
+        const p = players.get(id);
+        if (typeof d.by === 'string') this.deliver(d.by, { t: 'ko', name: p ? p.name : 'Игрок' });
         break;
       }
       case 'fx':                        // удар супергероя гостя — показать у себя и разослать остальным
@@ -5340,6 +5503,12 @@ const Net = {
       case 'fx':
         if (d.id !== me.id && isFinite(d.x) && isFinite(d.z)) Hero.shock(+d.x, groundHeight(+d.x, +d.z), +d.z, false);
         break;
+      case 'hit':                        // по мне попал другой игрок
+        Combat.take(clamp(+d.dmg || 0, 0, 60), d.from, d.name);
+        break;
+      case 'ko':                         // я вырубил игрока
+        Combat.onKill(d.name || 'игрока');
+        break;
       case 'deny':
         game.pendingEnter = -1;
         UI.toast('Эта машина уже занята', 2);
@@ -5363,8 +5532,8 @@ const Net = {
   playersSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
     const lk = this.withLook();
-    const list = [[me.id, me.slot, me.name, r2(me.x), r2(me.y), r2(me.z), r2(me.ry), me.car, r2(me.spd), Heist.state !== 'idle' ? 1 : 0, Heist.money, Police.snapshot(), lk && me.char ? me.char.userData.code : 0]];
-    for (const p of players.values()) list.push([p.id, p.slot, p.name, r2(p.tx), r2(p.ty), r2(p.tz), r2(p.tr), p.car, r2(p.spd), p.wanted | 0, p.money | 0, p.pol || null, lk ? p.char.userData.code : 0]);
+    const list = [[me.id, me.slot, me.name, r2(me.x), r2(me.y), r2(me.z), r2(me.ry), me.car, r2(me.spd), Heist.state !== 'idle' ? 1 : 0, Heist.money, Police.snapshot(), lk && me.char ? me.char.userData.code : 0, Math.round(Health.hp), Combat.dead ? 1 : 0]];
+    for (const p of players.values()) list.push([p.id, p.slot, p.name, r2(p.tx), r2(p.ty), r2(p.tz), r2(p.tr), p.car, r2(p.spd), p.wanted | 0, p.money | 0, p.pol || null, lk ? p.char.userData.code : 0, p.hp | 0, p.dead ? 1 : 0]);
     return list;
   },
   // внешность (одежду) шлём не каждый пакет, а раз в секунду — и сразу, если переоделся
@@ -5379,11 +5548,11 @@ const Net = {
   },
   applyPlayers(list) {
     const seen = new Set();
-    for (const [id, slot, name, x, y, z, ry, car, spd, wanted, money, pol, lk] of list) {
+    for (const [id, slot, name, x, y, z, ry, car, spd, wanted, money, pol, lk, hp, dead] of list) {
       if (id === me.id) continue;
       seen.add(id);
       const p = addRemotePlayer(id, slot, name);
-      Object.assign(p, { tx: x, ty: y, tz: z, tr: ry, car, spd, wanted, money, pol });
+      Object.assign(p, { tx: x, ty: y, tz: z, tr: ry, car, spd, wanted, money, pol, hp: hp === undefined ? 100 : hp, dead: !!dead });
       applyRemoteLook(p, lk);
     }
     for (const id of [...players.keys()]) if (!seen.has(id)) removeRemotePlayer(id);
@@ -5406,6 +5575,22 @@ const Net = {
     });
   },
 
+  // урон другому игроку: хост доставляет его адресату
+  hit(to, dmg) {
+    if (this.mode === 'host') this.deliver(to, { t: 'hit', dmg, from: me.id, name: me.name });
+    else if (this.mode === 'client') this.sendToHost({ t: 'hit', to, dmg });
+  },
+  // я выбыл от руки игрока byId — сообщить ему
+  ko(byId) {
+    if (this.mode === 'host') this.deliver(byId, { t: 'ko', name: me.name });
+    else if (this.mode === 'client') this.sendToHost({ t: 'ko', by: byId });
+  },
+  // хост: сообщение конкретному игроку (или себе)
+  deliver(id, msg) {
+    if (id === me.id) { this.onHostMessage(msg); return; }
+    const cl = this.clients.get(id);
+    if (cl && cl.conn.open) { try { cl.conn.send(msg); } catch (e) {} }
+  },
   // событие для всех игроков (удар супергероя)
   fx(k, x, z) {
     const r2 = (v) => Math.round(v * 100) / 100;
@@ -5429,7 +5614,7 @@ const Net = {
       if (this.clients.size) this.broadcast({ t: 'w', p: this.playersSnapshot(), c: this.carsSnapshot() });
     } else {
       const r2 = (v) => Math.round(v * 100) / 100;
-      const msg = { t: 's', x: r2(me.x), y: r2(me.y), z: r2(me.z), ry: r2(me.ry), spd: r2(me.spd), car: me.car, w: Heist.state !== 'idle' ? 1 : 0, m: Heist.money };
+      const msg = { t: 's', x: r2(me.x), y: r2(me.y), z: r2(me.z), ry: r2(me.ry), spd: r2(me.spd), car: me.car, w: Heist.state !== 'idle' ? 1 : 0, m: Heist.money, h: Math.round(Health.hp), dd: Combat.dead ? 1 : 0 };
       const pol = Police.snapshot();
       if (pol) msg.pol = pol;
       if (this.withLook() && me.char) msg.lk = me.char.userData.code;      // своя внешность — раз в секунду
@@ -5826,6 +6011,10 @@ const UI = {
     mb.classList.toggle('hidden', !ms);
     if (ms) mb.textContent = ms;
     $('money').textContent = '$ ' + fmt(Heist.money);
+    // энергия полёта героя и перезарядка удара
+    $('en-box').classList.toggle('hidden', !Hero.active);
+    if (Hero.active) $('en-bar').style.width = Math.round(Hero.energy) + '%';
+    if (IS_TOUCH && Hero.active) { const st = Hero.slamCD > 0 ? Math.ceil(Hero.slamCD) + ' с' : 'УДАР'; if ($('btn-slam').textContent !== st) $('btn-slam').textContent = st; }
     const hpv = Math.round(Health.hp);
     if (hpv !== this._hp) { this._hp = hpv; $('hp-bar').style.width = hpv + '%'; $('hp-val').textContent = hpv; $('hp-box').classList.toggle('low', hpv < 30); }
     // оружие в руках и активные моды (тексты меняем, только когда они поменялись)
@@ -5856,6 +6045,8 @@ const UI = {
     }
     if (IS_TOUCH) {
       $('btn-fire').classList.toggle('hidden', !armed);
+      const fl = Arsenal.weapon === 'none' ? 'БИТЬ' : 'ОГОНЬ';
+      if ($('btn-fire').textContent !== fl) $('btn-fire').textContent = fl;
       $('btn-jump').classList.toggle('hidden', me.car >= 0);
     }
 
@@ -6201,6 +6392,7 @@ const PauseMenu = {
       ['Поймали', d.caught],
       ['Доставок', d.deliveries],
       ['Заработано всего', '$ ' + fmt(d.earned)],
+      ['Вырубил / выбыл', (d.kills || 0) + ' / ' + (d.deaths || 0)],
     ];
     $('pause-stats').innerHTML = rows.map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
     $('pause-mission').textContent = Mission.active ? Mission.status() : '';
@@ -6340,17 +6532,7 @@ const Health = {
     if (Hero.active || Mods.on('moon') || vy > -14) return;
     this.add(-Math.round((-vy - 14) * 7), 'Ой! Больно приземлился');
   },
-  faint() {
-    if (me.car >= 0) exitCar();
-    if (me.inside >= 0) me.inside = -1;
-    const fee = Math.min(150, Heist.money);
-    if (fee > 0) addMoney(-fee);
-    const sp = spawnPoint(me.slot);
-    me.x = sp.x; me.z = sp.z; me.y = groundHeight(me.x, me.z); me.vy = 0;
-    this.hp = 60; this.save();
-    UI.toast('Ты потерял сознание… Больница: −$' + fmt(fee) + '. Ешь и отдыхай!', 4);
-    UI.updateTouchButtons();
-  },
+  faint() { Combat.die('Ты потерял(а) сознание'); },
   update(dt) {
     this.hp = Math.max(0.5, this.hp - dt / 45);          // голод: −1 в 45 секунд (но не до нуля)
     this.saveT -= dt;
@@ -6886,7 +7068,8 @@ function startGame() {
   me.ry = Math.atan2(me.x, me.z);       // лицом к магазину, камера — со стороны улицы
   camYaw = me.ry + Math.PI; camPitch = 0.3;
   scene.remove(me.char);
-  Hero.active = false; Hero.slamming = false;
+  Hero.active = false; Hero.slamming = false; Hero.energy = 100;
+  Combat.dead = false; $('dead').classList.add('hidden');
   me.char = makeCharacter('p' + me.slot, Outfit.myLook(me.slot));
   scene.add(me.char);
   Weapons.attachGun(me.char);       // ствол в правой руке
@@ -6940,7 +7123,9 @@ function loop() {
     if (Input.action) { Input.action = false; onActionPressed(); }
     if (Input.extra) { Input.extra = false; onExtraPressed(); }
 
-    if (me.car >= 0) {
+    if (Combat.dead) {
+      Combat.update(dt);                 // лежим, пока не возродимся
+    } else if (me.car >= 0) {
       updateCarPhysics(cars[me.car], ctl, dt);
       const c = cars[me.car];
       me.x = c.x; me.z = c.z; me.y = c.y; me.spd = 0;
@@ -6980,6 +7165,10 @@ function loop() {
       const pFly = pAir && p.y - groundHeight(p.x, p.z) > 1.8 && !!p.char.userData.cape;
       p.char.userData.fly = pFly;
       p.char.rotation.x += ((pFly && p.spd > 3 ? 1.2 : 0) - p.char.rotation.x) * Math.min(1, dt * 5);
+      if (p.dead) { p.char.rotation.z += (Math.PI / 2 - p.char.rotation.z) * Math.min(1, dt * 6); p.char.position.y += 0.2; }
+      else p.char.rotation.z *= 0.8;
+      const hb = Math.round((p.hp ?? 100) / 10);
+      if (hb !== p.hpB) { p.hpB = hb; drawTag(p.tag, p.name, playerColor(p.slot), p.dead ? 0 : (p.hp ?? 100)); }
       animateCharacter(p.char, p.phase, p.spd / 4, pAir);
       const at = inCar ? cars[p.car] : p;
       p.tag.position.set(at.x, (inCar ? at.y + 2.4 : p.y + 2.3), at.z);
