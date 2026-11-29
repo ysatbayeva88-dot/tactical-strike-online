@@ -207,6 +207,16 @@
   .lift-btn small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 0; }
   .lift-btn.cur { border-color: rgba(255,255,255,0.25); opacity: 0.5; }
   #talk-text { font-size: 16px; line-height: 1.45; background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 14px; text-align: left; min-height: 64px; }
+  #safe .card { max-width: 420px; }
+  #safe-time { font-size: 28px; font-weight: 900; color: #ff8a5a; font-variant-numeric: tabular-nums; }
+  #safe-slots { display: flex; justify-content: center; gap: 8px; margin: 8px 0; }
+  .safe-slot { width: 44px; height: 52px; border-radius: 8px; background: rgba(0,0,0,0.4); border: 2px solid var(--accent); font-size: 28px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  #safe-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 260px; margin: 0 auto 8px; }
+  .safe-key { padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: var(--text); font-size: 20px; font-weight: 800; cursor: pointer; }
+  .safe-key.used { opacity: 0.35; }
+  #safe-hist { max-height: 120px; overflow-y: auto; font-size: 16px; text-align: left; margin: 0 auto; max-width: 260px; }
+  #safe-hist .ok { color: #4fd08a; letter-spacing: 2px; } #safe-hist .near { color: #ffd23f; letter-spacing: 2px; }
+  @media (max-height: 520px) { #safe .card { max-width: 700px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } #safe-keys { grid-row: span 4; } .safe-key { padding: 6px; } }
   #hurt { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(255,0,0,0.75); opacity: 0; z-index: 40; }
   #hurt.on { animation: hurt 0.5s ease-out; }
   @keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -608,6 +618,19 @@
 </div>
 <div id="fade"></div>
 <div id="hurt"></div>
+<!-- ================= Сейф: угадай код ================= -->
+<div id="safe" class="overlay hidden">
+  <div class="card">
+    <h2 id="safe-title" class="gfx-h">Сейф</h2>
+    <div id="safe-info" class="tag"></div>
+    <div id="safe-time">90 с</div>
+    <div id="safe-slots"></div>
+    <div id="safe-keys"></div>
+    <div id="safe-hist"></div>
+    <div class="help">● — цифра верная и на месте · ○ — цифра есть, но не на месте. Все цифры кода разные.</div>
+    <button id="safe-quit" class="btn ghost">Бросить взлом</button>
+  </div>
+</div>
 <div id="dead" class="overlay hidden"><div class="card"><h2 class="gfx-h">ТЫ ВЫБЫЛ</h2><div id="dead-why"></div><div id="dead-t" class="tag"></div></div></div>
 <!-- ================= Гардероб и магазин одежды ================= -->
 <div id="wardrobe" class="overlay hidden">
@@ -1052,7 +1075,9 @@ const CONFIG = {
     { block: [2, 5], side: 1,  kind: 'clothes', name: 'Одежда',   color: '#7a4fb3' },   // магазин одежды
     { block: [4, 6], side: -1, kind: 'shop', name: 'Электроника', color: '#2774c9' },
     { block: [1, 5], side: 1,  kind: 'shop', name: 'Книги',       color: '#c98a1b' },
-    { block: [3, 7], side: -1, kind: 'bank', name: 'Банк',        color: '#1f4e79' },
+    { block: [3, 7], side: -1, kind: 'bank', name: 'Банк',        color: '#1f4e79' },   // ★★
+    { block: [1, 7], side: -1, kind: 'bank', name: 'Копилка',     color: '#3f8a5a' },   // ★ лёгкий банк
+    { block: [4, 8], side: -1, kind: 'bank', name: 'Золотой резерв', color: '#b8862b' }, // ★★★ сложный
     { block: [4, 7], side: -1, kind: 'guns', name: 'Оружие',      color: '#9b1d20' },   // оружейный магазин
     { block: [2, 8], side: -1, kind: 'cars', name: 'Автосалон',   color: '#c0392b' },   // автосалон
     { block: [3, 8], side: -1, kind: 'school', name: 'Школа',      color: '#2e7d32' },   // школа (работа учителем)
@@ -2867,7 +2892,9 @@ function buildInteriors(scene) {
       deco(x1 - 0.02, 2.2, z0 + 3, 0.04, 1.4, 1.8, C('#bfe0f5'));
     } else {
       // банк: мраморный пол, стойка кассиров со стеклом, круглая дверь хранилища, деньги
-      deco(cx, 0.015, cz, W - 0.6, 0.02, D - 0.6, C('#dcd7cd'));
+      deco(cx, 0.015, cz, W - 0.6, 0.02, D - 0.6, C(pl.name === 'Золотой резерв' ? '#d8c890' : '#dcd7cd'));
+      deco(x0 + 0.06, 1.5, z0 + 2.0, 0.1, 0.7, 0.5, C('#59606a'));                              // щиток (выключает камеры)
+      deco(x0 + 0.12, 1.75, z0 + 2.0, 0.02, 0.12, 0.3, C('#ffd23f'));
       wallBox(x0, cz + 0.6, cx + 3.5, cz + 1.4, 1.1, C('#6b4a2f'));                             // стойка (проход справа)
       deco((x0 + cx + 3.5) / 2, 1.75, cz + 1.0, cx + 3.5 - x0, 1.2, 0.05, C('#bfe3f2'));       // стекло
       BOXES.push({ minX: x0, maxX: cx + 3.5, minZ: cz + 0.95, maxZ: cz + 1.05, h: 2.4 });       // чтобы камера не проходила сквозь стекло
@@ -4742,6 +4769,7 @@ function burnFuel(c, throttle, dt) {
 function onExtraPressed() {
   if (canRefuel()) refuel();
   else if (Heist.canRob()) Heist.start();
+  else if (Banks.atFuse()) Banks.cutPower();
   else if (Arsenal.atCounter()) Arsenal.open(true);
   else if (Bldg.canTalk()) Bldg.talk();
   else if (Interact.get()) Interact.get().fn();
@@ -4987,6 +5015,7 @@ const Combat = {
     this.dead = true; this.until = performance.now() + 4000; this.pvp = !!byId;   // по реальному времени
     if (me.car >= 0) exitCar();
     if (Hero.active) Hero.set(false);
+    if (Heist.state === 'cracking') Safe.close();
     if (Heist.state !== 'idle') Heist.end(false);           // добыча пропадает
     Stats.data.deaths = (Stats.data.deaths || 0) + 1;
     $('dead-why').textContent = reason;
@@ -5224,7 +5253,7 @@ const Heist = {
     const pl = PLACES[me.inside];
     return pl.kind === 'bank' && Math.hypot(pl.vault.x - me.x, pl.vault.z - me.z) < 3;
   },
-  vaultEmpty() { return clockT < this.emptyUntil; },
+  vaultEmpty() { const pl = Banks.here(); return pl ? clockT < (pl.emptyUntil || 0) : false; },
   canRob() { return this.state === 'idle' && this.nearVault() && !this.vaultEmpty(); },
 
   // вызов полиции без ограбления (прохожий позвонил, сработала тревога): розыск без добычи
@@ -5235,14 +5264,8 @@ const Heist = {
     Police.spawnAll(at || npcAnchor());
     UI.toast(text + ' Оторвись или спрячься', 3);
   },
-  start() {
-    const H = CONFIG.HEIST;
-    this.state = 'robbing';
-    this.timer = H.ROB_TIME; this.loot = 0;
-    this.hide = this.far = this.catchT = this.siege = this.coinT = 0;
-    Police.spawnAll(PLACES[me.inside].door);
-    UI.toast('Ограбление! Собирай деньги — полиция уже едет', 3);
-  },
+  // взлом: мини-игра «угадай код» (Safe)
+  start() { Safe.open(PLACES[me.inside]); },
   finishRobbing(text) {
     this.state = 'wanted';
     this.emptyUntil = clockT + CONFIG.HEIST.COOLDOWN;
@@ -5268,17 +5291,14 @@ const Heist = {
 
   update(dt) {
     const H = CONFIG.HEIST;
-    const bank = this.bank();
-    if (bank && bank.cash) bank.cash.visible = !this.vaultEmpty() && !(this.state === 'robbing' && this.timer < H.ROB_TIME / 2);
-    if (this.state === 'idle') return;
-
-    if (this.state === 'robbing') {
-      if (!this.nearVault()) { this.finishRobbing('Ты отошёл от сейфа — беги!'); return; }
-      this.timer -= dt;
-      this.loot += H.LOOT_PER_SEC * dt;
-      this.coinT -= dt;
-      if (this.coinT <= 0) { this.coinT = 0.5; Sound.coin(); }
-      if (this.timer <= 0) this.finishRobbing('Сейф пуст! Беги и оторвись от полиции');
+    for (const b of PLACES) if (b.kind === 'bank' && b.cash) b.cash.visible = clockT >= (b.emptyUntil || 0);
+    if (this.state === 'idle' || this.state === 'cracking') return;
+    // тихо вынес деньги: уедешь дальше 150 м до того, как заметят, — добыча твоя
+    if (this.state === 'quiet') {
+      const bk = Safe.pl, t = npcAnchor();
+      if (me.inside < 0 && Math.hypot(t.x - bk.door.x, t.z - bk.door.z) > 150) { UI.toast('Чистая работа!', 2); this.end(true); return; }
+      this.quietT -= dt;
+      if (this.quietT <= 0) { this.state = 'wanted'; Police.spawnAll(bk.door); UI.toast('Пропажу обнаружили! Полиция ищет тебя', 3); }
       return;
     }
 
@@ -5313,7 +5333,9 @@ const Heist = {
   // текст для панели сверху
   status() {
     const H = CONFIG.HEIST;
-    if (this.state === 'robbing') return 'ОГРАБЛЕНИЕ · ' + Math.ceil(this.timer) + ' с · $' + fmt(this.loot);
+    if (this.state === 'cracking') return 'ВЗЛОМ СЕЙФА';
+    if (this.state === 'quiet') return '🤫 ТИХО · в сумке $' + fmt(this.loot) + ' · заметят через ' + Math.ceil(this.quietT) + ' с · уезжай дальше 150 м';
+    if (this.state === 'idle' && Banks.here()) return Banks.scout();
     if (this.state !== 'wanted') return '';
     const pl = me.inside >= 0 ? PLACES[me.inside] : null;
     let line = '★ РОЗЫСК · добыча $' + fmt(this.loot) + ' · ';
@@ -5323,6 +5345,217 @@ const Heist = {
     else if (this.far > 0) line += (this.unseen ? 'тебя не видят! ' : 'отрываешься: ') + Math.ceil(H.ESCAPE_TIME - this.far) + ' с';
     else line += 'оторвись, сверни за угол или спрячься в здании';
     return line;
+  },
+};
+
+// ---------- Банки: разведка, охрана, камеры, щиток и сейф ----------
+// У каждого банка своя сложность. Перед взломом стоит осмотреться: охранники
+// ходят по залу и видят перед собой, камеры поворачиваются (красный конус).
+// Щиток у входа выключает камеры на 90 с, камеру можно разбить выстрелом,
+// охранника — вырубить. Если при начале взлома тебя видят — сразу тревога.
+const BANK_CFG = {
+  'Копилка':        { stars: 1, digits: 3, tries: 9, time: 90, tol: 4, reward: 6000,  guards: 1, cams: 1 },
+  'Банк':           { stars: 2, digits: 4, tries: 8, time: 75, tol: 3, reward: 15000, guards: 2, cams: 2 },
+  'Золотой резерв': { stars: 3, digits: 5, tries: 8, time: 60, tol: 2, reward: 40000, guards: 3, cams: 3 },
+};
+const Banks = {
+  cur: null, guards: [], cams: [], camsOff: 0, alert: false,
+  cfg(pl) { return BANK_CFG[pl.name] || BANK_CFG['Банк']; },
+  here() { const pl = me.inside >= 0 ? PLACES[me.inside] : null; return pl && pl.kind === 'bank' ? pl : null; },
+  fusePoint(pl) { return { x: pl.ix - INTERIOR.W / 2 + 1.0, z: pl.iz - INTERIOR.D / 2 + 2.0 }; },
+  atFuse() { const pl = this.here(); if (!pl || clockT < this.camsOff || !this.cams.length) return false; const f = this.fusePoint(pl); return Math.hypot(f.x - me.x, f.z - me.z) < 1.6; },
+  // вошли в банк — расставить охрану и камеры (создаются только для этого банка)
+  enter(pl) {
+    this.leave();
+    this.cur = pl; this.alert = false; this.camsOff = pl.camsOff || 0;   // у каждого банка свой щиток
+    const c = this.cfg(pl), { W, D } = INTERIOR, cx = pl.ix, cz = pl.iz, x0 = cx - W / 2, x1 = cx + W / 2, z0 = cz - D / 2, z1 = cz + D / 2;
+    const routes = [[[cx - 5, cz - 2.2], [cx + 2, cz - 2.2]], [[cx + 5.6, cz + 3.5], [cx + 5.6, cz - 1.5]], [[cx - 4, cz + 4.2], [cx + 2.5, cz + 4.2]]];
+    for (let i = 0; i < c.guards; i++) {
+      const look = Object.assign(randomLook(4000 + i), { top: 'suit_navy', bot: 'trousers_black', shoe: 'formal_black', hat: 'cap_black', acc: '' });
+      const ch = makeCharacter('guard' + i, look);
+      const r = routes[i];
+      scene.add(ch);
+      this.guards.push({ ch, a: r[0], b: r[1], k: Math.random(), dir: 1, x: r[0][0], z: r[0][1], ry: 0, knock: 0, hits: 0, atk: 0, phase: 0 });
+    }
+    const spots = [[x0 + 0.4, z1 - 0.4, Math.PI * 0.75], [x1 - 0.4, z0 + 0.4, -Math.PI * 0.25], [x1 - 0.4, z1 - 0.4, -Math.PI * 0.75]];
+    const coneGeo = new THREE.ConeGeometry(4.2, 10, 12, 1, true); coneGeo.translate(0, -5, 0); coneGeo.rotateX(-Math.PI / 2 + 0.25);
+    for (let i = 0; i < c.cams; i++) {
+      const [x, z, base] = spots[i];
+      const g = new THREE.Group();
+      g.position.set(x, 3.7, z);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.45), makeMat({ color: 0x2b2f36 }));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+      lamp.position.set(0.1, 0.08, 0.2);
+      const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+      g.add(body, lamp, cone);
+      scene.add(g);
+      this.cams.push({ g, cone, lamp, x, z, base, ang: base, broken: false });
+    }
+  },
+  leave() {
+    for (const gd of this.guards) scene.remove(gd.ch);
+    for (const c of this.cams) scene.remove(c.g);
+    this.guards = []; this.cams = []; this.cur = null; this.alert = false;
+  },
+  camsActive() { return clockT >= this.camsOff; },
+  cutPower() {
+    if (this.guards.some((g) => this.guardSees(g))) { this.raise('Охранник заметил тебя у щитка!'); return; }
+    this.camsOff = this.cur.camsOff = clockT + 90; Sound.blip(90, 0.4, 0.3, 'sawtooth');
+    UI.toast('Камеры выключены на 90 секунд', 2.5);
+  },
+  camSees(c) {
+    if (c.broken || !this.camsActive()) return false;
+    const d = Math.hypot(me.x - c.x, me.z - c.z);
+    return d < 10.5 && Math.abs(angleDiff(Math.atan2(me.x - c.x, me.z - c.z), c.ang)) < 0.42;
+  },
+  guardSees(g) {
+    if (g.knock > 0) return false;
+    const d = Math.hypot(me.x - g.x, me.z - g.z);
+    return d < 8 && Math.abs(angleDiff(Math.atan2(me.x - g.x, me.z - g.z), g.ry)) < 0.95;
+  },
+  seen() { return this.cams.some((c) => this.camSees(c)) || this.guards.some((g) => this.guardSees(g)); },
+  // тревога: охрана нападает, едет полиция
+  raise(text) {
+    if (this.alert) return;
+    this.alert = true;
+    UI.toast(text + ' Сработала тревога!', 3);
+    Sound.blip(1250, 0.6, 0.3, 'square');
+    if (Heist.state === 'idle') Heist.alarm('Полиция едет к банку!', this.cur.door);
+    else if (Heist.state === 'cracking') { Heist.alarmed = true; Police.spawnAll(this.cur.door); }
+  },
+  update(dt) {
+    const pl = this.here();
+    if (pl !== this.cur) { if (pl) this.enter(pl); else this.leave(); }
+    if (!this.cur) return;
+    for (const c of this.cams) {
+      c.ang = c.base + Math.sin(clockT * 0.9 + c.x) * 0.75;
+      c.g.rotation.y = c.ang;
+      const on = !c.broken && this.camsActive();
+      c.cone.visible = on; c.lamp.visible = on && Math.sin(clockT * 6) > 0;
+    }
+    for (const g of this.guards) {
+      g.atk -= dt;
+      if (g.knock > 0) {
+        g.knock -= dt;
+        g.ch.position.set(g.x, 0.2, g.z); g.ch.rotation.set(0, g.ry, Math.PI / 2);
+        animateCharacter(g.ch, 0, 0, false, dt);
+        continue;
+      }
+      let moving = false;
+      if (this.alert && !Combat.dead) {            // тревога — бежит к игроку и бьёт
+        const d = Math.hypot(me.x - g.x, me.z - g.z);
+        g.ry = Math.atan2(me.x - g.x, me.z - g.z);
+        if (d > 1.1) { g.x += Math.sin(g.ry) * 3.8 * dt; g.z += Math.cos(g.ry) * 3.8 * dt; pushOutCircle(g, 0.35, undefined, true); moving = true; }
+        else if (g.atk <= 0) { g.atk = 1.1; g.ch.userData.punchT = 0.3; Combat.take(8, null, 'охранник'); }
+      } else {                                      // обход зала туда-обратно
+        g.k += dt * 0.12 * g.dir;
+        if (g.k > 1 || g.k < 0) { g.dir = -g.dir; g.k = clamp(g.k, 0, 1); }
+        const nx = g.a[0] + (g.b[0] - g.a[0]) * g.k, nz = g.a[1] + (g.b[1] - g.a[1]) * g.k;
+        g.ry = Math.atan2(nx - g.x, nz - g.z) || g.ry; g.x = nx; g.z = nz; moving = true;
+      }
+      g.phase += dt * (moving ? (this.alert ? 9 : 4) : 0);
+      g.ch.position.set(g.x, 0, g.z); g.ch.rotation.set(0, g.ry, 0);
+      animateCharacter(g.ch, g.phase, moving ? (this.alert ? 1.6 : 0.4) : 0, false, dt);
+    }
+  },
+  // разведка: что известно о банке (панель сверху, пока ты внутри и всё спокойно)
+  scout() {
+    const pl = this.here(); if (!pl) return '';
+    const c = this.cfg(pl), up = this.guards.filter((g) => g.knock <= 0).length, cams = this.cams.filter((x) => !x.broken).length;
+    return 'РАЗВЕДКА «' + pl.name + '» ' + '★'.repeat(c.stars) + ' · охрана ' + up + ' · камеры ' + (this.camsActive() ? cams : 'выкл') +
+      ' (щиток слева у входа) · сейф: ' + c.digits + ' цифр, ' + c.tries + ' попыток, ' + c.time + ' с · добыча ≈ $' + fmt(c.reward) +
+      ' · отход: машина у входа, уезжай дальше 150 м или прячься в доме';
+  },
+};
+// охрана и камеры — тоже цели
+addHittable({
+  list(out) {
+    for (const g of Banks.guards) if (g.knock <= 0) out.push({ x: g.x, z: g.z, r: 0.45, kind: 'guard', obj: g });
+    for (const c of Banks.cams) if (!c.broken) out.push({ x: c.x, z: c.z, r: 0.6, kind: 'cam', obj: c });
+  },
+  hit(t) {
+    const o = t.obj;
+    if (t.kind === 'cam') { o.broken = true; Sound.blip(900, 0.15, 0.2, 'square'); UI.toast('Камера разбита', 1.5); return; }
+    o.hits++; o.knock = o.hits >= 3 ? 60 : 4;
+    if (o.hits >= 3) UI.toast('Охранник вырублен', 1.5);
+    if (!Banks.alert && Math.random() < 0.5) Banks.raise('Охранник успел нажать тревожную кнопку!');
+  },
+});
+
+// ---------- Сейф: мини-игра «угадай код» ----------
+// Код из разных цифр. После попытки: ● — цифра верная и на своём месте,
+// ○ — такая цифра есть, но в другом месте. Попытки и время ограничены,
+// ошибки поднимают тревогу (у сложных сейфов терпения меньше).
+const Safe = {
+  pl: null, code: [], cur: [], hist: [], tries: 0, wrong: 0, until: 0, timer: null,
+  open(pl) {
+    const c = Banks.cfg(pl);
+    this.pl = pl; this.cfg = c; this.cur = []; this.hist = []; this.tries = c.tries; this.wrong = 0;
+    const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+    this.code = digits.slice(0, c.digits);
+    this.until = performance.now() + c.time * 1000;
+    Heist.state = 'cracking'; Heist.alarmed = false; Heist.loot = 0;
+    Heist.hide = Heist.far = Heist.catchT = Heist.siege = Heist.coinT = 0;
+    if (Banks.seen()) Banks.raise('Тебя заметили у сейфа!');
+    setPaused(true);
+    $('safe').classList.remove('hidden');
+    this.render();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 250);
+  },
+  tick() {
+    const left = (this.until - performance.now()) / 1000;
+    $('safe-time').textContent = Math.max(0, Math.ceil(left)) + ' с';
+    if (left <= 0) this.fail('Время вышло!');
+  },
+  press(d) {
+    if (d === 'del') this.cur.pop();
+    else if (d === 'ok') return this.check();
+    else if (this.cur.length < this.code.length && !this.cur.includes(d)) this.cur.push(d);
+    Sound.blip(700 + (d === 'del' ? 0 : d * 30), 0.04, 0.1, 'sine');
+    this.render();
+  },
+  check() {
+    if (this.cur.length !== this.code.length) return;
+    let exact = 0, near = 0;
+    this.cur.forEach((d, i) => { if (this.code[i] === d) exact++; else if (this.code.includes(d)) near++; });
+    this.hist.unshift({ g: this.cur.join(''), exact, near });
+    this.tries--; this.cur = [];
+    if (exact === this.code.length) return this.success();
+    this.wrong++;
+    Sound.blip(220, 0.15, 0.2, 'square');
+    if (this.wrong >= this.cfg.tol && !Banks.alert) Banks.raise('Слишком много ошибок —');
+    if (this.tries <= 0) return this.fail('Попытки кончились!');
+    this.render();
+  },
+  close() { clearInterval(this.timer); $('safe').classList.add('hidden'); if ($('pause').classList.contains('hidden')) setPaused(false); },
+  success() {
+    this.close();
+    const pl = this.pl, clean = !Banks.alert && !Heist.alarmed;
+    Heist.loot = Math.round(this.cfg.reward * (0.9 + Math.random() * 0.2) * (clean ? 1.25 : 1) + this.tries * 300);
+    pl.emptyUntil = clockT + CONFIG.HEIST.COOLDOWN;
+    Sound.win();
+    if (clean) { Heist.state = 'quiet'; Heist.quietT = 25; UI.toast('Сейф открыт! $' + fmt(Heist.loot) + ' в сумке. Тихо уходи — пропажу заметят через 25 с', 4); }
+    else { Heist.state = 'wanted'; if (!Police.list.some((p) => p.active)) Police.spawnAll(pl.door); UI.toast('Сейф открыт! $' + fmt(Heist.loot) + '. Полиция едет — беги!', 4); }
+  },
+  fail(text) {
+    this.close();
+    this.pl.emptyUntil = clockT + 120;                  // сейф заблокирован
+    Heist.state = 'idle';
+    if (!Banks.alert) Banks.raise(text);
+    else { Heist.state = 'wanted'; Heist.loot = 0; UI.toast(text + ' Сейф заблокирован. Уходи!', 3); }
+  },
+  render() {
+    const c = this.cfg;
+    $('safe-title').textContent = 'Сейф «' + this.pl.name + '» ' + '★'.repeat(c.stars);
+    $('safe-info').textContent = 'Попыток: ' + this.tries + ' · ошибок до тревоги: ' + Math.max(0, c.tol - this.wrong) + (Banks.alert ? ' · ТРЕВОГА!' : '');
+    let slots = '';
+    for (let i = 0; i < this.code.length; i++) slots += '<span class="safe-slot">' + (this.cur[i] ?? '·') + '</span>';
+    $('safe-slots').innerHTML = slots;
+    $('safe-hist').innerHTML = this.hist.map((h) => '<div><b>' + h.g + '</b> <span class="ok">' + '●'.repeat(h.exact) + '</span><span class="near">' + '○'.repeat(h.near) + '</span>' + (h.exact + h.near === 0 ? ' <small>мимо</small>' : '') + '</div>').join('');
+    let keys = '';
+    for (const d of [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'ok']) keys += '<button class="safe-key' + (this.cur.includes(d) ? ' used' : '') + '" data-k="' + d + '">' + (d === 'del' ? '⌫' : d === 'ok' ? 'ОК' : d) + '</button>';
+    $('safe-keys').innerHTML = keys;
   },
 };
 
@@ -6215,8 +6448,9 @@ const UI = {
     let extra = '', extraText = '';
     if (canRefuel()) { extra = 'ЗАПРАВИТЬ'; extraText = '<kbd>F</kbd>заправить'; }
     else if (inCar && nearGasStation(cars[me.car]) && cars[me.car].fuel < 99.5) extraText = 'Остановись, чтобы заправиться';
-    else if (Heist.canRob()) { extra = 'ОГРАБИТЬ'; extraText = '<kbd>F</kbd>ограбить банк'; }
-    else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст. Деньги появятся через ' + Math.ceil(Heist.emptyUntil - clockT) + ' с';
+    else if (Heist.canRob()) { extra = 'ВЗЛОМ'; extraText = '<kbd>F</kbd>взломать сейф' + (Banks.seen() ? ' (тебя видят!)' : ''); }
+    else if (Banks.atFuse()) { extra = 'ЩИТОК'; extraText = '<kbd>F</kbd>выключить камеры'; }
+    else if (Heist.nearVault() && Heist.vaultEmpty()) extraText = 'Сейф пуст или заблокирован. Деньги появятся через ' + Math.ceil((Banks.here().emptyUntil || 0) - clockT) + ' с';
     else if (Arsenal.atCounter()) { extra = 'ОРУЖИЕ'; extraText = '<kbd>F</kbd>купить оружие'; }
     else if (Bldg.canTalk()) { extra = 'ПОГОВОРИТЬ'; extraText = '<kbd>F</kbd>поговорить с администратором'; }
     else if (Interact.get()) { const ia = Interact.get(); extra = ia.btn; extraText = '<kbd>F</kbd>' + ia.text; }
@@ -6246,7 +6480,7 @@ const UI = {
     const placeBox = $('place');
     if (me.inside >= 0) {
       const pl = PLACES[me.inside];
-      placeBox.textContent = pl.kind === 'bank' ? 'Банк' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
+      placeBox.textContent = pl.kind === 'bank' ? 'Банк «' + pl.name + '»' : pl.kind === 'home' ? 'Здание «' + pl.name + '»'
         : pl.kind === 'house' ? 'Дом: ' + pl.name : pl.kind === 'guns' ? 'Оружейный магазин' : pl.kind === 'clothes' ? 'Магазин одежды' : pl.kind === 'cars' ? 'Автосалон' : pl.kind === 'school' ? 'Школа'
         : pl.kind === 'bld' ? (IS_TOUCH ? pl.name.replace(/^[^«]*/, '') + ' · эт. ' + (Bldg.floor + 1) + '/' + (Bldg.cur ? Bldg.cur.floors : 1)   // на телефоне — коротко
           : pl.name + ' · этаж ' + (Bldg.floor + 1) + ' из ' + (Bldg.cur ? Bldg.cur.floors : 1)) : 'Магазин «' + pl.name + '»';
@@ -6724,6 +6958,9 @@ function setupNavUI() {
     if (b.dataset.cbuy) Garage.buy(b.dataset.cbuy);
     else if (b.dataset.csel) Garage.select(b.dataset.csel);
   });
+  // сейф
+  $('safe-keys').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; Safe.press(k === 'del' || k === 'ok' ? k : +k); });
+  $('safe-quit').addEventListener('click', () => Safe.fail('Ты бросил взлом.'));
   // лифт и разговор
   $('lift-close').addEventListener('click', () => Bldg.closeLift());
   $('lift-floors').addEventListener('click', (e) => { const b = e.target.closest('[data-floor]'); if (b && !b.disabled) Bldg.goFloor(+b.dataset.floor); });
@@ -6748,6 +6985,12 @@ function setupNavUI() {
   // клавиши: M — карта, P или Esc — пауза
   document.addEventListener('keydown', (e) => {
     if (!game.started || e.target.tagName === 'INPUT' || e.repeat) return;
+    // сейф: цифры, Backspace, Enter
+    if (!$('safe').classList.contains('hidden')) {
+      const sm = /^(Digit|Numpad)(\d)$/.exec(e.code);
+      if (sm) Safe.press(+sm[2]); else if (e.code === 'Backspace') Safe.press('del'); else if (e.code === 'Enter') Safe.press('ok');
+      return;
+    }
     // лифт: цифры — этаж (0 — десятый), Esc — закрыть; разговор: Esc — закрыть
     if (!$('lift').classList.contains('hidden')) {
       const dm = /^Digit(\d)$/.exec(e.code);
@@ -7326,7 +7569,7 @@ const Sound = {
     this.sirenGain.gain.setTargetAtTime(vol, t, 0.2);
     this.siren.frequency.setTargetAtTime(Math.sin(clockT * 6) > 0 ? 920 : 640, t, 0.05);
     // сигнализация в банке во время ограбления
-    if (Heist.state === 'robbing') {
+    if (Banks.alert && Banks.here()) {             // сирена тревоги в банке
       this.alarmT -= dt;
       if (this.alarmT <= 0) { this.alarmT = 0.35; this.blip(1250, 0.15, 0.18, 'square'); }
     }
@@ -7707,6 +7950,7 @@ function loop() {
     Heist.update(dt);
     Police.update(dt);
     RemotePolice.update(dt);
+    Banks.update(dt);                  // охрана и камеры банка, в котором ты
     // оружие: стрельба, трассеры, эффекты; супергерой: удар и волны
     Weapons.update(dt, ctl);
     Hero.update(dt);
