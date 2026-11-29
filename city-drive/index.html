@@ -177,6 +177,10 @@
   #en-bar { height: 100%; width: 100%; background: #7fd0ff; }
   #wardrobe, #carshop { background: linear-gradient(90deg, rgba(8,10,14,0.92) 0%, rgba(8,10,14,0.85) 55%, rgba(8,10,14,0) 100%); }
   #wardrobe .card, #carshop .card { margin: auto auto auto 0; max-width: 470px; text-align: left; }
+  .cs-cls { font-size: 12px; letter-spacing: 2px; color: var(--muted); margin: 8px 0 4px; }
+  .cs-paint { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+  .cs-sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); cursor: pointer; }
+  .cs-sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   #wr-money, #cs-money { color: var(--ok); font-weight: 900; margin-bottom: 6px; }
   #wr-note, #cs-note { min-height: 16px; font-size: 13px; color: #ffd36b; margin: 4px 0; }
   #wr-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
@@ -1464,7 +1468,7 @@ const MODEL_SIZE = {
   building_g: [0.97, 1.693, 0.922], building_h: [0.884, 1.293, 1.008],
   skyscraper_a: [1.36, 2.88, 1.36], skyscraper_b: [1.36, 4.48, 1.36], skyscraper_c: [1.28, 4.08, 1.388],
 };
-const CAR_MODELS = ['sedan', 'suv', 'hatchback_sports', 'van', 'sedan_sports', 'suv_luxury', 'truck', 'delivery_van'];
+const CAR_MODELS = ['sedan', 'suv', 'hatchback_sports', 'van', 'sedan_sports', 'suv_luxury', 'truck', 'delivery_van', 'p_gt', 'p_muscle', 'p_offroad'];
 let FRAME_DT = 1 / 60;      // длительность кадра (нужна анимациям)
 
 const Assets = {
@@ -1617,8 +1621,14 @@ function carTemplate(name) {
   const root = Assets.models[name].scene;
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
-  const s = Math.min(4.3 / size.z, 2.15 / size.x);           // под размер физики машины (~4.3 × 2 м)
-  const S = new THREE.Matrix4().makeScale(s, s, s);
+  // реальные размеры относительно человека (1,8 м): легковая ~4,5 × 1,85 × 1,45 м, колёса ~0,65 м;
+  // у моделей Kenney «игрушечные» пропорции, поэтому масштаб по осям разный
+  const big = /suv|truck/.test(name), tall = /van|ambulance/.test(name);
+  const target = tall ? [2.0, 2.25, 5.0] : big ? [1.95, 1.75, 4.7] : [1.85, 1.45, 4.55];
+  const sx = target[0] / size.x, sy = target[1] / size.y, sz = target[2] / size.z;
+  const S = new THREE.Matrix4().makeScale(sx, sy, sz);
+  const SW = new THREE.Matrix4().makeScale(sx, sy, sy);        // колёса — круглые (одинаково по высоте и длине)
+  const s = sy;
   const bodyGeos = [], all = [], wheels = [];
   let material = null;
   root.traverse((o) => {
@@ -1629,8 +1639,11 @@ function carTemplate(name) {
     const wm = /^wheel-(front|back)-(left|right)$/.exec(o.name);
     if (wm) {
       g.computeBoundingBox();
-      const center = g.boundingBox.getCenter(new THREE.Vector3());
-      g.translate(-center.x, -center.y, -center.z);           // колесо крутится вокруг своего центра
+      const center = g.boundingBox.getCenter(new THREE.Vector3());    // где колесо (в масштабе кузова)
+      g.copy(bakeMeshGeometry(o, new THREE.Matrix4().multiplyMatrices(SW, o.matrixWorld)));   // а форма — круглая
+      g.computeBoundingBox();
+      const c2 = g.boundingBox.getCenter(new THREE.Vector3());
+      g.translate(-c2.x, -c2.y, -c2.z);           // колесо крутится вокруг своего центра
       wheels.push({ geometry: g, center, front: wm[1] === 'front' });
     } else bodyGeos.push(g);
   });
@@ -1644,6 +1657,7 @@ function carTemplate(name) {
 }
 
 function makeCarMesh(color, taxi, police, modelName) {
+  if (modelName && PROC_CARS[modelName] && !police) return makeProcCar(modelName, color);   // оригинальные спорткары
   const name = police ? 'police_car' : taxi ? 'taxi' : (modelName || 'sedan');
   if (!Assets.has(name)) return makeBoxCar(color, taxi, police);   // запасной вариант — модель из коробок
   const tpl = carTemplate(name);
@@ -1681,6 +1695,79 @@ function updateCarLODs(cx, cz) {
     u.full.visible = d2 < n2;
     u.low.visible = d2 >= n2 && d2 < f2;
   }
+}
+
+// ---------- Оригинальные спорткары, суперкары и внедорожник (без брендов) ----------
+// Кузов — выдавленный боковой профиль с фаской (плавные формы), стёкла, фары,
+// спойлер, широкие колёса с дисками. Всё из простых геометрий, лёгкое для телефона.
+// Профиль: точки [z (вперёд), y (вверх)], длина и ширина в метрах.
+const PROC_CARS = {
+  p_gt:      { name: 'Комета GT', w: 1.9, r: 0.34, prof: [[-2.25, 0.32], [-2.25, 0.8], [-1.7, 0.92], [-0.85, 1.25], [0.25, 1.26], [1.05, 0.9], [2.2, 0.72], [2.25, 0.4]], glass: [[-0.8, 0.98], [-0.62, 1.2], [0.22, 1.21], [0.98, 0.9]], wing: 'lip' },
+  p_super:   { name: 'Вихрь S', w: 2.0, r: 0.35, prof: [[-2.3, 0.3], [-2.3, 0.85], [-1.4, 0.98], [-0.55, 1.14], [0.1, 1.14], [1.2, 0.74], [2.3, 0.52], [2.32, 0.3]], glass: [[-0.6, 0.98], [-0.45, 1.1], [0.08, 1.1], [1.0, 0.76]], wing: 'wing' },
+  p_hyper:   { name: 'Молния R', w: 2.05, r: 0.36, prof: [[-2.35, 0.28], [-2.35, 0.8], [-1.2, 0.9], [-0.4, 1.06], [0.15, 1.05], [1.3, 0.64], [2.35, 0.42], [2.38, 0.28]], glass: [[-0.42, 0.92], [-0.3, 1.02], [0.12, 1.02], [1.1, 0.68]], wing: 'wing', neon: 0x00e5ff },
+  p_muscle:  { name: 'Бизон V8', w: 1.95, r: 0.36, prof: [[-2.4, 0.36], [-2.4, 0.88], [-1.55, 0.97], [-1.1, 1.3], [0.25, 1.32], [0.75, 0.99], [2.38, 0.93], [2.42, 0.42]], glass: [[-1.05, 1.0], [-0.95, 1.26], [0.2, 1.27], [0.7, 1.0]], wing: 'lip', stripes: true },
+  p_offroad: { name: 'Буран 4x4', w: 2.0, r: 0.44, prof: [[-2.25, 0.6], [-2.25, 1.55], [-1.95, 1.9], [0.55, 1.9], [1.15, 1.3], [2.25, 1.2], [2.3, 0.6]], glass: [[-1.85, 1.35], [-1.75, 1.82], [0.5, 1.83], [1.05, 1.35]], wing: 'rack' },
+};
+const CAR_NAMES = MODELS.cars.concat(Object.keys(PROC_CARS));   // номер модели для сети: GLB-модели + свои
+const CAR_PAINTS = ['#c0392b', '#f1c40f', '#2e86de', '#1f1f1f', '#ecf0f1', '#27ae60', '#e67e22', '#8e44ad', '#00c2c7', '#ff4fa3'];
+const procMats = {};
+function procMat(key, p) { return procMats[key] || (procMats[key] = makeMat(p)); }
+function makeProcCar(name, color) {
+  const d = PROC_CARS[name], W = d.w, R = d.r;
+  const extrude = (pts, depth, bevel) => {
+    const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, steps: 1 });
+    g.rotateY(-Math.PI / 2); g.translate((depth - bevel * 2) / 2, 0, 0);   // профиль → вдоль машины, ширина — по X
+    return g;
+  };
+  const paint = procMat('p' + color, { color, roughness: 0.28, metalness: 0.55 });
+  const glassM = procMat('glass', { color: 0x16202a, roughness: 0.06, metalness: 0.9 });
+  const trim = procMat('trim', { color: 0x15171a, roughness: 0.6 });
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  const full = new THREE.Group();
+  const body = new THREE.Mesh(extrude(d.prof, W, 0.07), paint); body.castShadow = true;
+  // стёкла: тот же профиль окна, чуть шире и выше кузова — видны по бокам и спереди
+  const gz = d.glass.map(([z, y]) => [z * 1.03, y + 0.02]);
+  const glass = new THREE.Mesh(extrude(gz, W + 0.2, 0.02), glassM);          // шире кузова с фаской — видно по бокам
+  full.add(body, glass);
+  const box = (w, h, l, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); full.add(o); return o; };
+  const zF = d.prof.reduce((a, p) => Math.max(a, p[0]), -9), zB = d.prof.reduce((a, p) => Math.min(a, p[0]), 9);
+  const noseY = d.prof[d.prof.length - 2][1], tailY = d.prof[1][1];
+  // фары и задние огни (светятся), решётка, пороги
+  for (const sx of [-1, 1]) {
+    box(0.42, 0.09, 0.06, sx * (W / 2 - 0.36), noseY - 0.12, zF + 0.02, glowMat(0xf4f8ff));
+    box(0.5, 0.08, 0.06, sx * (W / 2 - 0.34), tailY - 0.12, zB - 0.02, glowMat(0xff2030));
+  }
+  box(W - 0.5, 0.12, 0.05, 0, 0.42, zF + 0.03, trim);
+  box(W + 0.02, 0.1, (zF - zB) * 0.55, 0, 0.32, (zF + zB) / 2, trim);
+  if (d.neon) for (const sx of [-1, 1]) box(0.02, 0.03, (zF - zB) * 0.7, sx * (W / 2 + 0.02), 0.36, 0, glowMat(d.neon));   // неоновая полоса
+  if (d.stripes) for (const sx of [-1, 1]) box(0.16, 0.02, 1.6, sx * 0.2, 0.95, 1.55, procMat('stripe', { color: 0xf4f4f4 }));
+  if (d.wing === 'wing') {                              // большое антикрыло на стойках
+    box(W - 0.15, 0.05, 0.38, 0, tailY + 0.36, zB + 0.3, paint);
+    for (const sx of [-1, 1]) box(0.06, 0.34, 0.12, sx * 0.55, tailY + 0.18, zB + 0.32, trim);
+  } else if (d.wing === 'lip') box(W - 0.3, 0.05, 0.18, 0, tailY + 0.04, zB + 0.15, paint);
+  else if (d.wing === 'rack') {                         // багажник на крыше и запаска
+    box(W - 0.4, 0.06, 2.0, 0, 1.97, -0.7, trim);
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.26, 14), trim); sp.rotation.x = Math.PI / 2; sp.position.set(0, 1.0, zB - 0.15); full.add(sp);
+  }
+  // колёса: широкие шины и светлые диски
+  const tireG = new THREE.CylinderGeometry(R, R, 0.3, 16); tireG.rotateZ(Math.PI / 2);
+  const rimG = new THREE.CylinderGeometry(R * 0.62, R * 0.62, 0.31, 10); rimG.rotateZ(Math.PI / 2);
+  const tireM = procMat('tire', { color: 0x111214, roughness: 0.9 }), rimM = procMat('rim', { color: 0xc8ccd2, roughness: 0.25, metalness: 0.85 });
+  const wheels = [], steerPivots = [], wz = Math.min(zF - 0.8, 1.45);
+  for (const [sx, sz, front] of [[-1, wz, true], [1, wz, true], [-1, zB + 0.8, false], [1, zB + 0.8, false]]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * (W / 2 - 0.1), R, sz);
+    const wm = new THREE.Mesh(tireG, tireM); wm.add(new THREE.Mesh(rimG, rimM)); wm.castShadow = true;
+    pivot.add(wm); full.add(pivot); wheels.push(wm); if (front) steerPivots.push(pivot);
+  }
+  const low = new THREE.Group();
+  low.add(new THREE.Mesh(body.geometry, paint), new THREE.Mesh(glass.geometry, glassM));
+  low.visible = false;
+  g.add(full, low);
+  const top = d.prof.reduce((a, p) => Math.max(a, p[1]), 0);
+  g.userData = { wheels, steerPivots, full, low, roofY: top, lod: true };
+  CAR_VISUALS.push(g);
+  return g;
 }
 
 // ---------- Люди: процедурная модель с нормальными пропорциями ----------
@@ -2853,7 +2940,7 @@ function buildInteriors(scene) {
         wallBox(x0 + 0.1, z1 - 2, x0 + 1.8, z1 - 1.9, 2.4, C('#7a4fb3'));   // примерочная
       } else if (pl.kind === 'cars') {
         // шоурум: три машины на подиумах
-        const models = ['sedan_sports', 'suv_luxury', 'hatchback_sports'];
+        const models = ['p_gt', 'p_hyper', 'p_super'];
         [-5, 0, 5].forEach((dx, i) => {
           wallBox(cx + dx - 1.6, cz - 3.3, cx + dx + 1.6, cz + 1.3, 0.25, C(i === 1 ? '#c9a227' : '#d0d4d8'));
           const car = makeCarMesh(CAR_COLORS[i * 3], false, false, models[i]);
@@ -3708,7 +3795,7 @@ function pushOutCircle(p, r, minH, free) {
 // Два круга машины (перед и зад) в мировых координатах
 function carCircles(c) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
-  return [{ x: c.x + fx * 1.15, z: c.z + fz * 1.15 }, { x: c.x - fx * 1.15, z: c.z - fz * 1.15 }];
+  return [{ x: c.x + fx * 1.35, z: c.z + fz * 1.35 }, { x: c.x - fx * 1.35, z: c.z - fz * 1.35 }];   // машина ~4,5 м
 }
 // Отталкиваем круг p (радиус r) от всех машин (и ботов), кроме skip
 function pushFromCars(p, r, skip) {
@@ -4320,7 +4407,7 @@ function createCars() {
   CAR_SPAWNS.forEach((s, id) => {
     const mesh = makeCarMesh(CAR_COLORS[id % CAR_COLORS.length], false, false, CAR_MODELS[id % CAR_MODELS.length]);
     scene.add(mesh);
-    cars.push({ id, mesh, x: s.x, z: s.z, h: s.h, y: 0, speed: 0, steer: 0, wheelRot: 0, driver: null, tx: s.x, tz: s.z, th: s.h, tspeed: 0, tsteer: 0, fuel: 45 + ((id * 37) % 55) });
+    cars.push({ id, model: CAR_MODELS[id % CAR_MODELS.length], mesh, x: s.x, z: s.z, h: s.h, y: 0, speed: 0, steer: 0, wheelRot: 0, driver: null, tx: s.x, tz: s.z, th: s.h, tspeed: 0, tsteer: 0, fuel: 45 + ((id * 37) % 55) });
   });
 }
 
@@ -4582,8 +4669,8 @@ function updateWalking(dt, ctl) {
 function updateCarPhysics(c, ctl, dt) {
   // мод «Турбо-машина»: выше предел скорости и сильнее разгон (только для своей машины)
   // и своя купленная машина: у каждой модели свой предел скорости (автосалон, раздел 14в)
-  const sm = Garage.speedMul(c);
-  const C = Mods.on('turbo') || sm !== 1 ? Object.assign({}, CONFIG.CAR, { maxSpeed: CONFIG.CAR.maxSpeed * Mods.carMul() * sm, accel: CONFIG.CAR.accel * Mods.carAccel() * Math.max(1, sm) }) : CONFIG.CAR;
+  const st = Garage.stats(c);
+  const C = Object.assign({}, CONFIG.CAR, { maxSpeed: CONFIG.CAR.maxSpeed * Mods.carMul() * st.spd, accel: CONFIG.CAR.accel * Mods.carAccel() * st.acc, brake: CONFIG.CAR.brake * (0.9 + 0.2 * st.acc) });
   let t = ctl.throttle;
   // без бензина работает только тормоз
   if (c.fuel <= 0 && !(t < -0.05 && c.speed > 0.5) && !(t > 0.05 && c.speed < -0.5)) t = 0;
@@ -4608,10 +4695,22 @@ function updateCarPhysics(c, ctl, dt) {
 
   const steerLimit = C.maxSteer * (1 - 0.55 * Math.min(1, Math.abs(c.speed) / C.maxSpeed)) * (ctl.handbrake ? 1.5 : 1);
   c.steer += (-ctl.steer * steerLimit - c.steer) * Math.min(1, dt * 8);
-  c.h += (c.speed / C.wheelBase) * Math.tan(c.steer) * dt;
+  // поворот ограничен сцеплением шин: на большой скорости руль поворачивает плавнее (с ручником — резче, в занос)
+  const yawMax = 22 * st.grip * (ctl.handbrake ? 2 : 1) / Math.max(6, Math.abs(c.speed));
+  c.h += clamp((c.speed / C.wheelBase) * Math.tan(c.steer), -yawMax, yawMax) * dt;
 
-  c.x += Math.sin(c.h) * c.speed * dt;
-  c.z += Math.cos(c.h) * c.speed * dt;
+  // занос: направление движения догоняет курс машины. Чем меньше сцепление, выше
+  // скорость и резче руль (и с ручником) — тем дольше машину «несёт» боком
+  if (c.mh === undefined) c.mh = c.h;
+  const v01 = Math.min(1, Math.abs(c.speed) / 40);
+  const grip = st.grip * (ctl.handbrake ? 0.25 : 1) * (1.6 - v01);
+  c.mh = lerpAngle(c.mh, c.h, Math.min(1, dt * 9 * grip * st.grip));   // низкое сцепление — сильнее заносит
+  const sl = angleDiff(c.h, c.mh);
+  if (Math.abs(sl) > 1.1) c.mh = c.h - Math.sign(sl) * 1.1;          // не крутимся волчком
+  c.slip = Math.abs(angleDiff(c.h, c.mh));
+  if (c.slip > 0.05) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), c.slip * 5 * dt);   // боком — теряем скорость
+  c.x += Math.sin(c.mh) * c.speed * dt;
+  c.z += Math.cos(c.mh) * c.speed * dt;
 
   let hit = false;
   for (const k of carCircles(c)) {
@@ -5973,7 +6072,7 @@ const Net = {
       }
       case 'call': {                    // игрок вызвал свою машину (автосалон)
         const c = cars[d.car];
-        if (c && c.driver === null && isFinite(d.x) && isFinite(d.z)) Garage.place(c, +d.x, +d.z, +d.h || 0, d.mdl | 0, id);
+        if (c && (c.driver === null || c.driver === id) && isFinite(d.x) && isFinite(d.z)) Garage.place(c, +d.x, +d.z, +d.h || 0, d.mdl | 0, id, d.col === undefined ? -1 : d.col | 0);
         break;
       }
       case 'enter':
@@ -6086,7 +6185,7 @@ const Net = {
   },
   carsSnapshot() {
     const r2 = (v) => Math.round(v * 100) / 100;
-    return cars.map((c) => [r2(c.tx), r2(c.tz), Math.round(c.th * 1000) / 1000, r2(c.tspeed), Math.round(c.tsteer * 100) / 100, c.driver, Math.round(c.fuel * 10) / 10, c.mdl === undefined ? -1 : c.mdl, c.owner || null]);
+    return cars.map((c) => [r2(c.tx), r2(c.tz), Math.round(c.th * 1000) / 1000, r2(c.tspeed), Math.round(c.tsteer * 100) / 100, c.driver, Math.round(c.fuel * 10) / 10, c.mdl === undefined ? -1 : c.mdl, c.owner || null, c.col ?? -1]);
   },
   applyPlayers(list) {
     const seen = new Set();
@@ -6100,10 +6199,10 @@ const Net = {
     for (const id of [...players.keys()]) if (!seen.has(id)) removeRemotePlayer(id);
   },
   applyCars(list, snap) {
-    list.forEach(([x, z, h, speed, steer, driver, fuel, mdl, owner], i) => {
+    list.forEach(([x, z, h, speed, steer, driver, fuel, mdl, owner, col], i) => {
       const c = cars[i];
       if (!c) return;
-      if (mdl !== undefined && mdl >= 0) setCarModel(c, mdl);        // купленная модель (автосалон)
+      if (mdl !== undefined && mdl >= 0) setCarModel(c, mdl, col);   // купленная модель и цвет (автосалон)
       if (owner !== undefined) c.owner = owner;
       if (me.car === i && driver === me.id) return;
       if (me.car === i && driver !== me.id && driver !== null) {
@@ -7014,7 +7113,8 @@ function setupNavUI() {
   $('carshop').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
-    if (b.dataset.cbuy) Garage.buy(b.dataset.cbuy);
+    if (b.dataset.cpaint) Garage.setPaint(b.dataset.cpaint, +b.dataset.ci);
+    else if (b.dataset.cbuy) Garage.buy(b.dataset.cbuy);
     else if (b.dataset.csel) Garage.select(b.dataset.csel);
   });
   // сейф
@@ -7234,35 +7334,46 @@ const Wardrobe = {
 // ---------- Автосалон и своя машина ----------
 // Купленная машина «вызывается» к игроку: берётся свободная машина города,
 // получает модель и характеристики покупки. В сети модель и хозяина видят все.
+// класс, цена и характеристики: spd — предел скорости, acc — разгон, grip — сцепление (меньше — больше занос)
+const CAR_CLASSES = { normal: 'Обычные', sport: 'Спорт', super: 'Суперкары', offroad: 'Внедорожники', service: 'Служебные' };
 const CAR_SHOP = [
-  { m: 'sedan', name: 'Седан', price: 3000, spd: 1.0 },
-  { m: 'taxi', name: 'Такси', price: 4000, spd: 1.0 },
-  { m: 'van', name: 'Фургон', price: 5000, spd: 0.9 },
-  { m: 'truck', name: 'Пикап', price: 6500, spd: 0.95 },
-  { m: 'hatchback_sports', name: 'Хэтчбек GT', price: 8000, spd: 1.15 },
-  { m: 'suv', name: 'Внедорожник', price: 9000, spd: 1.05 },
-  { m: 'sedan_sports', name: 'Спорткар', price: 16000, spd: 1.35 },
-  { m: 'suv_luxury', name: 'Люкс-внедорожник', price: 22000, spd: 1.25 },
-  { m: 'ambulance', name: 'Скорая (списанная)', price: 25000, spd: 1.1 },
-  { m: 'police_car', name: 'Полицейская (списанная)', price: 35000, spd: 1.3 },
+  { m: 'sedan', name: 'Седан', cls: 'normal', price: 3000, spd: 1.0, acc: 1, grip: 1 },
+  { m: 'taxi', name: 'Такси', cls: 'normal', price: 4000, spd: 1.0, acc: 1, grip: 1 },
+  { m: 'van', name: 'Фургон', cls: 'normal', price: 5000, spd: 0.85, acc: 0.8, grip: 0.95 },
+  { m: 'truck', name: 'Пикап', cls: 'normal', price: 6500, spd: 0.95, acc: 0.95, grip: 1 },
+  { m: 'hatchback_sports', name: 'Хэтчбек GT', cls: 'sport', price: 8000, spd: 1.15, acc: 1.25, grip: 0.95 },
+  { m: 'sedan_sports', name: 'Седан-спорт', cls: 'sport', price: 14000, spd: 1.3, acc: 1.4, grip: 0.85 },
+  { m: 'p_muscle', name: 'Бизон V8', cls: 'sport', price: 16000, spd: 1.4, acc: 1.8, grip: 0.6, paint: true },
+  { m: 'p_gt', name: 'Комета GT', cls: 'sport', price: 18000, spd: 1.45, acc: 1.6, grip: 0.8, paint: true },
+  { m: 'p_super', name: 'Вихрь S', cls: 'super', price: 45000, spd: 1.85, acc: 2.3, grip: 0.7, paint: true },
+  { m: 'p_hyper', name: 'Молния R', cls: 'super', price: 90000, spd: 2.1, acc: 2.8, grip: 0.62, paint: true },
+  { m: 'suv', name: 'Внедорожник', cls: 'offroad', price: 9000, spd: 1.05, acc: 1, grip: 1.05 },
+  { m: 'suv_luxury', name: 'Люкс-внедорожник', cls: 'offroad', price: 22000, spd: 1.2, acc: 1.2, grip: 1.0 },
+  { m: 'p_offroad', name: 'Буран 4x4', cls: 'offroad', price: 26000, spd: 1.15, acc: 1.3, grip: 1.1, paint: true },
+  { m: 'ambulance', name: 'Скорая (списанная)', cls: 'service', price: 25000, spd: 1.1, acc: 1.1, grip: 0.95 },
+  { m: 'police_car', name: 'Полицейская (списанная)', cls: 'service', price: 35000, spd: 1.3, acc: 1.4, grip: 0.95 },
 ];
-// сменить модель машины города (и запомнить её номер — он уходит в сеть)
-function setCarModel(c, idx) {
-  if (idx === undefined || idx === null || idx < 0 || c.mdl === idx || !MODELS.cars[idx]) return;
+// сменить модель (и цвет) машины города — номер модели и цвета уходят в сеть
+function setCarModel(c, idx, col) {
+  if (idx === undefined || idx === null || idx < 0 || !CAR_NAMES[idx]) return;
+  col = col === undefined || col === null ? (c.col ?? -1) : col;
+  if (c.mdl === idx && (c.col ?? -1) === col) return;
   scene.remove(c.mesh);
   const i = CAR_VISUALS.indexOf(c.mesh);
   if (i >= 0) CAR_VISUALS.splice(i, 1);
-  c.mesh = makeCarMesh(CAR_COLORS[c.id % CAR_COLORS.length], false, false, MODELS.cars[idx]);
+  c.mesh = makeCarMesh(col >= 0 ? CAR_PAINTS[col] : CAR_COLORS[c.id % CAR_COLORS.length], false, false, CAR_NAMES[idx]);
   scene.add(c.mesh);
-  c.mdl = idx;
+  c.mdl = idx; c.col = col; c.model = CAR_NAMES[idx];
   updateCarMesh(c, 0.016);
 }
 const Garage = {
-  owned: [], sel: '',
+  owned: [], sel: '', paint: {}, pick: {},
   load() {
-    try { const d = JSON.parse(localStorage.getItem('cityDriveGarage') || '{}'); this.owned = (d.owned || []).filter((m) => CAR_SHOP.some((s) => s.m === m)); this.sel = this.owned.includes(d.sel) ? d.sel : (this.owned[0] || ''); } catch (e) {}
+    try { const d = JSON.parse(localStorage.getItem('cityDriveGarage') || '{}'); this.owned = (d.owned || []).filter((m) => CAR_SHOP.some((s) => s.m === m)); this.sel = this.owned.includes(d.sel) ? d.sel : (this.owned[0] || ''); this.paint = d.paint || {}; } catch (e) {}
   },
-  save() { try { localStorage.setItem('cityDriveGarage', JSON.stringify({ owned: this.owned, sel: this.sel })); } catch (e) {} },
+  save() { try { localStorage.setItem('cityDriveGarage', JSON.stringify({ owned: this.owned, sel: this.sel, paint: this.paint })); } catch (e) {} },
+  // характеристики машины по её модели (любой — и своей, и городской)
+  stats(c) { return this.info(c.model || CAR_NAMES[c.mdl] || 'sedan') || { spd: 1, acc: 1, grip: 1, cls: 'normal' }; },
   info(m) { return CAR_SHOP.find((s) => s.m === m); },
   atCounter() {
     if (me.inside < 0) return false;
@@ -7277,7 +7388,9 @@ const Garage = {
     const s = this.info(m);
     if (Heist.money < s.price) return this.note('Не хватает денег: нужно $' + fmt(s.price));
     addMoney(-s.price); Sound.win();
-    this.owned.push(m); this.sel = m; this.save(); this.render();
+    this.owned.push(m); this.sel = m;
+    if (s.paint) this.paint[m] = this.pick[m] ?? 0;          // выбранный цвет
+    this.save(); this.render();
     this.note('Поздравляем с покупкой! «' + s.name + '» уже ждёт у входа. Вызвать её можно в меню ☰ → «Моя машина».');
     this.pending = true;          // подадим машину к двери, когда выйдешь на улицу
   },
@@ -7285,18 +7398,31 @@ const Garage = {
   note(t) { $('cs-note').textContent = t; },
   render() {
     $('cs-money').textContent = 'Баланс: $ ' + fmt(Heist.money);
-    $('cs-list').innerHTML = CAR_SHOP.map((s) => {
-      const own = this.owned.includes(s.m);
-      const btn = own ? (this.sel === s.m ? '<button class="ars-btn sel" disabled>Моя</button>' : '<button class="ars-btn" data-csel="' + s.m + '">Выбрать</button>')
-        : '<button class="ars-btn buy" data-cbuy="' + s.m + '">$' + fmt(s.price) + '</button>';
-      return '<div class="ars-row"><div><b>' + s.name + '</b><small>скорость ' + Math.round(CONFIG.CAR.maxSpeed * s.spd * 3.6) + ' км/ч</small></div>' + btn + '</div>';
-    }).join('');
+    let html = '';
+    for (const [cls, title] of Object.entries(CAR_CLASSES)) {
+      html += '<h3 class="cs-cls">' + title + '</h3>';
+      for (const s of CAR_SHOP.filter((q) => q.cls === cls)) {
+        const own = this.owned.includes(s.m);
+        const btn = own ? (this.sel === s.m ? '<button class="ars-btn sel" disabled>Моя</button>' : '<button class="ars-btn" data-csel="' + s.m + '">Выбрать</button>')
+          : '<button class="ars-btn buy" data-cbuy="' + s.m + '">$' + fmt(s.price) + '</button>';
+        // цвет: у своих машин — любой из палитры (у купленной — перекраска бесплатно)
+        const cur = own ? (this.paint[s.m] ?? 0) : (this.pick[s.m] ?? 0);
+        const sw = s.paint ? '<div class="cs-paint">' + CAR_PAINTS.map((p, i) => '<button class="cs-sw' + (i === cur ? ' on' : '') + '" style="background:' + p + '" data-cpaint="' + s.m + '" data-ci="' + i + '" aria-label="цвет"></button>').join('') + '</div>' : '<small>цвет — заводской</small>';
+        html += '<div class="ars-row"><div><b>' + s.name + '</b><small>' + Math.round(CONFIG.CAR.maxSpeed * s.spd * 3.6) + ' км/ч · разгон ×' + s.acc + ' · сцепление ' + Math.round(s.grip * 100) + '%</small>' + sw + '</div>' + btn + '</div>';
+      }
+    }
+    $('cs-list').innerHTML = html;
+  },
+  setPaint(m, i) {
+    if (this.owned.includes(m)) { this.paint[m] = i; this.save(); const c = cars.find((q) => q.owner === me.id); if (c && c.model === m) { setCarModel(c, CAR_NAMES.indexOf(m), i); if (Net.mode === 'client') Net.sendToHost({ t: 'call', car: c.id, x: c.x, z: c.z, h: c.h, mdl: c.mdl, col: i }); } }
+    else this.pick[m] = i;
+    this.render();
   },
   // подать свою машину: к точке at {x, z, h} или рядом с игроком
   call(at, fromInside) {
     if (!this.sel) { UI.toast('Своей машины нет. Купи её в автосалоне (значок «С» на карте)', 3); return false; }
     if ((me.inside >= 0 && !fromInside) || me.car >= 0) { UI.toast('Выйди на улицу, чтобы вызвать машину', 2.5); return false; }
-    const idx = MODELS.cars.indexOf(this.sel);
+    const idx = CAR_NAMES.indexOf(this.sel), col = this.info(this.sel).paint ? (this.paint[this.sel] ?? 0) : -1;
     // какая машина: та, что уже твоя, иначе ближайшая свободная
     let c = cars.find((q) => q.owner === me.id && q.driver === null);
     if (!c) {
@@ -7315,20 +7441,20 @@ const Garage = {
       }
       if (x === undefined) { x = me.x + 3; z = me.z; }
     }
-    this.place(c, x, z, h, idx, me.id);
-    if (Net.mode === 'client') Net.sendToHost({ t: 'call', car: c.id, x, z, h, mdl: idx });
+    this.place(c, x, z, h, idx, me.id, col);
+    if (Net.mode === 'client') Net.sendToHost({ t: 'call', car: c.id, x, z, h, mdl: idx, col });
     Sound.tone(660, 0.12, 0.2); Sound.tone(880, 0.15, 0.2, 0.1);
     UI.toast('Твоя «' + this.info(this.sel).name + '» подана! Бак полный', 2.5);
     return true;
   },
-  place(c, x, z, h, idx, owner) {
+  place(c, x, z, h, idx, owner, col) {
     for (const q of cars) if (q.owner === owner && q !== c) q.owner = null;
-    setCarModel(c, idx);
+    setCarModel(c, idx, col);
     c.x = c.tx = x; c.z = c.tz = z; c.h = c.th = h; c.speed = c.tspeed = 0; c.fuel = 100; c.owner = owner;
     updateCarMesh(c, 0.016);
   },
   // своя машина: множитель скорости купленной модели
-  speedMul(c) { if (c.owner !== me.id || c.mdl === undefined) return 1; const s = this.info(MODELS.cars[c.mdl]); return s ? s.spd : 1; },
+  speedMul(c) { return this.stats(c).spd; },
 };
 
 /* ================================================================
@@ -7524,7 +7650,7 @@ const Taxi = {
   on: false, stage: '', pick: null, dest: null, pass: null, t0: 0,
   start() {
     if (me.car < 0) { UI.toast('Сначала сядь в машину', 2.5); return; }
-    const c = cars[me.car], idx = MODELS.cars.indexOf('taxi');
+    const c = cars[me.car], idx = CAR_NAMES.indexOf('taxi');
     setCarModel(c, idx);
     if (Net.mode === 'client') Net.sendToHost({ t: 'mdl', car: c.id, mdl: idx });
     this.on = true;
@@ -8306,6 +8432,19 @@ const Sound = {
     this.engineGain = this.ctx.createGain(); this.engineGain.gain.value = 0;
     this.engine.connect(f).connect(this.engineGain).connect(master);
     this.engine.start();
+    this.engineF = f;
+    this.engine2 = this.ctx.createOscillator(); this.engine2.type = 'square'; this.engine2.frequency.value = 80;   // второй тон — «рык»
+    this.engine2Gain = this.ctx.createGain(); this.engine2Gain.gain.value = 0;
+    this.engine2.connect(f); this.engine2.connect(this.engine2Gain).connect(this.engineGain);
+    this.engine2.start();
+    // визг шин: шум через полосовой фильтр
+    const nb = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    this.noise = this.ctx.createBufferSource(); this.noise.buffer = nb; this.noise.loop = true;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 4;
+    this.skidGain = this.ctx.createGain(); this.skidGain.gain.value = 0;
+    this.noise.connect(bp).connect(this.skidGain).connect(master);
+    this.noise.start();
     // сирена: тон «вверх-вниз», включается, когда полиция рядом
     this.siren = this.ctx.createOscillator(); this.siren.type = 'square'; this.siren.frequency.value = 700;
     const sf = this.ctx.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 1800;
@@ -8319,7 +8458,17 @@ const Sound = {
     const inCar = me.car >= 0;
     const sp = inCar ? Math.abs(cars[me.car].speed) : 0;
     this.engineGain.gain.setTargetAtTime(inCar && cars[me.car].fuel > 0 ? 0.12 : 0, t, 0.1);
-    this.engine.frequency.setTargetAtTime(38 + sp * 3.2, t, 0.08);
+    // мотор: у каждого класса свой тон; обороты растут в пределах «передачи» и падают при переключении
+    const cls = inCar ? Garage.stats(cars[me.car]).cls : 'normal';
+    const E = { normal: [36, 70, 12], sport: [48, 110, 15], super: [62, 160, 18], offroad: [30, 60, 11], service: [38, 75, 12] }[cls] || [36, 70, 12];
+    const gear = Math.floor(sp / E[2]), rpm = (sp - gear * E[2]) / E[2];
+    const base = E[0] + gear * 6 + rpm * E[1];
+    this.engine.frequency.setTargetAtTime(inCar ? base : 38, t, 0.06);
+    this.engine2.frequency.setTargetAtTime(inCar ? base * 0.5 : 20, t, 0.06);
+    this.engine2Gain.gain.setTargetAtTime(cls === 'super' || cls === 'sport' ? 0.5 : 0.25, t, 0.2);
+    this.engineF.frequency.setTargetAtTime(cls === 'super' ? 1400 : cls === 'sport' ? 900 : 500, t, 0.2);
+    const slip = inCar ? (cars[me.car].slip || 0) : 0;
+    this.skidGain.gain.setTargetAtTime(inCar && slip > 0.18 && sp > 6 ? Math.min(0.25, slip * 0.5) : 0, t, 0.05);
     // сирена слышна, если полиция (своя или чужая) ближе 160 м
     const a = npcAnchor();
     const near = Police.nearest(a.x, a.z) < 160 || RemotePolice.anyNear(a.x, a.z, 160);
@@ -8659,7 +8808,7 @@ function loop() {
       me.x = c.x; me.z = c.z; me.y = c.y; me.spd = 0;
       if (me.board > 0) {
         me.board -= dt;
-        const t = clamp(1 - me.board / 0.45, 0, 1), dx = Math.cos(c.h) * 0.45, dz = -Math.sin(c.h) * 0.45;
+        const t = clamp(1 - me.board / 0.45, 0, 1), dx = Math.cos(c.h) * 0.4, dz = -Math.sin(c.h) * 0.4;   // садится через дверь водителя
         me.char.visible = true;
         me.char.position.set(me.bx + (c.x + dx - me.bx) * t, c.y, me.bz + (c.z + dz - me.bz) * t);
         me.char.rotation.y = c.h;
