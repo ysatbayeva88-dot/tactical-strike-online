@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14171c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tactical Strike Online</title>
+<!--
+  ================================================================
+  TACTICAL STRIKE ONLINE — дуэль 1 на 1 для двух телефонов.
+  Весь проект в этом одном файле: стили, разметка и код.
+
+  Как это работает без своего сервера:
+  - Библиотека PeerJS соединяет два браузера напрямую (WebRTC, P2P).
+  - Чтобы браузеры «нашли» друг друга, PeerJS один раз обращается к
+    своему бесплатному публичному серверу (0.peerjs.com). Дальше все
+    данные (позиции, выстрелы, HP) идут напрямую между телефонами.
+  ================================================================
+-->
+<style>
+  /* ---------- Цвета: меняй здесь ---------- */
+  :root {
+    --bg: #14171c;
+    --card: rgba(22, 26, 33, 0.94);
+    --accent: #f0b429;
+    --me: #3fa7ff;
+    --enemy: #ff4d4d;
+    --text: #f2f2f2;
+    --muted: #9aa3ad;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;           /* запрещаем браузеру скролл и зум жестами */
+    overscroll-behavior: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- Окна поверх игры ---------- */
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex;   /* центрирование через margin:auto у .card — не обрезается на низких экранах */
+    padding: 12px;
+    background: radial-gradient(ellipse at center, rgba(10,12,16,0.6), rgba(5,6,8,0.92));
+    overflow-y: auto;
+  }
+  .hidden { display: none !important; }
+  .card {
+    width: 100%; max-width: 380px;
+    margin: auto;
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 24px 20px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  h1 { font-size: 30px; font-weight: 900; letter-spacing: 3px; line-height: 1.1; }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--muted); letter-spacing: 3px; font-size: 12px; margin: 6px 0 22px; }
+  .btn {
+    display: block; width: 100%;
+    padding: 15px; margin-top: 10px;
+    border: 2px solid var(--accent); border-radius: 10px;
+    background: transparent; color: var(--accent);
+    font-size: 17px; font-weight: 800; letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); color: #1a1a1a; }
+  .btn.small { padding: 10px; font-size: 14px; border-color: rgba(255,255,255,0.25); color: var(--text); }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; }
+  .or { color: var(--muted); font-size: 13px; margin: 16px 0 6px; }
+  input {
+    width: 100%; padding: 14px;
+    border: 2px solid rgba(255,255,255,0.15); border-radius: 10px;
+    background: rgba(0,0,0,0.35); color: var(--text);
+    font-size: 26px; font-weight: 800; letter-spacing: 8px; text-align: center; text-transform: uppercase;
+    user-select: text; -webkit-user-select: text;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  #status { min-height: 20px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  #status.error { color: var(--enemy); }
+  #status.ok { color: #46d36b; }
+  #room-code {
+    font-size: 46px; font-weight: 900; letter-spacing: 10px;
+    color: var(--accent); margin: 6px 0 4px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .wait { color: var(--muted); font-size: 14px; margin: 8px 0; animation: pulse 1.4s infinite; }
+  .help { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  h2 { font-size: 38px; font-weight: 900; letter-spacing: 3px; margin-bottom: 8px; }
+  h2.win { color: #46d36b; } h2.lose { color: var(--enemy); } h2.draw { color: var(--accent); }
+  #result-score { font-size: 22px; font-weight: 800; margin-bottom: 14px; }
+  #result-wait { color: var(--muted); font-size: 13px; min-height: 18px; }
+  /* низкий экран (телефон горизонтально) — всё компактнее */
+  @media (max-height: 480px) {
+    .card { padding: 14px 18px; }
+    h1 { font-size: 24px; }
+    .tag { margin: 4px 0 10px; }
+    .btn { padding: 11px; margin-top: 8px; }
+    .or { margin: 8px 0 4px; }
+    input { padding: 9px; font-size: 22px; }
+    #room-code { font-size: 36px; }
+    .help { margin-top: 10px; }
+  }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<!-- ================= МЕНЮ: создать / подключиться ================= -->
+<div id="menu" class="overlay">
+  <div class="card">
+    <h1>TACTICAL <span>STRIKE</span></h1>
+    <div class="tag">ONLINE · ДУЭЛЬ 1 НА 1</div>
+
+    <!-- Начальный экран -->
+    <div id="menu-main">
+      <button id="btn-create" class="btn primary">Создать игру</button>
+      <div class="or">или введи код друга</div>
+      <input id="code-input" maxlength="5" placeholder="КОД" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+      <button id="btn-join" class="btn">Подключиться</button>
+    </div>
+
+    <!-- Экран хоста: показываем код комнаты -->
+    <div id="menu-host" class="hidden">
+      <div style="color:var(--muted);font-size:14px">Код комнаты</div>
+      <div id="room-code">·····</div>
+      <div class="wait">Ждём второго игрока…</div>
+      <button id="btn-share" class="btn small">Поделиться кодом</button>
+      <button id="btn-cancel" class="btn small">Отмена</button>
+    </div>
+
+    <div id="status"></div>
+    <div class="help">
+      Левый палец — джойстик движения.<br>
+      Правая кнопка — огонь (потяни её, чтобы целиться).<br>
+      Удобнее держать телефон горизонтально.
+    </div>
+  </div>
+</div>
+
+<!-- ================= ИТОГ РАУНДА ================= -->
+<div id="result" class="overlay hidden">
+  <div class="card">
+    <h2 id="result-title">ПОБЕДА</h2>
+    <div id="result-score">0 : 0</div>
+    <button id="btn-rematch" class="btn primary">Реванш</button>
+    <button id="btn-leave" class="btn small">Выйти в меню</button>
+    <div id="result-wait"></div>
+  </div>
+</div>
+
+<!-- Библиотека PeerJS. Если первый CDN недоступен — пробуем второй -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"
+        onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
+
+<script>
+'use strict';
+
+/* ================================================================
+ * 1. НАСТРОЙКИ — меняй баланс здесь
+ * ================================================================ */
+const CONFIG = {
+  ARENA_W: 1400,            // размер арены (условные единицы)
+  ARENA_H: 900,
+  PLAYER_R: 18,             // радиус персонажа
+  PLAYER_SPEED: 230,        // скорость (единиц в секунду)
+  MAX_HP: 100,
+  BULLET_SPEED: 760,
+  BULLET_R: 4,
+  BULLET_LIFE: 1.3,         // сколько секунд летит пуля
+  BULLET_DAMAGE: 20,        // урон за попадание (5 попаданий = смерть)
+  FIRE_INTERVAL: 0.2,       // пауза между выстрелами (с)
+  MAG_SIZE: 12,             // патронов в магазине
+  RELOAD_TIME: 1.5,         // перезарядка (с), начинается сама, когда патроны кончились
+  AIM_ASSIST_ANGLE: 0.35,   // помощь в прицеливании на телефоне (радианы, ~20°). 0 = выключить
+  AIM_ASSIST_RANGE: 650,
+  VIEW_SHORT_SIDE: 620,     // сколько единиц арены видно по короткой стороне экрана (зум)
+  SEND_RATE: 20,            // сколько раз в секунду отправлять свою позицию
+  COUNTDOWN: 3,             // отсчёт перед раундом
+  ROOM_PREFIX: 'tacstrike-online-', // приставка к коду комнаты, чтобы не пересекаться с чужими
+  CODE_LENGTH: 5,
+  CODE_CHARS: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', // без похожих 0/O, 1/I
+  // STUN-серверы помогают телефонам найти друг друга через интернет.
+  // Если соединение не устанавливается (разные мобильные операторы),
+  // сюда можно добавить TURN-сервер: { urls: 'turn:...', username: '...', credential: '...' }
+  ICE_SERVERS: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
+  ],
+};
+
+/* ================================================================
+ * 2. АРЕНА
+ * Укрытия — прямоугольники {x, y, w, h, type}. Описываем только
+ * половину: вторая получается зеркально (поворот на 180° вокруг
+ * центра), поэтому карта честная для обоих игроков.
+ * type: 'wall' — бетонная стена, 'crate' — ящик
+ * ================================================================ */
+const W = CONFIG.ARENA_W, H = CONFIG.ARENA_H;
+
+const HALF_LAYOUT = [
+  { x: 300, y: 140, w: 30,  h: 250, type: 'wall' },
+  { x: 170, y: 610, w: 210, h: 30,  type: 'wall' },
+  { x: 120, y: 360, w: 50,  h: 50,  type: 'crate' },
+  { x: 470, y: 400, w: 60,  h: 60,  type: 'crate' },
+  { x: 540, y: 120, w: 230, h: 30,  type: 'wall' },
+  { x: 460, y: 620, w: 30,  h: 150, type: 'wall' },
+  { x: 610, y: 260, w: 50,  h: 50,  type: 'crate' },
+  { x: 230, y: 790, w: 50,  h: 50,  type: 'crate' },
+  { x: 420, y: 40,  w: 50,  h: 50,  type: 'crate' },
+];
+// Объекты строго в центре (симметричны сами себе)
+const CENTER_LAYOUT = [
+  { x: 660, y: 410, w: 80, h: 80, type: 'crate' },
+];
+
+const WALLS = (function () {
+  const list = CENTER_LAYOUT.slice();
+  for (const r of HALF_LAYOUT) {
+    list.push(r);
+    list.push({ x: W - r.x - r.w, y: H - r.y - r.h, w: r.w, h: r.h, type: r.type });
+  }
+  return list;
+})();
+
+// Точки появления: создатель игры (host) слева, подключившийся (guest) справа
+const SPAWNS = {
+  host:  { x: 80,     y: H / 2, a: 0 },
+  guest: { x: W - 80, y: H / 2, a: Math.PI },
+};
+
+/* ================================================================
+ * 3. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (математика и столкновения)
+ * ================================================================ */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const now = () => performance.now();
+
+// Выталкивает круг (obj.x, obj.y, радиус r) из всех укрытий и держит внутри арены
+function collideCircle(obj, r) {
+  for (const w of WALLS) {
+    const cx = clamp(obj.x, w.x, w.x + w.w);
+    const cy = clamp(obj.y, w.y, w.y + w.h);
+    const dx = obj.x - cx, dy = obj.y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) continue;
+    if (d2 > 1e-6) {
+      const d = Math.sqrt(d2);
+      obj.x += (dx / d) * (r - d);
+      obj.y += (dy / d) * (r - d);
+    } else {
+      // центр внутри прямоугольника — выталкиваем по ближайшей стороне
+      const l = obj.x - w.x, rr = w.x + w.w - obj.x, t = obj.y - w.y, b = w.y + w.h - obj.y;
+      const m = Math.min(l, rr, t, b);
+      if (m === l) obj.x = w.x - r; else if (m === rr) obj.x = w.x + w.w + r;
+      else if (m === t) obj.y = w.y - r; else obj.y = w.y + w.h + r;
+    }
+  }
+  obj.x = clamp(obj.x, r, W - r);
+  obj.y = clamp(obj.y, r, H - r);
+}
+
+// Находится ли точка внутри какого-нибудь укрытия (с запасом pad)
+function pointInWall(x, y, pad) {
+  for (const w of WALLS) {
+    if (x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad) return true;
+  }
+  return false;
+}
+
+// Свободна ли линия между двумя точками (для помощи в прицеливании)
+function lineClear(ax, ay, bx, by) {
+  const d = dist(ax, ay, bx, by);
+  const steps = Math.ceil(d / 10);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (pointInWall(ax + (bx - ax) * t, ay + (by - ay) * t, 0)) return false;
+  }
+  return true;
+}
+
+// Разница углов в диапазоне -PI..PI
+function angleDiff(a, b) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
+
+/* ================================================================
+ * 4. СОСТОЯНИЕ ИГРЫ
+ * ================================================================ */
+function makePlayer() {
+  return {
+    x: 0, y: 0, vx: 0, vy: 0, angle: 0,
+    hp: CONFIG.MAX_HP, alive: true,
+    flash: 0,      // вспышка выстрела
+    hitFlash: 0,   // белая вспышка при попадании
+    // только для соперника: куда он «должен» быть по последним данным сети
+    tx: 0, ty: 0, lastUpdate: 0,
+  };
+}
+
+const me = makePlayer();      // мой персонаж
+const enemy = makePlayer();   // персонаж соперника
+let bullets = [];             // { id, owner: 'me'|'enemy', x, y, vx, vy, life, dead }
+let particles = [];           // искры, брызги
+let bulletCounter = 0;
+
+const game = {
+  phase: 'menu',       // 'menu' | 'countdown' | 'playing' | 'roundover'
+  countdown: 0,
+  lastResult: null,    // 'win' | 'lose' | 'draw'
+  score: { me: 0, enemy: 0 },
+  ammo: CONFIG.MAG_SIZE,
+  reloadTimer: 0,      // > 0 — идёт перезарядка
+  fireCooldown: 0,
+  sendTimer: 0,
+  pingTimer: 0,
+  ping: 0,
+  shake: 0,            // тряска камеры
+  damageAlpha: 0,      // красная рамка при получении урона
+  hitMarker: 0,        // крестик попадания над соперником
+  rematchWanted: false,
+};
+
+/* ================================================================
+ * 5. ЗВУКИ (синтез через Web Audio, файлы не нужны)
+ * ================================================================ */
+const Sound = {
+  ctx: null, master: null, noise: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.4;
+    this.master.connect(this.ctx.destination);
+    this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.5, this.ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  },
+  burst(dur, freq, vol, type = 'lowpass') {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t); src.stop(t + dur + 0.02);
+  },
+  tone(f1, f2, dur, vol, type = 'sine', delay = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
+  shot()      { this.burst(0.12, 2400, 0.6); this.tone(180, 50, 0.1, 0.5); },
+  enemyShot() { this.burst(0.1, 1500, 0.3); },
+  hit()       { this.tone(1400, 1200, 0.06, 0.15, 'square'); },
+  hurt()      { this.tone(140, 60, 0.2, 0.6); this.burst(0.1, 500, 0.4); },
+  reload()    { this.burst(0.05, 1800, 0.4, 'bandpass'); },
+  beep(high)  { this.tone(high ? 880 : 520, high ? 880 : 520, 0.15, 0.25, 'triangle'); },
+  win()       { [520, 660, 880].forEach((f, i) => this.tone(f, f, 0.2, 0.25, 'triangle', i * 0.12)); },
+  lose()      { this.tone(300, 60, 0.9, 0.3, 'sawtooth'); },
+};
+
+/* ================================================================
+ * 6. СЕТЬ (PeerJS)
+ * Сообщения — обычные объекты, поле t — тип:
+ *   s       — моё состояние: x, y, vx, vy, a (угол), hp   (20 раз/с)
+ *   shot    — я выстрелил: id, x, y, a
+ *   hit     — в меня попала твоя пуля id, моё новое hp
+ *   restart — начать новый раунд
+ *   ping / pong — измерение задержки
+ *   bye     — я вышел;  full — комната занята
+ * Каждый игрок сам считает урон по СЕБЕ и сообщает своё HP —
+ * так HP у обоих всегда совпадает и никто не спорит.
+ * ================================================================ */
+const Net = {
+  peer: null,
+  conn: null,
+  isHost: false,
+  code: '',
+  leaving: false,
+  joinTimeout: null,
+
+  // Опции подключения к серверу PeerJS. По умолчанию — бесплатный публичный.
+  // (Параметры ?peerhost=...&peerport=... в адресе нужны только для тестов со своим сервером.)
+  peerOptions() {
+    const opts = { config: { iceServers: CONFIG.ICE_SERVERS }, debug: 1 };
+    const q = new URLSearchParams(location.search);
+    if (q.get('peerhost')) {
+      opts.host = q.get('peerhost');
+      opts.port = Number(q.get('peerport') || 9000);
+      opts.path = q.get('peerpath') || '/';
+      opts.secure = q.get('peersecure') === '1';
+    }
+    return opts;
+  },
+
+  makeCode() {
+    let s = '';
+    for (let i = 0; i < CONFIG.CODE_LENGTH; i++) s += CONFIG.CODE_CHARS[(Math.random() * CONFIG.CODE_CHARS.length) | 0];
+    return s;
+  },
+
+  // ---- Игрок 1: создаёт комнату ----
+  host() {
+    if (!window.Peer) return UI.status('Не загрузилась библиотека PeerJS. Проверь интернет.', 'error');
+    this.reset();
+    this.isHost = true;
+    this.code = this.makeCode();
+    UI.showHost(this.code);
+    UI.status('Подключаемся к серверу…');
+    this.peer = new Peer(CONFIG.ROOM_PREFIX + this.code, this.peerOptions());
+
+    this.peer.on('open', () => { this.reconnectTries = 0; UI.status('Комната создана. Отправь код другу.', 'ok'); });
+    this.peer.on('connection', (c) => {
+      if (this.conn && this.conn.open) { // второй гость не нужен
+        c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); });
+        return;
+      }
+      this.setupConnection(c);
+    });
+    this.peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') { this.host(); return; } // такой код уже занят — берём другой
+      this.onError(err);
+    });
+    this.peer.on('disconnected', () => this.tryReconnect());
+  },
+
+  // Связь с сервером PeerJS пропала (уже идущая игра при этом не рвётся —
+  // данные идут напрямую). Пробуем вернуться не больше 3 раз, чтобы
+  // второй игрок мог найти комнату.
+  reconnectTries: 0,
+  tryReconnect() {
+    const p = this.peer;
+    if (!p || p.destroyed || this.leaving || this.reconnectTries >= 3) return;
+    this.reconnectTries++;
+    setTimeout(() => { if (this.peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 1500 * this.reconnectTries);
+  },
+
+  // ---- Игрок 2: подключается по коду ----
+  join(code) {
+    if (!window.Peer) return UI.status('Не загрузилась библиотека PeerJS. Проверь интернет.', 'error');
+    code = (code || '').trim().toUpperCase();
+    if (code.length !== CONFIG.CODE_LENGTH) return UI.status('Код состоит из ' + CONFIG.CODE_LENGTH + ' символов.', 'error');
+    this.reset();
+    this.isHost = false;
+    this.code = code;
+    UI.status('Подключаемся…');
+    UI.setBusy(true);
+    this.peer = new Peer(this.peerOptions());
+    this.peer.on('open', () => {
+      const c = this.peer.connect(CONFIG.ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
+      this.setupConnection(c);
+      // если за 15 секунд не соединились — скорее всего сеть блокирует P2P
+      this.joinTimeout = setTimeout(() => {
+        if (!this.conn || !this.conn.open) {
+          this.onError({ type: 'timeout' });
+        }
+      }, 15000);
+    });
+    this.peer.on('error', (err) => this.onError(err));
+  },
+
+  setupConnection(c) {
+    this.conn = c;
+    c.on('open', () => {
+      clearTimeout(this.joinTimeout);
+      onConnected();
+    });
+    c.on('data', (d) => onMessage(d));
+    c.on('close', () => { if (this.conn === c) onDisconnected(); });
+    c.on('error', () => { if (this.conn === c) onDisconnected(); });
+  },
+
+  send(msg) {
+    if (this.conn && this.conn.open) {
+      try { this.conn.send(msg); } catch (e) { /* канал закрывается */ }
+    }
+  },
+
+  onError(err) {
+    const texts = {
+      'peer-unavailable': 'Комната не найдена. Проверь код.',
+      'network': 'Нет связи с сервером PeerJS. Проверь интернет.',
+      'server-error': 'Сервер PeerJS не отвечает. Попробуй позже.',
+      'socket-error': 'Нет связи с сервером PeerJS. Проверь интернет.',
+      'socket-closed': 'Связь с сервером PeerJS прервалась.',
+      'browser-incompatible': 'Этот браузер не поддерживает WebRTC.',
+      'webrtc': 'Ошибка WebRTC-соединения.',
+      'timeout': 'Не удалось соединиться. Попробуйте подключить оба телефона к одной Wi-Fi сети.',
+    };
+    UI.status(texts[err.type] || ('Ошибка: ' + (err.type || err.message || err)), 'error');
+    UI.setBusy(false);
+    if (game.phase !== 'menu') { this.reset(); showMenu(); }
+  },
+
+  // Закрыть всё (выход в меню)
+  reset() {
+    this.leaving = true;
+    clearTimeout(this.joinTimeout);
+    if (this.conn) { try { this.conn.close(); } catch (e) {} }
+    if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
+    this.conn = null;
+    this.peer = null;
+    this.reconnectTries = 0;
+    this.leaving = false;
+  },
+};
+
+// Соединение установлено — начинаем матч
+function onConnected() {
+  UI.setBusy(false);
+  game.score.me = game.score.enemy = 0;
+  document.getElementById('menu').classList.add('hidden');
+  Sound.init();
+  requestWakeLock();
+  startRound();
+}
+
+function onDisconnected() {
+  if (game.phase === 'menu') return;
+  Net.reset();
+  showMenu();
+  UI.status('Соперник отключился.', 'error');
+}
+
+// Обработка сообщений от соперника
+function onMessage(d) {
+  if (!d || typeof d !== 'object') return;
+  switch (d.t) {
+    case 's': // позиция соперника
+      enemy.tx = d.x; enemy.ty = d.y;
+      enemy.vx = d.vx; enemy.vy = d.vy;
+      enemy.angle = d.a;
+      if (game.phase === 'playing' || game.phase === 'countdown') enemy.hp = d.hp;
+      enemy.lastUpdate = now();
+      break;
+
+    case 'shot': { // соперник выстрелил — создаём его пулю у себя
+      const b = spawnBullet('enemy', d.id, d.x, d.y, d.a);
+      // пуля уже пролетела часть пути, пока шло сообщение — догоняем
+      const lag = Math.min(0.15, game.ping / 2000);
+      if (lag > 0) moveBullet(b, lag);
+      enemy.flash = 0.06;
+      Sound.enemyShot();
+      break;
+    }
+
+    case 'hit': // моя пуля попала в соперника
+      bullets.forEach((b) => { if (b.owner === 'me' && b.id === d.id) b.dead = true; });
+      enemy.hp = d.hp;
+      enemy.hitFlash = 0.12;
+      game.hitMarker = 0.25;
+      spawnParticles(enemy.x, enemy.y, '#ff5252', 10, 180);
+      Sound.hit();
+      if (d.hp <= 0 && enemy.alive) {
+        enemy.alive = false;
+        endRound('win');
+      }
+      break;
+
+    case 'restart':
+      startRound();
+      break;
+
+    case 'ping': Net.send({ t: 'pong', ts: d.ts }); break;
+    case 'pong': game.ping = now() - d.ts; break;
+
+    case 'full':
+      Net.reset(); showMenu();
+      UI.status('В этой комнате уже идёт игра.', 'error');
+      break;
+
+    case 'bye':
+      Net.reset(); showMenu();
+      UI.status('Соперник вышел из игры.', 'error');
+      break;
+  }
+}
+
+/* ================================================================
+ * 7. РАУНДЫ
+ * ================================================================ */
+function startRound() {
+  const mySpawn = Net.isHost ? SPAWNS.host : SPAWNS.guest;
+  const enSpawn = Net.isHost ? SPAWNS.guest : SPAWNS.host;
+  Object.assign(me, { x: mySpawn.x, y: mySpawn.y, vx: 0, vy: 0, angle: mySpawn.a, hp: CONFIG.MAX_HP, alive: true, hitFlash: 0 });
+  Object.assign(enemy, { x: enSpawn.x, y: enSpawn.y, tx: enSpawn.x, ty: enSpawn.y, vx: 0, vy: 0, angle: enSpawn.a, hp: CONFIG.MAX_HP, alive: true, hitFlash: 0 });
+  bullets = [];
+  particles = [];
+  game.ammo = CONFIG.MAG_SIZE;
+  game.reloadTimer = 0;
+  game.fireCooldown = 0;
+  game.damageAlpha = 0;
+  game.rematchWanted = false;
+  game.phase = 'countdown';
+  game.countdown = CONFIG.COUNTDOWN;
+  game.lastBeep = CONFIG.COUNTDOWN + 1;
+  document.getElementById('result').classList.add('hidden');
+}
+
+// result: 'win' | 'lose'
+function endRound(result) {
+  if (game.phase === 'roundover') {
+    // оба погибли почти одновременно — ничья
+    if (game.lastResult !== result && game.lastResult !== 'draw') {
+      if (game.lastResult === 'win') game.score.me--; else game.score.enemy--;
+      game.lastResult = 'draw';
+      UI.showResult();
+    }
+    return;
+  }
+  game.phase = 'roundover';
+  game.lastResult = result;
+  if (result === 'win') { game.score.me++; Sound.win(); }
+  else { game.score.enemy++; Sound.lose(); }
+  const dead = result === 'win' ? enemy : me;
+  spawnParticles(dead.x, dead.y, result === 'win' ? '#ff4d4d' : '#3fa7ff', 40, 300);
+  setTimeout(() => { if (game.phase === 'roundover') UI.showResult(); }, 1200);
+}
+
+/* ================================================================
+ * 8. ПУЛИ И ЧАСТИЦЫ
+ * ================================================================ */
+function spawnBullet(owner, id, x, y, angle) {
+  const b = {
+    id, owner, x, y,
+    vx: Math.cos(angle) * CONFIG.BULLET_SPEED,
+    vy: Math.sin(angle) * CONFIG.BULLET_SPEED,
+    life: CONFIG.BULLET_LIFE, dead: false,
+  };
+  bullets.push(b);
+  return b;
+}
+
+// Двигаем пулю мелкими шагами, чтобы она не «перепрыгнула» тонкую стену
+function moveBullet(b, dt) {
+  const steps = Math.max(1, Math.ceil(CONFIG.BULLET_SPEED * dt / 8));
+  const sdt = dt / steps;
+  const hitR = CONFIG.PLAYER_R + CONFIG.BULLET_R;
+  for (let i = 0; i < steps && !b.dead; i++) {
+    b.x += b.vx * sdt;
+    b.y += b.vy * sdt;
+
+    // вылет за арену или попадание в укрытие
+    if (b.x < 0 || b.x > W || b.y < 0 || b.y > H || pointInWall(b.x, b.y, CONFIG.BULLET_R)) {
+      b.dead = true;
+      spawnParticles(b.x - b.vx * sdt, b.y - b.vy * sdt, '#ffd27a', 5, 120);
+      return;
+    }
+
+    if (game.phase !== 'playing') continue;
+
+    // пуля соперника попала в МЕНЯ — урон считаю я сам
+    if (b.owner === 'enemy' && me.alive && dist(b.x, b.y, me.x, me.y) < hitR) {
+      b.dead = true;
+      takeDamage(b);
+      return;
+    }
+    // моя пуля долетела до соперника — убираем её (урон подтвердит соперник сообщением 'hit')
+    if (b.owner === 'me' && enemy.alive && dist(b.x, b.y, enemy.x, enemy.y) < hitR) {
+      b.dead = true;
+      return;
+    }
+  }
+}
+
+function takeDamage(b) {
+  me.hp = Math.max(0, me.hp - CONFIG.BULLET_DAMAGE);
+  me.hitFlash = 0.15;
+  game.shake = 8;
+  game.damageAlpha = 0.6;
+  spawnParticles(me.x, me.y, '#ff5252', 12, 200);
+  Sound.hurt();
+  if (navigator.vibrate) navigator.vibrate(40);
+  Net.send({ t: 'hit', id: b.id, hp: me.hp });
+  if (me.hp <= 0) {
+    me.alive = false;
+    endRound('lose');
+  }
+}
+
+function spawnParticles(x, y, color, count, speed) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = speed * (0.3 + Math.random() * 0.7);
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, max: 0.7, color, size: 2 + Math.random() * 3 });
+  }
+}
+
+/* ================================================================
+ * 9. УПРАВЛЕНИЕ: сенсорный экран + клавиатура/мышь (для ПК)
+ * ================================================================ */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let screenW = 0, screenH = 0, dpr = 1;
+
+const Input = {
+  // Джойстик: появляется там, где палец коснулся левой половины экрана
+  joy: { id: null, baseX: 0, baseY: 0, x: 0, y: 0, dx: 0, dy: 0, radius: 60 },
+  // Кнопка огня: любое касание правой половины. Если потянуть — задаёт прицел
+  fire: { id: null, startX: 0, startY: 0, dx: 0, dy: 0, dragging: false },
+  keys: {},
+  mouse: { x: 0, y: 0, down: false, active: false },
+};
+
+// Где рисуются джойстик и кнопка, когда их не трогают
+function controlLayout() {
+  const m = Math.min(screenW, screenH);
+  const r = clamp(m * 0.14, 46, 70);
+  return {
+    joyX: r + 40, joyY: screenH - r - 40, joyR: r,
+    fireX: screenW - r - 40, fireY: screenH - r - 40, fireR: r,
+  };
+}
+
+function onTouchStart(e) {
+  e.preventDefault();
+  Sound.init();
+  Input.mouse.active = false;
+  const L = controlLayout();
+  for (const t of e.changedTouches) {
+    const x = t.clientX, y = t.clientY;
+    if (x < screenW / 2) {
+      if (Input.joy.id === null) {
+        Input.joy.id = t.identifier;
+        Input.joy.radius = L.joyR;
+        Input.joy.baseX = x; Input.joy.baseY = y;
+        Input.joy.x = x; Input.joy.y = y;
+        Input.joy.dx = Input.joy.dy = 0;
+      }
+    } else if (Input.fire.id === null) {
+      Input.fire.id = t.identifier;
+      Input.fire.startX = x; Input.fire.startY = y;
+      Input.fire.dx = Input.fire.dy = 0;
+      Input.fire.dragging = false;
+    }
+  }
+}
+
+function onTouchMove(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === Input.joy.id) {
+      const j = Input.joy;
+      let dx = t.clientX - j.baseX, dy = t.clientY - j.baseY;
+      const len = Math.hypot(dx, dy);
+      if (len > j.radius) {
+        // палец ушёл далеко — «тащим» основание джойстика за ним
+        j.baseX = t.clientX - (dx / len) * j.radius;
+        j.baseY = t.clientY - (dy / len) * j.radius;
+        dx = (dx / len) * j.radius; dy = (dy / len) * j.radius;
+      }
+      j.x = j.baseX + dx; j.y = j.baseY + dy;
+      j.dx = dx / j.radius; j.dy = dy / j.radius;
+    } else if (t.identifier === Input.fire.id) {
+      const f = Input.fire;
+      f.dx = t.clientX - f.startX; f.dy = t.clientY - f.startY;
+      if (Math.hypot(f.dx, f.dy) > 18) f.dragging = true;
+    }
+  }
+}
+
+function onTouchEnd(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === Input.joy.id) { Input.joy.id = null; Input.joy.dx = Input.joy.dy = 0; }
+    if (t.identifier === Input.fire.id) { Input.fire.id = null; Input.fire.dragging = false; }
+  }
+}
+
+canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+canvas.addEventListener('touchcancel', onTouchEnd, { passive: false });
+
+// --- клавиатура и мышь (удобно проверять на компьютере) ---
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  Input.keys[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+});
+document.addEventListener('keyup', (e) => { Input.keys[e.code] = false; });
+canvas.addEventListener('mousemove', (e) => { Input.mouse.x = e.clientX; Input.mouse.y = e.clientY; Input.mouse.active = true; });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) { Input.mouse.down = true; Input.mouse.active = true; Sound.init(); } });
+window.addEventListener('mouseup', () => { Input.mouse.down = false; });
+window.addEventListener('blur', () => { Input.keys = {}; Input.mouse.down = false; });
+
+/* ================================================================
+ * 10. ОБНОВЛЕНИЕ ИГРЫ (каждый кадр)
+ * ================================================================ */
+let camX = W / 2, camY = H / 2, camScale = 1;
+
+function update(dt) {
+  // ---- отсчёт перед раундом ----
+  if (game.phase === 'countdown') {
+    game.countdown -= dt;
+    const sec = Math.ceil(game.countdown);
+    if (sec !== game.lastBeep && sec > 0) { game.lastBeep = sec; Sound.beep(false); }
+    if (game.countdown <= 0) { game.phase = 'playing'; Sound.beep(true); }
+  }
+
+  const canAct = game.phase === 'playing' && me.alive;
+
+  // ---- движение ----
+  let mx = Input.joy.dx, my = Input.joy.dy;
+  const k = Input.keys;
+  const kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+  const ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+  if (kx || ky) { const l = Math.hypot(kx, ky); mx = kx / l; my = ky / l; }
+  const mlen = Math.hypot(mx, my);
+  if (mlen < 0.15 || game.phase === 'roundover' || !me.alive) { mx = my = 0; } // «мёртвая зона» джойстика
+
+  me.vx = mx * CONFIG.PLAYER_SPEED;
+  me.vy = my * CONFIG.PLAYER_SPEED;
+  me.x += me.vx * dt;
+  me.y += me.vy * dt;
+  collideCircle(me, CONFIG.PLAYER_R);
+
+  // ---- прицел ----
+  let manualAim = false;
+  if (Input.fire.id !== null && Input.fire.dragging) {
+    me.angle = Math.atan2(Input.fire.dy, Input.fire.dx); manualAim = true;   // тянем кнопку огня
+  } else if (Input.mouse.active) {
+    const wx = (Input.mouse.x - screenW / 2) / camScale + camX;              // мышь на ПК
+    const wy = (Input.mouse.y - screenH / 2) / camScale + camY;
+    me.angle = Math.atan2(wy - me.y, wx - me.x); manualAim = true;
+  } else if (mx || my) {
+    me.angle = Math.atan2(my, mx);                                          // по направлению движения
+  }
+  // помощь в прицеливании на телефоне: если соперник почти по курсу — доворачиваем
+  if (!manualAim && enemy.alive && CONFIG.AIM_ASSIST_ANGLE > 0) {
+    const toEnemy = Math.atan2(enemy.y - me.y, enemy.x - me.x);
+    if (Math.abs(angleDiff(toEnemy, me.angle)) < CONFIG.AIM_ASSIST_ANGLE &&
+        dist(me.x, me.y, enemy.x, enemy.y) < CONFIG.AIM_ASSIST_RANGE &&
+        lineClear(me.x, me.y, enemy.x, enemy.y)) {
+      me.angle = toEnemy;
+    }
+  }
+
+  // ---- стрельба и перезарядка ----
+  game.fireCooldown -= dt;
+  if (game.reloadTimer > 0) {
+    game.reloadTimer -= dt;
+    if (game.reloadTimer <= 0) { game.ammo = CONFIG.MAG_SIZE; Sound.reload(); }
+  }
+  const wantFire = Input.fire.id !== null || k.Space || Input.mouse.down;
+  if (wantFire && canAct && game.fireCooldown <= 0 && game.reloadTimer <= 0 && game.ammo > 0) {
+    shoot();
+  }
+  if (k.KeyR && game.ammo < CONFIG.MAG_SIZE && game.reloadTimer <= 0) game.reloadTimer = CONFIG.RELOAD_TIME;
+
+  // ---- соперник: плавно двигаем к последней известной позиции ----
+  const age = Math.min(0.2, (now() - enemy.lastUpdate) / 1000); // небольшое предсказание вперёд
+  const px = enemy.tx + enemy.vx * age, py = enemy.ty + enemy.vy * age;
+  const s = Math.min(1, dt * 14);
+  enemy.x += (px - enemy.x) * s;
+  enemy.y += (py - enemy.y) * s;
+
+  // ---- пули ----
+  for (const b of bullets) {
+    if (b.dead) continue;
+    b.life -= dt;
+    if (b.life <= 0) { b.dead = true; continue; }
+    moveBullet(b, dt);
+  }
+  bullets = bullets.filter((b) => !b.dead);
+
+  // ---- частицы ----
+  for (const p of particles) {
+    p.life -= dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.92; p.vy *= 0.92;
+  }
+  particles = particles.filter((p) => p.life > 0);
+
+  // ---- таймеры эффектов ----
+  me.flash = Math.max(0, me.flash - dt);
+  enemy.flash = Math.max(0, enemy.flash - dt);
+  me.hitFlash = Math.max(0, me.hitFlash - dt);
+  enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+  game.shake = Math.max(0, game.shake - dt * 40);
+  game.damageAlpha = Math.max(0, game.damageAlpha - dt * 1.5);
+  game.hitMarker = Math.max(0, game.hitMarker - dt);
+
+  // ---- отправка своего состояния сопернику ----
+  game.sendTimer -= dt;
+  if (game.sendTimer <= 0) {
+    game.sendTimer = 1 / CONFIG.SEND_RATE;
+    Net.send({
+      t: 's',
+      x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10,
+      vx: Math.round(me.vx), vy: Math.round(me.vy),
+      a: Math.round(me.angle * 1000) / 1000,
+      hp: me.hp,
+    });
+  }
+  game.pingTimer -= dt;
+  if (game.pingTimer <= 0) { game.pingTimer = 2; Net.send({ t: 'ping', ts: now() }); }
+}
+
+function shoot() {
+  game.fireCooldown = CONFIG.FIRE_INTERVAL;
+  game.ammo--;
+  if (game.ammo <= 0) game.reloadTimer = CONFIG.RELOAD_TIME; // автоперезарядка
+  const id = ++bulletCounter;
+  // пуля вылетает из ствола, а не из центра персонажа
+  const gx = me.x + Math.cos(me.angle) * (CONFIG.PLAYER_R + 8);
+  const gy = me.y + Math.sin(me.angle) * (CONFIG.PLAYER_R + 8);
+  spawnBullet('me', id, gx, gy, me.angle);
+  Net.send({ t: 'shot', id, x: Math.round(gx * 10) / 10, y: Math.round(gy * 10) / 10, a: Math.round(me.angle * 1000) / 1000 });
+  me.flash = 0.06;
+  game.shake = Math.max(game.shake, 2);
+  Sound.shot();
+}
+
+/* ================================================================
+ * 11. ОТРИСОВКА
+ * ================================================================ */
+
+// Арена (пол + укрытия) не меняется — рисуем её один раз в отдельный canvas
+const arenaCanvas = document.createElement('canvas');
+const ARENA_PAD = 24;  // толщина внешней стены
+const ARENA_RES = 2;   // разрешение (×2 для чёткости на телефонах)
+
+function buildArenaImage() {
+  arenaCanvas.width = (W + ARENA_PAD * 2) * ARENA_RES;
+  arenaCanvas.height = (H + ARENA_PAD * 2) * ARENA_RES;
+  const c = arenaCanvas.getContext('2d');
+  c.scale(ARENA_RES, ARENA_RES);
+  c.translate(ARENA_PAD, ARENA_PAD);
+
+  // внешняя стена
+  c.fillStyle = '#3b3f47';
+  c.fillRect(-ARENA_PAD, -ARENA_PAD, W + ARENA_PAD * 2, H + ARENA_PAD * 2);
+
+  // пол: плитка 50×50 с небольшими различиями оттенка
+  const tile = 50;
+  for (let y = 0; y < H; y += tile) {
+    for (let x = 0; x < W; x += tile) {
+      const v = 44 + ((Math.random() * 6) | 0);
+      c.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+      c.fillRect(x, y, tile, tile);
+    }
+  }
+  c.strokeStyle = 'rgba(0,0,0,0.35)';
+  c.lineWidth = 1;
+  for (let x = 0; x <= W; x += tile) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  for (let y = 0; y <= H; y += tile) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+
+  // разметка: центральный круг и зоны появления
+  c.strokeStyle = 'rgba(240,180,41,0.25)';
+  c.lineWidth = 4;
+  c.beginPath(); c.arc(W / 2, H / 2, 120, 0, Math.PI * 2); c.stroke();
+  c.setLineDash([16, 12]);
+  c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = 'rgba(63,167,255,0.08)'; c.fillRect(0, H / 2 - 90, 110, 180);
+  c.fillStyle = 'rgba(255,77,77,0.08)';  c.fillRect(W - 110, H / 2 - 90, 110, 180);
+
+  // тень по краю арены
+  const g = c.createLinearGradient(0, 0, 0, 30);
+  g.addColorStop(0, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0, 0, W, 30);
+
+  // укрытия: сначала все тени, потом сами объекты
+  c.fillStyle = 'rgba(0,0,0,0.4)';
+  for (const w of WALLS) c.fillRect(w.x + 7, w.y + 9, w.w, w.h);
+  for (const w of WALLS) {
+    if (w.type === 'wall') {
+      c.fillStyle = '#6b717c'; c.fillRect(w.x, w.y, w.w, w.h);
+      c.fillStyle = '#868d99'; c.fillRect(w.x, w.y, w.w, 4); c.fillRect(w.x, w.y, 4, w.h);   // светлая грань
+      c.fillStyle = '#4e535c'; c.fillRect(w.x, w.y + w.h - 4, w.w, 4); c.fillRect(w.x + w.w - 4, w.y, 4, w.h);
+      // жёлто-чёрная полоса посередине длинной стороны
+      c.save();
+      c.beginPath(); c.rect(w.x + 4, w.y + 4, w.w - 8, w.h - 8); c.clip();
+      c.fillStyle = 'rgba(217,162,27,0.35)';
+      for (let i = -w.h; i < w.w + w.h; i += 16) {
+        c.beginPath();
+        c.moveTo(w.x + i, w.y + w.h); c.lineTo(w.x + i + 8, w.y + w.h);
+        c.lineTo(w.x + i + 8 + w.h, w.y); c.lineTo(w.x + i + w.h, w.y); c.fill();
+      }
+      c.restore();
+    } else {
+      // деревянный ящик
+      c.fillStyle = '#9a6a35'; c.fillRect(w.x, w.y, w.w, w.h);
+      c.strokeStyle = '#6b4520'; c.lineWidth = 5;
+      c.strokeRect(w.x + 2.5, w.y + 2.5, w.w - 5, w.h - 5);
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(w.x + 4, w.y + 4); c.lineTo(w.x + w.w - 4, w.y + w.h - 4); c.stroke();
+      c.strokeStyle = 'rgba(255,220,160,0.25)'; c.lineWidth = 1;
+      for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(w.x + 6, w.y + (w.h * i) / 4); c.lineTo(w.x + w.w - 6, w.y + (w.h * i) / 4); c.stroke(); }
+    }
+  }
+}
+
+function drawPlayer(p, color, label) {
+  if (!p.alive) return;
+  const r = CONFIG.PLAYER_R;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  // тень
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(4, 6, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.rotate(p.angle);
+  // оружие
+  ctx.fillStyle = '#1d2026';
+  ctx.fillRect(r * 0.2, -4, r + 12, 8);
+  ctx.fillStyle = '#3a3f48';
+  ctx.fillRect(r * 0.2, -4, 10, 8);
+  // вспышка выстрела
+  if (p.flash > 0) {
+    ctx.fillStyle = 'rgba(255,220,120,0.9)';
+    ctx.beginPath(); ctx.arc(r + 18, 0, 9 + Math.random() * 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(r + 16, 0, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  // плечи и тело
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.stroke();
+  // голова (шлем)
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.arc(2, 0, r * 0.55, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.beginPath(); ctx.arc(0, -2, r * 0.45, 0, Math.PI * 2); ctx.fill();
+  // белая вспышка при попадании
+  if (p.hitFlash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${p.hitFlash * 5})`;
+    ctx.beginPath(); ctx.arc(0, 0, r + 1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // подпись и полоска HP над персонажем
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillText(label, p.x + 1, p.y - r - 15);
+  ctx.fillStyle = color;
+  ctx.fillText(label, p.x, p.y - r - 16);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(p.x - 22, p.y - r - 11, 44, 5);
+  ctx.fillStyle = p.hp > 30 ? '#46d36b' : '#ff4d4d';
+  ctx.fillRect(p.x - 22, p.y - r - 11, 44 * (p.hp / CONFIG.MAX_HP), 5);
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#14171c';
+  ctx.fillRect(0, 0, screenW, screenH);
+
+  // ---- камера следует за мной, не выходя за края арены ----
+  camScale = Math.min(screenW, screenH) / CONFIG.VIEW_SHORT_SIDE;
+  const viewW = screenW / camScale, viewH = screenH / camScale;
+  const targetX = viewW >= W + ARENA_PAD * 2 ? W / 2 : clamp(me.x, viewW / 2 - ARENA_PAD, W + ARENA_PAD - viewW / 2);
+  const targetY = viewH >= H + ARENA_PAD * 2 ? H / 2 : clamp(me.y, viewH / 2 - ARENA_PAD, H + ARENA_PAD - viewH / 2);
+  camX = targetX + (Math.random() - 0.5) * game.shake;
+  camY = targetY + (Math.random() - 0.5) * game.shake;
+
+  ctx.setTransform(dpr * camScale, 0, 0, dpr * camScale,
+    dpr * (screenW / 2 - camX * camScale), dpr * (screenH / 2 - camY * camScale));
+
+  // арена
+  ctx.drawImage(arenaCanvas, -ARENA_PAD, -ARENA_PAD, W + ARENA_PAD * 2, H + ARENA_PAD * 2);
+
+  // пули (короткий светящийся след)
+  ctx.lineCap = 'round';
+  for (const b of bullets) {
+    const len = 0.025;
+    ctx.strokeStyle = b.owner === 'me' ? 'rgba(255,230,120,0.95)' : 'rgba(255,120,80,0.95)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(b.x - b.vx * len, b.y - b.vy * len); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // игроки
+  if (game.phase !== 'menu') {
+    drawPlayer(enemy, '#ff4d4d', 'ВРАГ');
+    drawPlayer(me, '#3fa7ff', 'ВЫ');
+  }
+
+  // частицы
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // крестик попадания над соперником
+  if (game.hitMarker > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${game.hitMarker * 4})`;
+    ctx.lineWidth = 3;
+    const s = 10, x = enemy.x, y = enemy.y;
+    ctx.beginPath();
+    ctx.moveTo(x - s * 2, y - s * 2); ctx.lineTo(x - s, y - s);
+    ctx.moveTo(x + s * 2, y - s * 2); ctx.lineTo(x + s, y - s);
+    ctx.moveTo(x - s * 2, y + s * 2); ctx.lineTo(x - s, y + s);
+    ctx.moveTo(x + s * 2, y + s * 2); ctx.lineTo(x + s, y + s);
+    ctx.stroke();
+  }
+
+  // ---- интерфейс поверх (в экранных координатах) ----
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (game.phase !== 'menu') drawHUD();
+}
+
+function drawBar(x, y, w, label, hp, color, alignRight) {
+  const h = 14;
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = alignRight ? 'right' : 'left';
+  ctx.fillStyle = color;
+  ctx.fillText(label + '  ' + Math.ceil(hp), alignRight ? x + w : x, y - 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(x, y, w, h);
+  const p = clamp(hp / CONFIG.MAX_HP, 0, 1);
+  ctx.fillStyle = color;
+  if (alignRight) ctx.fillRect(x + w * (1 - p), y, w * p, h);
+  else ctx.fillRect(x, y, w * p, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+function drawHUD() {
+  const pad = 16;
+  const barW = clamp(screenW * 0.3, 110, 260);
+  const top = 30;
+
+  // HP: я слева, соперник справа
+  drawBar(pad, top, barW, 'ВЫ', me.hp, '#3fa7ff', false);
+  drawBar(screenW - pad - barW, top, barW, 'ВРАГ', enemy.hp, '#ff4d4d', true);
+
+  // счёт и пинг по центру
+  ctx.textAlign = 'center';
+  ctx.font = '900 26px sans-serif';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(game.score.me + ' : ' + game.score.enemy, screenW / 2, top + 10);
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = game.ping < 120 ? '#46d36b' : game.ping < 250 ? '#f0b429' : '#ff4d4d';
+  ctx.fillText('пинг ' + Math.round(game.ping) + ' мс', screenW / 2, top + 26);
+
+  // стрелка к сопернику, если его не видно на экране
+  const ex = (enemy.x - camX) * camScale + screenW / 2;
+  const ey = (enemy.y - camY) * camScale + screenH / 2;
+  if (enemy.alive && (ex < 0 || ex > screenW || ey < 0 || ey > screenH)) {
+    const a = Math.atan2(ey - screenH / 2, ex - screenW / 2);
+    const ax = clamp(ex, 30, screenW - 30), ay = clamp(ey, 70, screenH - 30);
+    ctx.save();
+    ctx.translate(ax, ay); ctx.rotate(a);
+    ctx.fillStyle = 'rgba(255,77,77,0.85)';
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- джойстик ----
+  const L = controlLayout();
+  const j = Input.joy;
+  const jActive = j.id !== null;
+  const bx = jActive ? j.baseX : L.joyX, by = jActive ? j.baseY : L.joyY;
+  ctx.fillStyle = jActive ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(bx, by, L.joyR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = jActive ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.25)';
+  ctx.beginPath(); ctx.arc(jActive ? j.x : bx, jActive ? j.y : by, L.joyR * 0.42, 0, Math.PI * 2); ctx.fill();
+
+  // ---- кнопка огня (с патронами внутри) ----
+  const fActive = Input.fire.id !== null;
+  ctx.fillStyle = fActive ? 'rgba(255,77,77,0.55)' : 'rgba(255,77,77,0.3)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath(); ctx.arc(L.fireX, L.fireY, L.fireR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // кольцо перезарядки
+  if (game.reloadTimer > 0) {
+    const p = 1 - game.reloadTimer / CONFIG.RELOAD_TIME;
+    ctx.strokeStyle = '#f0b429'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(L.fireX, L.fireY, L.fireR + 6, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = '900 ' + Math.round(L.fireR * 0.42) + 'px sans-serif';
+  ctx.fillText(game.reloadTimer > 0 ? '…' : game.ammo, L.fireX, L.fireY + L.fireR * 0.15);
+  ctx.font = 'bold ' + Math.round(L.fireR * 0.2) + 'px sans-serif';
+  ctx.fillText('ОГОНЬ', L.fireX, L.fireY + L.fireR * 0.48);
+  // линия прицела при перетаскивании кнопки огня
+  if (fActive && Input.fire.dragging) {
+    const a = Math.atan2(Input.fire.dy, Input.fire.dx);
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(Input.fire.startX, Input.fire.startY);
+    ctx.lineTo(Input.fire.startX + Math.cos(a) * 50, Input.fire.startY + Math.sin(a) * 50);
+    ctx.stroke();
+  }
+
+  // ---- отсчёт ----
+  if (game.phase === 'countdown') {
+    ctx.font = '900 90px sans-serif';
+    ctx.fillStyle = '#f0b429';
+    ctx.fillText(Math.max(1, Math.ceil(game.countdown)), screenW / 2, screenH / 2 + 30);
+  } else if (game.phase === 'playing' && game.countdown > -0.8) { // «В БОЙ!» висит ~0.8 с после старта
+    ctx.font = '900 54px sans-serif';
+    ctx.fillStyle = '#f0b429';
+    ctx.fillText('В БОЙ!', screenW / 2, screenH / 2 + 20);
+  }
+
+  // красная рамка при уроне
+  if (game.damageAlpha > 0) {
+    const g = ctx.createRadialGradient(screenW / 2, screenH / 2, Math.min(screenW, screenH) * 0.3, screenW / 2, screenH / 2, Math.max(screenW, screenH) * 0.7);
+    g.addColorStop(0, 'rgba(200,0,0,0)');
+    g.addColorStop(1, `rgba(200,0,0,${game.damageAlpha})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, screenW, screenH);
+  }
+}
+
+/* ================================================================
+ * 12. ИНТЕРФЕЙС МЕНЮ
+ * ================================================================ */
+const UI = {
+  status(text, kind) {
+    const el = document.getElementById('status');
+    el.textContent = text || '';
+    el.className = kind || '';
+  },
+  showHost(code) {
+    document.getElementById('menu-main').classList.add('hidden');
+    document.getElementById('menu-host').classList.remove('hidden');
+    document.getElementById('room-code').textContent = code;
+  },
+  showMain() {
+    document.getElementById('menu-main').classList.remove('hidden');
+    document.getElementById('menu-host').classList.add('hidden');
+  },
+  setBusy(busy) {
+    document.getElementById('btn-join').disabled = busy;
+    document.getElementById('btn-create').disabled = busy;
+  },
+  showResult() {
+    const t = document.getElementById('result-title');
+    const texts = { win: 'ПОБЕДА', lose: 'ПОРАЖЕНИЕ', draw: 'НИЧЬЯ' };
+    t.textContent = texts[game.lastResult];
+    t.className = game.lastResult;
+    document.getElementById('result-score').textContent = 'Счёт  ' + game.score.me + ' : ' + game.score.enemy;
+    document.getElementById('result-wait').textContent = '';
+    document.getElementById('result').classList.remove('hidden');
+  },
+};
+
+function showMenu() {
+  game.phase = 'menu';
+  document.getElementById('result').classList.add('hidden');
+  document.getElementById('menu').classList.remove('hidden');
+  UI.showMain();
+  UI.setBusy(false);
+}
+
+// Пытаемся развернуть на весь экран (на Android это убирает адресную строку)
+function tryFullscreen() {
+  const el = document.documentElement;
+  const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (fn && !document.fullscreenElement) { try { const p = fn.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+}
+
+// Не даём экрану погаснуть во время игры
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+
+document.getElementById('btn-create').addEventListener('click', () => {
+  Sound.init(); tryFullscreen();
+  Net.host();
+});
+document.getElementById('btn-join').addEventListener('click', () => {
+  Sound.init(); tryFullscreen();
+  Net.join(document.getElementById('code-input').value);
+});
+document.getElementById('code-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btn-join').click();
+});
+document.getElementById('btn-cancel').addEventListener('click', () => {
+  Net.reset(); UI.showMain(); UI.status('');
+});
+document.getElementById('btn-share').addEventListener('click', async () => {
+  const text = 'Заходи в Tactical Strike Online! Код комнаты: ' + Net.code;
+  const url = location.protocol.startsWith('http') ? location.origin + location.pathname + '?room=' + Net.code : undefined;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Tactical Strike Online', text, url });
+    else { await navigator.clipboard.writeText(url ? text + '\n' + url : text); UI.status('Скопировано!', 'ok'); }
+  } catch (e) { /* пользователь отменил */ }
+});
+document.getElementById('btn-rematch').addEventListener('click', () => {
+  Net.send({ t: 'restart' });
+  startRound();
+});
+document.getElementById('btn-leave').addEventListener('click', () => {
+  Net.send({ t: 'bye' });
+  setTimeout(() => Net.reset(), 100); // даём сообщению уйти
+  showMenu();
+  UI.status('');
+});
+
+// Если открыли ссылку вида ...?room=ABCDE — подставляем код
+(function () {
+  const room = new URLSearchParams(location.search).get('room');
+  if (room) {
+    document.getElementById('code-input').value = room.toUpperCase().slice(0, CONFIG.CODE_LENGTH);
+    UI.status('Код подставлен — нажми «Подключиться».', 'ok');
+  }
+})();
+
+/* ================================================================
+ * 13. ЗАПУСК И ГЛАВНЫЙ ЦИКЛ
+ * ================================================================ */
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  screenW = window.innerWidth;
+  screenH = window.innerHeight;
+  canvas.width = Math.round(screenW * dpr);
+  canvas.height = Math.round(screenH * dpr);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+let lastTime = now();
+function loop() {
+  requestAnimationFrame(loop);
+  const t = now();
+  const dt = Math.min((t - lastTime) / 1000, 0.05); // не больше 50 мс за кадр
+  lastTime = t;
+  if (game.phase !== 'menu') update(dt);
+  if (game.phase === 'playing') game.countdown -= dt; // для надписи «В БОЙ!»
+  render();
+}
+
+// На заставке показываем арену целиком
+me.x = W / 2; me.y = H / 2;
+buildArenaImage();
+resize();
+loop();
+</script>
+</body>
+</html>
