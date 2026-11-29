@@ -1693,7 +1693,7 @@ const SKIN_TONES = ['#f3d2b6', '#e8b996', '#d9a47c', '#b97d55', '#8a5a3c', '#5e3
 const HAIR_COLORS = ['#1e1612', '#3b2618', '#6b4428', '#b0803f', '#e0c27a', '#8a2f1e', '#9a9a9a', '#e8e8e8'];
 const HAIR_STYLES = ['short', 'buzz', 'side', 'curly', 'long', 'ponytail', 'bun', 'bob', 'bald'];
 const HAIR_NAMES = { short: 'Короткая', buzz: 'Ёжик', side: 'Набок', curly: 'Кудри', long: 'Длинные', ponytail: 'Хвост', bun: 'Пучок', bob: 'Каре', bald: 'Лысый' };
-const BUILDS = ['Худой', 'Средний', 'Спортивный'];
+const BUILDS = ['Худой', 'Средний', 'Спортивный', 'Мускулистый', 'Крупный'];   // 3 — главный герой: атлет ростом ~8 голов
 
 // Каталог одежды: id → вещь. st — фасон, c — цвет, p — цена в магазине.
 // Фасоны верха: tshirt, tank, shirt, hoodie, jacket, sweater, suit, dress (платье: верх + юбка)
@@ -1753,7 +1753,7 @@ function randomLook(seed) {
   const top = dress ? pick(ofCat('top', (c) => c.st === 'dress')) : pick(ofCat('top', (c) => c.st !== 'dress'));
   const bot = pick(ofCat('bot', (c) => s === 'f' || c.st !== 'skirt'));
   return {
-    s, b: r() < 0.25 ? 0 : r() < 0.7 ? 1 : 2,
+    s, b: (() => { const v = r(); return v < 0.2 ? 0 : v < 0.55 ? 1 : v < 0.75 ? 2 : v < 0.83 && s === 'm' ? 3 : 4; })(),   // худой / средний / спортивный / мускулистый / крупный
     h: Math.round((s === 'm' ? 1.68 + r() * 0.24 : 1.58 + r() * 0.2) * 100) / 100,
     sk: (r() * SKIN_TONES.length) | 0,
     hs: s === 'm' ? pick(['short', 'buzz', 'side', 'curly', 'bald', 'short']) : pick(['long', 'ponytail', 'bun', 'bob', 'curly', 'long']),
@@ -1764,15 +1764,15 @@ function randomLook(seed) {
   };
 }
 // Внешность в строку и обратно (для сети и сохранения)
-function lookCode(l) { return [l.s, l.b, l.h, l.sk, l.hs, l.hc, l.beard ? 1 : 0, l.top || '', l.bot || '', l.shoe || '', l.hat || '', l.acc || ''].join('|'); }
+function lookCode(l) { return [l.s, l.b, l.h, l.sk, l.hs, l.hc, l.beard ? 1 : 0, l.top || '', l.bot || '', l.shoe || '', l.hat || '', l.acc || '', l.st ? 1 : 0].join('|'); }   // st — щетина
 function parseLook(code) {
   const a = String(code || '').split('|');
   if (a.length < 12) return null;
   const known = (id) => (id && CLOTHES[id] ? id : '');
   return {
-    s: a[0] === 'f' ? 'f' : 'm', b: clamp(+a[1] | 0, 0, 2), h: clamp(+a[2] || 1.75, 1.5, 2.0), sk: clamp(+a[3] | 0, 0, SKIN_TONES.length - 1),
+    s: a[0] === 'f' ? 'f' : 'm', b: clamp(+a[1] | 0, 0, 4), h: clamp(+a[2] || 1.75, 1.5, 2.0), sk: clamp(+a[3] | 0, 0, SKIN_TONES.length - 1),
     hs: HAIR_STYLES.includes(a[4]) ? a[4] : 'short', hc: clamp(+a[5] | 0, 0, HAIR_COLORS.length - 1), beard: a[6] === '1' ? 1 : 0,
-    top: known(a[7]), bot: known(a[8]), shoe: known(a[9]), hat: known(a[10]), acc: known(a[11]),
+    top: known(a[7]), bot: known(a[8]), shoe: known(a[9]), hat: known(a[10]), acc: known(a[11]), st: a[12] === '1' ? 1 : 0,
   };
 }
 
@@ -1813,8 +1813,12 @@ const HBI = Object.fromEntries(HB.map((n, i) => [n, i]));
 function buildHuman(look) {
   const H = look.h, f = look.s === 'f';
   const lo = GFX.level === 'low', seg = lo ? 7 : 10, sw = lo ? 8 : 12, sh = lo ? 6 : 9;
-  const bf = [0.86, 1, 1.1][look.b];                 // телосложение: худой / средний / спортивный
-  const arm = [0.85, 1, 1.18][look.b] * (f ? 0.9 : 1), leg = [0.88, 1, 1.1][look.b] * (f ? 1.04 : 1);
+  // телосложение: худой / средний / спортивный / мускулистый (герой) / крупный
+  const mus = look.b === 3, big = look.b === 4;
+  const bf = [0.86, 1, 1.1, 1.2, 1.22][look.b] || 1;
+  const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1), leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1);
+  const headK = mus ? 0.935 : 1;                     // у атлета голова меньше: рост ≈ 8 голов
+  const waistK = mus ? 0.92 : big ? 1.4 : bf;         // узкая талия у атлета, живот у крупного
   const C = (c) => new THREE.Color(c);
   const skin = C(look.skin || SKIN_TONES[look.sk]), hair = C(HAIR_COLORS[look.hc]);   // skin — особая кожа (Халкор, Корвакс)
   const top = CLOTHES[look.top] || CLOTHES.tshirt_white, bot = CLOTHES[look.bot], shoe = CLOTHES[look.shoe] || CLOTHES.sneak_white;
@@ -1847,15 +1851,16 @@ function buildHuman(look) {
   const box = (b, x, y, z, w, h, d, col) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); sb.add(g, HBI[b], col); };
 
   // --- голова, шея, лицо ---
-  const hr = { x: 0.05 * H, y: 0.066 * H, z: 0.058 * H }, hy = Y.chin + hr.y;
+  const hr = { x: 0.05 * H * headK, y: 0.066 * H * headK, z: 0.058 * H * headK }, hy = H - hr.y * 1.03;
   ell('head', 0, hy, 0.004 * H, hr.x, hr.y, hr.z, skin);
-  cyl('neck', 0, Y.neck - 0.02 * H, Y.chin + 0.015 * H, -0.004 * H, 0.027 * H, 0.023 * H, skin);
+  cyl('neck', 0, Y.neck - 0.02 * H, hy - hr.y * 0.6, -0.004 * H, (mus ? 0.034 : 0.027) * H, (mus ? 0.028 : 0.023) * H, skin);   // у атлета шея мощнее
   const eyeC = C('#1d1a18');
   for (const ex of [-1, 1]) ell('head', ex * 0.018 * H, hy + 0.006 * H, hr.z * 0.93, 0.0055 * H, 0.0065 * H, 0.004 * H, eyeC);
   ell('head', 0, hy - 0.008 * H, hr.z + 0.003 * H, 0.0065 * H, 0.009 * H, 0.008 * H, skin.clone().multiplyScalar(0.94));   // нос
   for (const ex of [-1, 1]) ell('head', ex * hr.x * 0.98, hy, 0, 0.007 * H, 0.012 * H, 0.009 * H, skin);                     // уши
   if (acc && acc.st === 'shades') box('head', 0, hy + 0.006 * H, hr.z * 0.97, 0.075 * H, 0.012 * H, 0.006 * H, C(acc.c));
   if (look.beard) ell('head', 0, hy - 0.04 * H, 0.02 * H, hr.x * 0.82, 0.032 * H, hr.z * 0.75, hair);
+  else if (look.st) ell('head', 0, hy - 0.026 * H * headK, -0.002 * H, hr.x * 0.97, 0.03 * H * headK, hr.z * 0.95, skin.clone().lerp(hair, 0.38));   // не ниже подбородка   // щетина: тень на скулах и подбородке
 
   // --- причёска (если нет шапки, закрывающей волосы) ---
   const hs = look.hs, covered = hat && hat.st !== 'cap';
@@ -1887,10 +1892,16 @@ function buildHuman(look) {
 
   // --- туловище: таз, живот, грудь (узкая талия, у женщин — шире бёдра) ---
   ell('hips', 0, Y.pelvis + 0.005 * H, 0, (f ? 0.098 : 0.088) * H * bf, 0.06 * H, 0.056 * H, botSt === 'skirt' ? botC : botC);
-  cyl('spine', 0, Y.waist - 0.03 * H, Y.chest, 0, (f ? 0.066 : 0.074) * H * bf, (f ? 0.074 : 0.088) * H * bf, topC, 0.72);
+  cyl('spine', 0, Y.waist - 0.03 * H, Y.chest, 0, (f ? 0.066 : 0.074) * H * waistK, (f ? 0.074 : 0.088) * H * bf, topC, big ? 0.85 : 0.72);
   ell('chest', 0, Y.chest + 0.03 * H, f ? 0.004 * H : 0, sx * 0.86, 0.09 * H, (f ? 0.068 : 0.064) * H * bf, topC);
+  if (mus) {      // развитая грудь (две мышцы) и широчайшие — V-силуэт
+    for (const ex of [-1, 1]) ell('chest', ex * 0.034 * H, Y.chest + 0.05 * H, 0.04 * H, 0.056 * H, 0.036 * H, 0.04 * H, topC);   // плоские широкие пластины, сливаются посередине
+    ell('chest', 0, Y.chest - 0.01 * H, -0.012 * H, sx * 0.82, 0.07 * H, 0.06 * H, topC);
+  }
+  if (big) ell('spine', 0, Y.waist + 0.02 * H, 0.03 * H, 0.08 * H, 0.07 * H, 0.07 * H, topC);   // животик крупного
   // линия плеч (трапеция) — связывает грудь с руками, без «шарниров»
-  ell('chest', 0, Y.shoulder - 0.012 * H, -0.004 * H, sx + 0.018 * H * arm, 0.03 * H, 0.05 * H * bf, sleeve === 0 && top.st === 'tank' ? skin : topC);
+  ell('chest', 0, Y.shoulder - 0.012 * H, -0.004 * H, sx + 0.018 * H * Math.min(arm, 1.2), 0.03 * H, 0.05 * H * bf, sleeve === 0 && top.st === 'tank' ? skin : topC);
+  if (mus) ell('chest', 0, Y.shoulder + 0.008 * H, -0.01 * H, 0.07 * H, 0.03 * H, 0.04 * H, sleeve === 0 && top.st === 'tank' ? skin : topC);   // мощные трапеции у шеи
   // детали одежды
   if (top.st === 'suit' || top.st === 'jacket') {
     const inner = C(top.st === 'suit' ? '#f6f6f6' : '#3a3d42');
@@ -1915,7 +1926,8 @@ function buildHuman(look) {
   for (const [a, fo, ha, side] of [['armL', 'foreL', 'handL', 1], ['armR', 'foreR', 'handR', -1]]) {
     const x = P[a][0], ys = Y.shoulder, ye = ys - 0.19 * H, yw = ys - 0.35 * H;
     const upperC = sleeve >= 1 ? topC : skin, lowerC = sleeve >= 2 ? topC : skin;
-    ell(a, x, ys - 0.012 * H, 0, 0.03 * H * arm, 0.034 * H * arm, 0.03 * H * arm, sleeve >= 1 ? topC : skin);   // дельта
+    const da = Math.min(arm, 1.18);
+    ell(a, x, ys - 0.012 * H, 0, 0.03 * H * da, 0.034 * H * da, 0.03 * H * da, sleeve >= 1 ? topC : skin);   // дельта
     cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * arm, 0.027 * H * arm, upperC);
     ell(fo, x, ye, 0, 0.021 * H * arm, 0.021 * H * arm, 0.021 * H * arm, sleeve >= 2 ? topC : skin);
     cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * arm, 0.021 * H * arm, lowerC);
@@ -2033,8 +2045,9 @@ function animateCharacter(ch, phase, amount, inAir, dt = FRAME_DT) {
   b[HBI.shinR].rotation.x = mix(pose.shinR, 1.45);
   b[HBI.footL].rotation.x = mix(-pose.shinL * 0.35 - pose.thighL * 0.2, 0);
   b[HBI.footR].rotation.x = mix(-pose.shinR * 0.35 - pose.thighR * 0.2, 0);
-  b[HBI.armL].rotation.set(mix(pose.armL, -0.95), 0, mix(0.07 + 0.4 * air, 0.12));
-  b[HBI.armR].rotation.set(mix(pose.armR, -0.95), 0, mix(-0.07 - 0.4 * air, -0.12));
+  const lat = u.look.b === 3 ? 0.13 : u.look.b === 4 ? 0.09 : 0;     // мускулистые руки не прижаты к телу
+  b[HBI.armL].rotation.set(mix(pose.armL, -0.95), 0, mix(0.07 + lat + 0.4 * air, 0.12));
+  b[HBI.armR].rotation.set(mix(pose.armR, -0.95), 0, mix(-0.07 - lat - 0.4 * air, -0.12));
   b[HBI.foreL].rotation.x = mix(pose.foreL, -0.5);
   b[HBI.foreR].rotation.x = mix(pose.foreR, -0.5);
   b[HBI.spine].rotation.x = mix(pose.spine, -0.08);
@@ -4314,9 +4327,27 @@ function createCars() {
 // Внешность и одежда игрока (гардероб — раздел 14в). Хранится в браузере.
 const Outfit = {
   look: null,
-  load() { try { this.look = parseLook(localStorage.getItem('cityDriveLook')); } catch (e) { this.look = null; } },
+  load() {
+    try { this.look = parseLook(localStorage.getItem('cityDriveLook')); } catch (e) { this.look = null; }
+    // один раз: старый персонаж становится мускулистым героем (одежда и цвета сохраняются)
+    try {
+      if (this.look && !localStorage.getItem('cityDriveLookV2')) {
+        Object.assign(this.look, { s: 'm', b: 3, h: Math.max(1.82, this.look.h), st: 1, beard: 0 });
+        if (!['short', 'buzz', 'side', 'curly', 'bald'].includes(this.look.hs)) this.look.hs = 'short';
+        if (CLOTHES[this.look.top] && CLOTHES[this.look.top].st === 'dress') { this.look.top = 'tshirt_white'; this.look.bot = 'jeans_blue'; }
+        if (CLOTHES[this.look.bot] && CLOTHES[this.look.bot].st === 'skirt') this.look.bot = 'jeans_blue';
+        this.save();
+      }
+      localStorage.setItem('cityDriveLookV2', '1');
+    } catch (e) {}
+  },
   save() { try { localStorage.setItem('cityDriveLook', lookCode(this.look)); } catch (e) {} },
-  myLook(slot) { if (!this.look) this.look = randomLook(hashStr('player' + slot) + 5); return this.look; },
+  // главный герой: мускулистый атлет, короткая стрижка, щетина (цвета — разные у игроков)
+  heroLook(slot) {
+    const r = randomLook(hashStr('player' + slot) + 5);
+    return Object.assign(r, { s: 'm', b: 3, h: 1.86, hs: ['short', 'buzz', 'side'][slot % 3], beard: 0, st: 1, sk: [0, 1, 2, 4][slot % 4], hc: [1, 0, 3, 2][slot % 4], top: 'tshirt_white', bot: 'jeans_blue', shoe: 'sneak_white', hat: '', acc: '' });
+  },
+  myLook(slot) { if (!this.look) this.look = this.heroLook(slot); return this.look; },
   // применить внешность к своему персонажу (и сообщить другим игрокам)
   apply(look) {
     this.look = look; this.save();
@@ -7181,6 +7212,7 @@ const Wardrobe = {
       html += '<div class="wr-row"><b>Причёска</b>' + seg('hs', HAIR_STYLES.map((h) => [h, HAIR_NAMES[h]]), l.hs) + '</div>';
       html += '<div class="wr-row"><b>Цвет волос</b>' + sw('hc', HAIR_COLORS, l.hc) + '</div>';
       html += '<div class="wr-row"><b>Борода</b>' + seg('beard', [[0, 'Нет'], [1, 'Есть']], l.beard ? 1 : 0) + '</div>';
+      html += '<div class="wr-row"><b>Щетина</b>' + seg('st', [[0, 'Нет'], [1, 'Есть']], l.st ? 1 : 0) + '</div>';
     } else {
       const cat = this.tab, slot = this.slot(cat);
       const items = Object.values(CLOTHES).filter((c) => c.cat === cat && !c.hidden && !(shop && c.rare) && (shop || this.owned.has(c.id)));
