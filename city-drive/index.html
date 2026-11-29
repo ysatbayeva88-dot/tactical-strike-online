@@ -418,6 +418,7 @@
   label.chk { display: flex; align-items: center; gap: 10px; margin: 8px 2px; font-size: 15px; color: var(--text); text-align: left; cursor: pointer; }
   label.chk input { width: 20px; height: 20px; padding: 0; accent-color: var(--accent); }
   #gfx-note { min-height: 18px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+  .ui-seg { align-items: center; margin-top: 6px; } .ui-seg span { font-size: 13px; color: var(--muted); } .ui-seg .seg-btn { padding: 6px; font-size: 13px; }
   .small-btn { display: inline-block; width: auto; padding: 6px 12px; margin: 6px 0 0; font-size: 13px; }
 
   @media (max-height: 520px) {
@@ -437,6 +438,80 @@
     /* на низком экране табличка места — слева под инфо-панелью, чтобы не закрывать кнопки справа */
     #place { top: calc(max(10px, env(safe-area-inset-top)) + 128px); left: max(10px, env(safe-area-inset-left)); right: auto; width: auto; max-width: 200px; }
   }
+
+  /* ================= HUD по краям (центр экрана свободен) ================= */
+  .panel { background: rgba(12, 16, 22, 0.45); border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 5px 8px; backdrop-filter: blur(3px); text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+  #lt { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 280px; pointer-events: none; }
+  #lt #info { position: static; min-width: 0; font-size: 11px; padding: 5px 8px; }
+  #money-box { position: relative; padding: 0; }
+  #money { font-size: 17px; font-weight: 900; color: var(--ok); margin: 0; }
+  #money-gain { position: absolute; left: 100%; top: 0; margin-left: 6px; font-size: 13px; }
+  #players div { line-height: 1.4; font-size: 11px; }
+  #players span.money { display: none; }
+  .mini-btn { pointer-events: auto; margin-top: 2px; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); color: var(--muted); font-size: 10px; cursor: pointer; }
+  #code-box { font-size: 11px; margin-top: 2px; } #room-line { margin: 0; font-size: 11px; } #room-line b { font-size: 13px; }
+  #fps { font-size: 9px; opacity: 0.7; margin: 0 0 0 6px; display: inline-block; }
+  #code-tog { display: inline-block; }
+  #lt #heist { position: static; transform: none; max-width: 270px; font-size: 11px; text-align: left; padding: 4px 8px; background: rgba(130, 20, 24, 0.5); }
+  #quest { pointer-events: auto; position: static; display: flex; gap: 6px; align-items: flex-start; max-width: 270px; font-size: 11px; font-weight: 700; padding: 4px 8px; background: rgba(20, 60, 100, 0.45); cursor: pointer; }
+  #quest #mission { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #quest.collapsed #mission { display: none; }
+  #quest-ico { font-size: 13px; line-height: 1.1; }
+  #lt #place { position: static; width: auto; font-size: 10px; color: var(--muted); padding: 0 2px; text-shadow: 0 1px 2px #000; }
+  #minimap { width: 128px; height: 128px; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); border-width: 2px; }
+  #rt-btns { position: absolute; top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 136px); display: flex; flex-direction: column; gap: 6px; }
+  #rt-btns .hudbtn { width: 34px; height: 34px; border-radius: 50%; font-size: 16px; }   /* перекрывает старые правила кнопок */
+  .hudbtn { pointer-events: auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); background: rgba(12,16,22,0.45); color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+  #lb { position: absolute; left: max(8px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); pointer-events: none; }
+  #lb #hp-box { display: flex; flex-direction: column; gap: 3px; padding: 5px 8px; min-width: 120px; font-size: 10px; }
+  #lb .st { display: flex; align-items: center; gap: 5px; }
+  #lb .st i { font-style: normal; width: 14px; text-align: center; font-size: 11px; }
+  #lb .bar { width: 82px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  #lb .bar > div { height: 100%; width: 100%; }
+  #hp-bar { background: #ff5a6e; } #food-bar { background: #f0a830; } #sleep-bar { background: #9f8cff; } #en-bar { background: #7fd0ff; }
+  #hp-val { font-size: 10px; color: var(--muted); }
+  #st-foot { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); font-size: 10px; }
+  #mods-line { letter-spacing: 2px; background: none; border: none; padding: 0; font-size: 12px; }
+  #lb #weapon-hud, #lb #hero-hud { position: static; transform: none; font-size: 10px; font-weight: 700; color: #cfe4ff; padding: 0; background: none; border: none; max-width: 200px; white-space: normal; }
+  #lb #weapon-hud small { display: none; }
+  #speedo { left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); padding: 4px 10px; min-width: 90px; }
+  #speed-value { font-size: 24px; } #speedo small { font-size: 9px; } #fuel { width: 80px; height: 4px; margin: 3px auto 1px; }
+  /* подсказка: мелкая, полупрозрачная, внизу по центру, сама гаснет через 3 с */
+  #prompt { left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 66px); transform: translateX(-50%); font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 8px; background: rgba(0,0,0,0.35); color: rgba(255,255,255,0.9); transition: opacity 0.6s; max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #prompt.faded { opacity: 0; }
+  #prompt kbd { padding: 0 5px; margin-right: 4px; font-size: 11px; }
+  /* сообщения: сверху по центру, у края, коротко */
+  #toast { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(52vw, 520px); font-size: 12px; font-weight: 700; padding: 5px 12px; }
+  #lock-hint { position: absolute; top: auto; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 40px); transform: translateX(-50%); background: none; border: none; font-size: 11px; color: rgba(255,255,255,0.75); text-shadow: 0 1px 2px #000; }
+  /* сенсорные кнопки — чуть прозрачнее */
+  .tbtn { opacity: 0.82; font-size: 11px; }
+  #btn-extra { font-size: 10px; width: 66px; height: 66px; }
+  #btn-eye { position: fixed; z-index: 30; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.25); color: #fff; opacity: 0.5; font-size: 14px; padding: 0; }
+  /* размер интерфейса */
+  body.ui-s .uiz, body.ui-s .tbtn { zoom: 0.85; }
+  body.ui-l .uiz, body.ui-l .tbtn { zoom: 1.2; }
+  /* скрытый интерфейс: остаются едва заметные кнопки управления */
+  body.hide-ui #hud { display: none; }
+  body.hide-ui .tbtn { opacity: 0.12; }
+  /* альбомный телефон: полосы в одну узкую строку над джойстиком, всё мельче */
+  @media (max-height: 520px) {
+    #minimap { width: 104px; height: 104px; }
+    #rt-btns { right: calc(max(8px, env(safe-area-inset-right)) + 110px); gap: 5px; }
+    #rt-btns .hudbtn { width: 30px; height: 30px; font-size: 14px; }
+    #toast { max-width: 44vw; font-size: 11px; }
+    #lt { max-width: 230px; } #money { font-size: 15px; }
+    #lt #place { position: static; top: auto; left: auto; max-width: 220px; }
+    #lb #hp-box { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 220px; min-width: 0; padding: 3px 6px; font-size: 9px; }
+    #lb .bar { width: 30px; height: 3px; }
+    #lb .st i { width: 11px; font-size: 9px; }
+    #hp-val { display: none; }
+    #prompt { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 60px); font-size: 11px; max-width: 46vw; }
+    #quest #mission { -webkit-line-clamp: 1; }      /* на низком экране задание — в одну строку */
+  }
+  /* на сенсорном экране слева внизу джойстик — полосы стоят над ним */
+  body.touch #lb { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 190px); }
+  body.touch #lb #weapon-hud, body.touch #lb #hero-hud { display: none !important; }   /* на телефоне это видно по кнопкам */
+  @media (max-height: 520px) { body.touch #lb { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 182px); } }
 </style>
 </head>
 <body>
@@ -445,35 +520,45 @@
 
 <!-- ================= HUD ================= -->
 <div id="hud" class="hidden">
-  <div id="info" class="panel">
-    <div id="room-line"></div>
-    <div id="pult-line"></div>
-    <div id="players"></div>
-    <div id="fps"></div>
-  </div>
-  <canvas id="minimap" width="300" height="300"></canvas>
-  <div id="place" class="panel hidden"></div>
-  <!-- сверху по центру: баланс (всегда виден), текущий заказ, розыск -->
-  <div id="top-center">
-    <div id="money-box" class="panel"><span id="money">$ 0</span><span id="money-gain"></span></div>
-    <div id="mission" class="panel hidden"></div>
+  <!-- левый верхний угол: деньги, игроки, код комнаты (сворачивается), FPS; под ним — задание и розыск -->
+  <div id="lt" class="uiz">
+    <div id="info" class="panel">
+      <div id="money-box"><span id="money">$ 0</span><span id="money-gain"></span></div>
+      <div id="players"></div>
+      <button id="code-tog" class="mini-btn">код ▸</button><span id="fps"></span>
+      <div id="code-box" class="hidden"><div id="room-line"></div><div id="pult-line"></div></div>
+    </div>
     <div id="heist" class="panel hidden"></div>
-    <div id="hp-box" class="panel"><span>❤</span><div id="hp"><div id="hp-bar"></div></div><b id="hp-val">100</b>
-      <span>🍔</span><div class="nb"><div id="food-bar"></div></div><span>💤</span><div class="nb"><div id="sleep-bar"></div></div><b id="clock">09:00</b></div>
-    <div id="en-box" class="panel hidden"><span>⚡</span><div id="en"><div id="en-bar"></div></div></div>
-    <div id="mods-line" class="panel hidden"></div>
+    <div id="quest" class="panel hidden"><span id="quest-ico">📜</span><span id="mission"></span></div>
+    <div id="place" class="hidden"></div>
   </div>
-  <div id="weapon-hud" class="panel hidden"></div>
-  <div id="hero-hud" class="panel hidden"></div>
+  <!-- правый верхний угол: мини-карта и кнопки -->
+  <canvas id="minimap" class="uiz" width="300" height="300"></canvas>
+  <div id="rt-btns" class="uiz">
+    <button id="btn-pause" class="hudbtn" aria-label="Пауза и меню">☰</button>
+    <button id="btn-map" class="hudbtn" aria-label="Карта">🗺</button>
+    <button id="btn-gfx" class="hudbtn" aria-label="Настройки">⚙</button>
+  </div>
+  <!-- левый нижний угол (над джойстиком): тонкие полосы и значки модов -->
+  <div id="lb" class="uiz">
+    <div id="hp-box" class="panel">
+      <div class="st"><i>❤</i><div class="bar"><div id="hp-bar"></div></div><b id="hp-val">100</b></div>
+      <div class="st"><i>🍔</i><div class="bar"><div id="food-bar"></div></div></div>
+      <div class="st"><i>💤</i><div class="bar"><div id="sleep-bar"></div></div></div>
+      <div class="st hidden" id="en-box"><i>⚡</i><div class="bar"><div id="en-bar"></div></div></div>
+      <div id="st-foot"><span id="clock">09:00</span><span id="mods-line"></span></div>
+      <div id="weapon-hud" class="hidden"></div>
+      <div id="hero-hud" class="hidden"></div>
+    </div>
+  </div>
   <div id="crosshair" class="hidden"></div>
-  <div id="speedo" class="panel hidden"><div id="speed-value">0</div><small>КМ/Ч</small><div id="fuel"><div id="fuel-bar"></div></div><small id="fuel-label">БЕНЗИН</small></div>
-  <div id="prompt" class="panel hidden"></div>
-  <div id="toast" class="panel"></div>
-  <div id="lock-hint" class="panel hidden">Кликни по экрану, чтобы управлять мышью</div>
-  <button id="btn-gfx" class="gear" aria-label="Настройки графики">⚙</button>
-  <button id="btn-map" class="gear hudbtn" aria-label="Карта">КАРТА</button>
-  <button id="btn-pause" class="gear hudbtn" aria-label="Пауза и меню">☰</button>
+  <div id="speedo" class="panel uiz hidden"><div id="speed-value">0</div><small>КМ/Ч</small><div id="fuel"><div id="fuel-bar"></div></div><small id="fuel-label">БЕНЗИН</small></div>
+  <div id="prompt" class="uiz hidden"></div>
+  <div id="toast" class="panel uiz"></div>
+  <div id="lock-hint" class="hidden">Кликни по экрану, чтобы управлять мышью</div>
 </div>
+<!-- вернуть интерфейс, когда он скрыт для красивых кадров -->
+<button id="btn-eye" class="hidden" aria-label="Показать интерфейс">👁</button>
 
 <!-- ================= Сенсорные кнопки ================= -->
 <div id="touch" class="hidden">
@@ -691,6 +776,8 @@
     <label class="chk"><input type="checkbox" id="gfx-grade"><span>Цветокоррекция</span></label>
     <label class="chk"><input type="checkbox" id="gfx-mblur"><span>Размытие на скорости</span></label>
     <label class="chk"><input type="checkbox" id="gfx-auto"><span>Авто-качество (FPS ниже 30 — легче)</span></label>
+    <div class="seg ui-seg"><span>Интерфейс:</span><button id="ui-s" class="seg-btn">мелкий</button><button id="ui-m" class="seg-btn">средний</button><button id="ui-l" class="seg-btn">крупный</button></div>
+    <label class="chk"><input type="checkbox" id="gfx-hideui"><span>Скрыть интерфейс (для кадров; вернуть — 👁 или U)</span></label>
     <div id="gfx-note"></div>
     <button id="gfx-close" class="btn primary">Готово</button>
   </div>
@@ -1009,10 +1096,12 @@ const GFX = (function () {
     mblur: pick('mblur', level === 'high'),                       // размытие в движении на большой скорости
     // авто-качество: если FPS ниже 30, эффекты выключаются сами (кроме случая, когда качество задано в адресе)
     auto: q ? false : (typeof saved.auto === 'boolean' ? saved.auto : true),
+    ui: ['s', 'm', 'l'].includes(saved.ui) ? saved.ui : 'm',     // размер интерфейса
+    hideUI: false,                                               // скрыть интерфейс (не сохраняется)
   }, P);
 })();
 function saveGfx() {
-  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ level: GFX.level, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows, fps: GFX.fps, fx: GFX.fx, grade: GFX.grade, mblur: GFX.mblur, auto: GFX.auto })); } catch (e) {}
+  try { localStorage.setItem('cityDriveGfx', JSON.stringify({ level: GFX.level, bloom: GFX.bloom, ao: GFX.ao, fog: GFX.fog, shadows: GFX.shadows, fps: GFX.fps, fx: GFX.fx, grade: GFX.grade, mblur: GFX.mblur, auto: GFX.auto, ui: GFX.ui })); } catch (e) {}
 }
 
 // Материал по режиму: на ПК — физический (PBR, отражает небо), на телефоне — простой Lambert.
@@ -6416,7 +6505,7 @@ const PultHost = {
     } catch (e) {}
   },
   buzz(ms) { if (this.conn && this.conn.open) { try { this.conn.send({ t: 'buzz', ms: Math.round(ms) }); } catch (e) {} } },
-  setLine(html) { $('pult-line').innerHTML = html; $('pult-menu').innerHTML = html; },
+  setLine(html) { $('pult-line').innerHTML = html; $('pult-menu').innerHTML = html; },   // в игре — в сворачиваемом блоке «код»
   updateLine() {
     if (this.conn) this.setLine('Телефон-пульт: <b class="ok">подключён</b>');
     else if (this.code) this.setLine('Код для телефона-пульта: <b>' + this.code + '</b>');
@@ -6434,7 +6523,7 @@ const UI = {
   mapBase: null,
   status(text, kind) { const el = $('status'); el.textContent = text || ''; el.className = kind || ''; },
   setBusy(b) { ['btn-create', 'btn-join', 'btn-solo'].forEach((id) => { $(id).disabled = b; }); },
-  toast(text, sec) { const t = $('toast'); t.textContent = text; t.classList.add('show'); game.toastTimer = sec || 2; },
+  toast(text, sec) { const t = $('toast'); t.textContent = text; t.classList.add('show'); game.toastTimer = Math.min(sec || 2, 4.5); },   // коротко, у верхнего края
   lockHint() { $('lock-hint').classList.toggle('hidden', IS_TOUCH || Input.locked || !game.started); },
 
   updateTouchButtons() {
@@ -6573,6 +6662,7 @@ const UI = {
       .concat([...players.values()].map((p) => ({ name: p.name, slot: p.slot, car: p.car, money: p.money | 0, wanted: !!p.wanted })));
     const box = $('players');
     box.textContent = '';
+    box.classList.toggle('hidden', players.size === 0);   // в одиночной игре список не нужен — экономим место
     for (const p of list) {
       const row = document.createElement('div');
       const dot = document.createElement('i'); dot.style.background = playerColor(p.slot);
@@ -6637,9 +6727,13 @@ const UI = {
       const plain = place ? place.name : (extraText && !extra ? extraText
         : upstairs && !lift ? (Bldg.doorHint() || 'Этаж ' + (Bldg.floor + 1) + ' · к выходу — на лифте')
         : (me.inside >= 0 && !exitHere && !lift ? (Bldg.doorHint() || 'Выход — у двери позади') : ''));
-      if (plain) { prompt.textContent = plain; prompt.classList.remove('hidden'); } else prompt.classList.add('hidden');
-    } else if (text) { prompt.innerHTML = text; prompt.classList.remove('hidden'); }
+      if (plain) { if (prompt.textContent !== plain) prompt.textContent = plain; prompt.classList.remove('hidden'); } else prompt.classList.add('hidden');
+    } else if (text) { if (prompt.innerHTML !== text) prompt.innerHTML = text; prompt.classList.remove('hidden'); }
     else prompt.classList.add('hidden');
+    // подсказка видна 3 секунды после появления (или смены текста), потом плавно гаснет
+    const pk = prompt.classList.contains('hidden') ? '' : prompt.textContent;
+    if (pk !== this._pk) { this._pk = pk; this._pUntil = performance.now() + 3000; prompt.classList.remove('faded'); }
+    else if (pk && this._pUntil && performance.now() > this._pUntil) { this._pUntil = 0; prompt.classList.add('faded'); }
 
     const placeBox = $('place');
     if (me.inside >= 0) {
@@ -6661,9 +6755,16 @@ const UI = {
     const hs = Heist.status(), hb = $('heist');
     hb.classList.toggle('hidden', !hs);
     if (hs) hb.textContent = hs;
-    const ms = Mission.status() || Battle.status() || Taxi.status() || Story.status(), mb = $('mission');
-    mb.classList.toggle('hidden', !ms);
-    if (ms) mb.textContent = ms;
+    // задание / сюжет / битва: компактная плашка слева; новое — раскрыто 5 с, потом сворачивается в значок
+    const ms = Mission.status() || Battle.status() || Taxi.status() || Story.status(), q = $('quest');
+    q.classList.toggle('hidden', !ms);
+    if (ms) {
+      if ($('mission').textContent !== ms) $('mission').textContent = ms;
+      const key = ms.split('·')[0];                       // счётчики меняются каждую секунду — сравниваем только «заголовок»
+      const now = performance.now();                       // по реальному времени — даже при низком FPS
+      if (key !== this._qkey) { this._qkey = key; this._qUntil = now + 5000; q.classList.remove('collapsed'); }
+      if (this._qUntil && now > this._qUntil && !this._qPin) { this._qUntil = 0; q.classList.add('collapsed'); }
+    }
     $('money').textContent = '$ ' + fmt(Heist.money);
     // энергия полёта героя и перезарядка удара
     $('en-box').classList.toggle('hidden', !Hero.active);
@@ -6679,8 +6780,10 @@ const UI = {
     const armed = Weapons.canFire();
     const wl = armed ? WEAPONS[Arsenal.weapon].name + '<small>' + (IS_TOUCH ? 'кнопка ОГОНЬ' : 'ЛКМ / Q · 1–5 смена') + '</small>' : '';
     if (wl !== this._wl) { this._wl = wl; const wh = $('weapon-hud'); wh.innerHTML = wl; wh.classList.toggle('hidden', !wl); }
-    const ml = Mods.list().join(' · ');
-    if (ml !== this._ml) { this._ml = ml; const mb2 = $('mods-line'); mb2.textContent = ml ? 'МОДЫ: ' + ml : ''; mb2.classList.toggle('hidden', !ml); }
+    // моды — маленькие значки рядом с полосками (подсказка — при наведении)
+    const MOD_ICONS = { hero: '🦸', turbo: '🏎', moon: '🌙', fuel: '⛽' };
+    const ml = Object.keys(MODS).filter((id) => Mods.on(id)).map((id) => MOD_ICONS[id] || '★').join('');
+    if (ml !== this._ml) { this._ml = ml; const mb2 = $('mods-line'); mb2.textContent = ml; mb2.title = Mods.list().join(', '); }
     $('crosshair').classList.toggle('hidden', !armed || IS_TOUCH || !Input.locked);
     // супергерой: кнопки превращения и удара; в машине — «СУПЕР»
     const heroBtn = Hero.can() && me.car < 0, turboBtn = !!Arsenal.mods.turbo && me.car >= 0;
@@ -7068,6 +7171,11 @@ const PauseMenu = {
 
 function setupNavUI() {
   $('btn-map').addEventListener('click', () => FullMap.show());
+  // код комнаты и пульта — свёрнут, раскрывается кнопкой
+  $('code-tog').addEventListener('click', () => { const b = $('code-box'), open = b.classList.toggle('hidden'); $('code-tog').textContent = open ? 'код ▸' : 'код ▾'; });
+  // плашка задания: нажатие — раскрыть / свернуть (и закрепить)
+  $('quest').addEventListener('click', () => { const q = $('quest'); q.classList.toggle('collapsed'); UI._qPin = !q.classList.contains('collapsed'); });
+  $('btn-eye').addEventListener('click', () => setHideUI(false));
   $('btn-pause').addEventListener('click', () => PauseMenu.show());
   $('map-close').addEventListener('click', () => FullMap.hide());
   // карта: короткое касание — выбрать цель, перетаскивание — двигать карту
@@ -7172,6 +7280,7 @@ function setupNavUI() {
     const arsOpen = !$('arsenal').classList.contains('hidden');
     if (arsOpen && (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyG')) { Arsenal.close(); return; }
     if (e.code === 'KeyG') { Arsenal.open(Arsenal.atCounter()); return; }          // G — оружие и моды
+    if (e.code === 'KeyU') { setHideUI(!GFX.hideUI); return; }                     // U — скрыть / показать интерфейс
     if (e.code === 'KeyM') FullMap.open ? FullMap.hide() : FullMap.show();
     else if (e.code === 'KeyP' || e.code === 'Escape') {
       if (FullMap.open) FullMap.hide();
@@ -8661,12 +8770,26 @@ function applyGfxToggles() {
   saveGfx();
 }
 
+// ---------- Размер интерфейса и «скрыть интерфейс» ----------
+function applyUISize() {
+  document.body.classList.remove('ui-s', 'ui-m', 'ui-l');
+  document.body.classList.add('ui-' + GFX.ui);
+  document.body.classList.toggle('touch', IS_TOUCH);
+}
+function setHideUI(on) {
+  GFX.hideUI = on;
+  document.body.classList.toggle('hide-ui', on);
+  $('btn-eye').classList.toggle('hidden', !on || !game.started);
+}
+
 // ---------- Панель настроек графики ----------
 function setupGfxPanel() {
   const panel = $('gfx-panel');
   const sync = () => {
     for (const l of ['low', 'mid', 'high']) $('gfx-' + l).classList.toggle('active', GFX.level === l);
     for (const k of ['bloom', 'ao', 'fog', 'shadows', 'fps', 'fx', 'grade', 'mblur', 'auto']) $('gfx-' + k).checked = GFX[k];
+    for (const u of ['s', 'm', 'l']) $('ui-' + u).classList.toggle('active', GFX.ui === u);
+    $('gfx-hideui').checked = GFX.hideUI;
   };
   const open = () => { sync(); panel.classList.remove('hidden'); $('gfx-note').textContent = ''; };
   $('btn-gfx').addEventListener('click', open);
@@ -8676,6 +8799,9 @@ function setupGfxPanel() {
     $('gfx-' + k).addEventListener('change', (e) => { GFX[k] = e.target.checked; applyGfxToggles(); });
   }
   $('gfx-auto').addEventListener('change', (e) => { GFX.auto = e.target.checked; saveGfx(); });
+  for (const u of ['s', 'm', 'l']) $('ui-' + u).addEventListener('click', () => { GFX.ui = u; applyUISize(); saveGfx(); sync(); });
+  $('gfx-hideui').addEventListener('change', (e) => { setHideUI(e.target.checked); if (e.target.checked) panel.classList.add('hidden'); });
+  applyUISize();
   $('gfx-fps').addEventListener('change', (e) => { GFX.fps = e.target.checked; $('fps').classList.toggle('hidden', !GFX.fps); saveGfx(); });
   $('gfx-fx').addEventListener('change', (e) => { GFX.fx = e.target.checked; saveGfx(); });
   // режим меняет модели, текстуры и материалы — нужна перезагрузка страницы
