@@ -19,6 +19,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 #menu.on { display: block; }
 #menu .bgfx { position: absolute; inset: 0; background:
   linear-gradient(105deg, rgba(4,6,10,.97) 0%, rgba(4,6,10,.88) 38%, rgba(4,6,10,.25) 70%, rgba(4,6,10,.55) 100%); pointer-events: none; }
+#menu.editing .bgfx { background: linear-gradient(90deg, rgba(4,6,10,.9) 0%, rgba(4,6,10,.55) 26%, rgba(4,6,10,0) 40%, rgba(4,6,10,0) 62%, rgba(4,6,10,.6) 72%, rgba(4,6,10,.9) 100%); }
 #menu .bgfx::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 60px, rgba(255,255,255,.012) 60px 120px); }
 .brand { position: absolute; left: 4vw; top: 3.5vh; display: flex; align-items: baseline; gap: 14px; }
 .brand .logo { font: 800 44px/1 "Barlow Condensed", sans-serif; letter-spacing: .02em; font-style: italic; }
@@ -99,8 +100,11 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .pl.focus { border-color: #fff; background: rgba(255,255,255,.08); transform: none; box-shadow: none; }
 .edfields { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow: auto; }
 .edfields .row { padding: 8px 12px; }
-.edfields .row .val { min-width: 200px; font-size: 20px; }
-.edfields input { font: 800 20px "Barlow Condensed"; background: rgba(0,0,0,.4); color: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; width: 200px; text-transform: uppercase; }
+.edfields .row .k { min-width: 110px; }
+.edfields .row .val { min-width: 0; width: 230px; flex: none; font-size: 20px; }
+.edfields .btnrow { flex-wrap: wrap; }
+.edfields .btn { padding: 10px 14px; font-size: 18px; }
+.edfields input { font: 800 20px "Barlow Condensed"; background: rgba(0,0,0,.4); color: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; width: 100%; text-transform: uppercase; }
 .colordot { width: 22px; height: 22px; border-radius: 50%; display: inline-block; border: 2px solid rgba(255,255,255,.5); vertical-align: middle; }
 .preview-cap { align-self: end; text-align: center; padding-bottom: 6px; }
 .preview-cap .nm { font: 800 44px/1 "Barlow Condensed"; text-transform: uppercase; text-shadow: 0 4px 20px #000; }
@@ -127,6 +131,8 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 #replayTag { position: absolute; left: 50%; transform: translateX(-50%); top: 3vh; font: 800 italic 34px "Barlow Condensed"; padding: 4px 18px; background: #e10f2d; display: none; letter-spacing: .06em; }
 #replayTag.on { display: block; animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .55; } }
+#spHint { position: absolute; left: 50%; bottom: 11vh; transform: translateX(-50%); background: rgba(8,10,16,.8); padding: 8px 18px; border-radius: 6px; font: 700 18px "Barlow Condensed"; letter-spacing: .03em; display: none; white-space: nowrap; }
+#spHint b { color: var(--acc); }
 #ctrlInfo { position: absolute; left: 50%; bottom: 2.5vh; transform: translateX(-50%); display: flex; gap: 12px; }
 .pinfo { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; background: rgba(8,10,16,.75); border-radius: 6px; font: 700 18px "Barlow Condensed"; min-width: 200px; }
 .pinfo .pb { width: 30px; height: 30px; border-radius: 5px; display: grid; place-items: center; font-size: 17px; }
@@ -166,6 +172,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
   <div id="markers"></div>
   <div id="banner"><div class="bt" id="bt"></div><div class="bs" id="bs"></div></div>
   <div id="replayTag">ПОВТОР</div>
+  <div id="spHint"></div>
   <div id="ctrlInfo"></div>
   <div class="radar"><canvas id="radar" width="420" height="272"></canvas></div>
   <div id="fps"></div>

@@ -22,11 +22,12 @@ export class Menu {
   open(id, push = true) {
     if (push && this.cur && this.cur !== id) this.stack.push(this.cur);
     document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id));
+    document.querySelectorAll('#menu .focus').forEach(e => { if (!$(id).contains(e)) e.classList.remove('focus'); });
     this.cur = id;
     if (id === 'scrSetup') this.renderSetup();
     if (id === 'scrSettings') this.renderSettings();
     this.app.onScreen && this.app.onScreen(id);
-    this.setFocus(this.items()[0]);
+    if (!this.focus || !$(id).contains(this.focus)) this.setFocus(this.items()[0], true);
   }
   back() {
     if (this.app.onBack && this.app.onBack(this.cur)) return;

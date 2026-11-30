@@ -72,6 +72,15 @@ export class Hud {
     const ci = $('ctrlInfo');
     const html = info.map(({ slot, p }) => `<div class="pinfo"><div class="pb" style="background:${slot === 1 ? 'var(--p1)' : 'var(--p2)'}">${p.data.number}</div><span class="nm">${p.data.name}</span><div class="stam"><i style="width:${Math.round(p.stamina * 100)}%"></i></div></div>`).join('');
     if (ci._h !== html) { ci.innerHTML = html; ci._h = html; }
+    // подсказка на стандартах
+    const sp = m.state === 'setpiece' && m.setPiece && !m.setPiece.done ? m.setPiece : null;
+    const hint = $('spHint');
+    if (sp && sp.taker.human) {
+      const n = { kickoff: 'Начальный удар', throw: 'Аут', corner: 'Угловой', goalkick: 'Удар от ворот', free: 'Штрафной' }[sp.type];
+      const txt = `P${sp.taker.human} · ${n}: <b>✕</b> пас · <b>□</b> навес/длинный · <b>○</b> удар (держать) · стик — направление`;
+      if (hint._t !== txt) { hint.innerHTML = txt; hint._t = txt; }
+      hint.style.display = 'block';
+    } else hint.style.display = 'none';
     // радар 15 раз в секунду
     this.radarT -= dt;
     if (this.radarT <= 0) { this.radarT = 1 / 15; this.drawRadar(m); }

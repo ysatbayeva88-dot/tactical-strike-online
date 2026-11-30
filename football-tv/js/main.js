@@ -119,8 +119,8 @@ function menuCamera(dt) {
   menuT += dt;
   const ed = app.editor && app.editor.active;
   if (ed) {
-    gfx.camera.position.set(-1.0, 1.3, 4.6);
-    gfx.camera.lookAt(-0.05, 1.0, 0);
+    gfx.camera.position.set(-1.1, 1.25, 6.6);
+    gfx.camera.lookAt(-0.12, 0.72, 0);
     gfx.camera.fov = 30;
   } else {
     const a = 0.5 + Math.sin(menuT * 0.12) * 0.35;
