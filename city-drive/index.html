@@ -1967,8 +1967,10 @@ class SkinBuilder {
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
-      this.col.push(color.r, color.g, color.b);
-      this.si.push(bone, 0, 0, 0); this.sw.push(1, 0, 0, 0);
+      const c = typeof color === 'function' ? color(p.getX(i), p.getY(i), p.getZ(i)) : color;
+      this.col.push(c.r, c.g, c.b);
+      if (typeof bone === 'function') { const [b0, b1, w] = bone(p.getX(i), p.getY(i), p.getZ(i)); this.si.push(b0, b1, 0, 0); this.sw.push(1 - w, w, 0, 0); }   // плавный переход между костями
+      else { this.si.push(bone, 0, 0, 0); this.sw.push(1, 0, 0, 0); }
     }
     if (geo.index) for (const i of geo.index.array) this.idx.push(base + i);
     else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
@@ -2000,7 +2002,7 @@ function buildHuman(look) {
   const mus = look.b === 3, big = look.b === 4;
   const bf = [0.86, 1, 1.1, 1.2, 1.22][look.b] || 1;
   const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1), leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1);
-  const headK = mus ? 0.935 : 1;                     // у атлета голова меньше: рост ≈ 8 голов
+  const headK = mus ? 0.965 : 1;                     // у атлета голова меньше: рост ≈ 8 голов
   const waistK = mus ? 0.92 : big ? 1.4 : bf;         // узкая талия у атлета, живот у крупного
   const C = (c) => new THREE.Color(c);
   const skin = C(look.skin || SKIN_TONES[look.sk]), hair = C(HAIR_COLORS[look.hc]);   // skin — особая кожа (Халкор, Корвакс)
@@ -2032,18 +2034,70 @@ function buildHuman(look) {
     g.scale(1, 1, sz); g.translate(x, (y0 + y1) / 2, z); sb.add(g, HBI[b], col);
   };
   const box = (b, x, y, z, w, h, d, col) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); sb.add(g, HBI[b], col); };
+  // мелкая деталь (глаз, палец, пуговица): меньше сегментов — меньше вершин
+  const dot = (b, x, y, z, rx, ry, rz, col, rot) => {
+    const g = new THREE.SphereGeometry(1, lo ? 5 : 8, lo ? 4 : 6); g.scale(rx, ry, rz);
+    if (rot) g.rotateX(rot[0]).rotateY(rot[1]).rotateZ(rot[2]);
+    g.translate(x, y, z); sb.add(g, HBI[b], col);
+  };
+  // капсула (пальцы): длина len, радиус r, наклон rot = [x, y, z]
+  const caps = (b, x, y, z, r, len, col, rot) => {
+    const g = new THREE.CapsuleGeometry(r, len, 2, 5);
+    if (rot) g.rotateX(rot[0]).rotateY(rot[1]).rotateZ(rot[2]);
+    g.translate(x, y, z); sb.add(g, HBI[b], col);
+  };
+  // кольцо (манжета, воротник, ремень, подошва-кант): тонкий тор вокруг оси Y
+  const ring = (b, x, y, z, r, t, col, sz = 1) => {
+    const g = new THREE.TorusGeometry(r, t, lo ? 3 : 4, lo ? 8 : seg + 2); g.rotateX(Math.PI / 2); g.scale(1, 1, sz);
+    g.translate(x, y, z); sb.add(g, HBI[b], col);
+  };
+  const det = !lo;                                   // мелкие детали только на «Среднем» и «Высоком»
+  const fold = (c, k = 0.82) => c.clone().multiplyScalar(k);   // цвет складки / шва — темнее ткани
 
   // --- голова, шея, лицо ---
   const hr = { x: 0.05 * H * headK, y: 0.066 * H * headK, z: 0.058 * H * headK }, hy = H - hr.y * 1.03;
   ell('head', 0, hy, 0.004 * H, hr.x, hr.y, hr.z, skin);
-  cyl('neck', 0, Y.neck - 0.02 * H, hy - hr.y * 0.6, -0.004 * H, (mus ? 0.034 : 0.027) * H, (mus ? 0.028 : 0.023) * H, skin);   // у атлета шея мощнее
-  const eyeC = C('#1d1a18');
-  for (const ex of [-1, 1]) ell('head', ex * 0.018 * H, hy + 0.006 * H, hr.z * 0.93, 0.0055 * H, 0.0065 * H, 0.004 * H, eyeC);
-  ell('head', 0, hy - 0.008 * H, hr.z + 0.003 * H, 0.0065 * H, 0.009 * H, 0.008 * H, skin.clone().multiplyScalar(0.94));   // нос
-  for (const ex of [-1, 1]) ell('head', ex * hr.x * 0.98, hy, 0, 0.007 * H, 0.012 * H, 0.009 * H, skin);                     // уши
+  cyl('neck', 0, Y.neck - 0.02 * H, hy - hr.y * 0.6, -0.004 * H, (mus ? 0.04 : 0.029) * H, (mus ? 0.033 : 0.024) * H, skin);   // у атлета шея мощнее
+  const eyeC = C('#1d1a18'), hK = headK;
+  const shade = skin.clone().multiplyScalar(0.86), lipC = skin.clone().lerp(C(f ? '#b4404c' : '#9a5048'), f ? 0.55 : 0.35);
+  const stubC = skin.clone().lerp(hair, 0.2), stub = !!look.st && !look.beard;
+  const irisC = C(['#3b2a1c', '#5a3a22', '#3d6a8a', '#4a6a3a'][(look.hc + look.sk) % 4]);
+  // передняя поверхность головы в точке (x, y) — черты лица ставятся точно на неё
+  const fzAt = (x, y) => { const k = stub && y < hy - 0.012 * H ? 1.012 : 1; return 0.004 * H + hr.z * k * Math.sqrt(Math.max(0, 1 - (x / (hr.x * k)) ** 2 - ((y - hy) / (hr.y * k)) ** 2)); };
+  if (stub) {   // щетина: тонкая «оболочка» на нижней половине лица (скулы, подбородок, над губой)
+    const g = new THREE.SphereGeometry(1, sw, sh, 0.12, Math.PI - 0.24, Math.acos(-0.2), Math.PI - Math.acos(-0.2));
+    g.scale(hr.x * 1.012, hr.y * 1.012, hr.z * 1.012); g.translate(0, hy, 0.004 * H); sb.add(g, HBI.head, stubC);
+  }
+  for (const ex of [-1, 1]) {
+    const x = ex * 0.0185 * H * hK, y = hy + 0.007 * H * hK, zE = fzAt(x, y) - 0.0028 * H;
+    if (det) {
+      dot('head', x, y, zE, 0.0075 * H * hK, 0.0052 * H * hK, 0.004 * H, C('#f1ece4'));          // белок
+      dot('head', x, y, zE + 0.0032 * H, 0.0036 * H * hK, 0.0042 * H * hK, 0.0016 * H, irisC);   // радужка
+      dot('head', x, y, zE + 0.0043 * H, 0.0018 * H * hK, 0.002 * H * hK, 0.0008 * H, eyeC);     // зрачок
+      dot('head', x, y + 0.0048 * H * hK, zE + 0.0012 * H, 0.0084 * H * hK, 0.0024 * H * hK, 0.0036 * H, shade);   // веко
+    } else dot('head', x, y, zE, 0.0055 * H, 0.0065 * H, 0.004 * H, eyeC);
+    // бровь: вытянутая, чуть наклонённая к вискам (у мужчин гуще и прямее)
+    const yb2 = y + 0.0125 * H * hK;
+    dot('head', ex * 0.019 * H * hK, yb2, fzAt(ex * 0.019 * H * hK, yb2) - 0.0012 * H, 0.0105 * H * hK, (f ? 0.0018 : 0.0028) * H, 0.003 * H, hair, [0, ex * 0.3, ex * (f ? 0.16 : 0.08)]);
+  }
+  // нос: спинка, кончик и крылья
+  dot('head', 0, hy - 0.002 * H * hK, fzAt(0, hy) + 0.0005 * H, 0.0045 * H * hK, 0.012 * H * hK, 0.0055 * H, skin, [-0.25, 0, 0]);
+  dot('head', 0, hy - 0.012 * H * hK, fzAt(0, hy - 0.012 * H) + 0.0045 * H, 0.0062 * H * hK, 0.0055 * H * hK, 0.0055 * H, skin.clone().multiplyScalar(0.96));
+  if (det) for (const ex of [-1, 1]) dot('head', ex * 0.0058 * H * hK, hy - 0.0135 * H * hK, fzAt(ex * 0.006 * H, hy - 0.0135 * H) + 0.0012 * H, 0.0036 * H, 0.0034 * H, 0.0038 * H, shade);
+  // рот: верхняя и нижняя губа
+  { const y1 = hy - 0.026 * H * hK, y2 = hy - 0.0305 * H * hK;
+    dot('head', 0, y1, fzAt(0, y1) - 0.0018 * H, 0.0115 * H * hK, 0.0022 * H, 0.004 * H, lipC);
+    dot('head', 0, y2, fzAt(0, y2) - 0.0016 * H, 0.0105 * H * hK, (f ? 0.0032 : 0.0026) * H, 0.0042 * H, lipC.clone().multiplyScalar(1.06)); }
+  // челюсть: у мужчин — квадратнее (в щетине — того же цвета)
+  if (!f) ell('head', 0, hy - 0.03 * H * hK, -0.003 * H, hr.x * 0.86, 0.034 * H * hK, hr.z * 0.9, stub ? stubC : skin);
+  { const y = hy - 0.052 * H * hK; ell('head', 0, y, fzAt(0, y) - 0.012 * H, (f ? 0.013 : 0.018) * H, 0.011 * H, 0.014 * H, stub ? stubC : skin); }   // подбородок
+  // уши: раковина и завиток
+  for (const ex of [-1, 1]) {
+    dot('head', ex * hr.x * 0.97, hy, -0.003 * H, 0.0055 * H, 0.0125 * H * hK, 0.0095 * H, skin, [0, ex * 0.35, 0]);
+    if (det) dot('head', ex * hr.x * 1.04, hy + 0.001 * H, -0.002 * H, 0.0025 * H, 0.009 * H * hK, 0.0065 * H, shade, [0, ex * 0.35, 0]);
+  }
   if (acc && acc.st === 'shades') box('head', 0, hy + 0.006 * H, hr.z * 0.97, 0.075 * H, 0.012 * H, 0.006 * H, C(acc.c));
-  if (look.beard) ell('head', 0, hy - 0.04 * H, 0.02 * H, hr.x * 0.82, 0.032 * H, hr.z * 0.75, hair);
-  else if (look.st) ell('head', 0, hy - 0.026 * H * headK, -0.002 * H, hr.x * 0.97, 0.03 * H * headK, hr.z * 0.95, skin.clone().lerp(hair, 0.38));   // не ниже подбородка   // щетина: тень на скулах и подбородке
+  if (look.beard) { ell('head', 0, hy - 0.038 * H * headK, 0.006 * H, hr.x * 0.9, 0.034 * H * headK, hr.z * 0.88, hair); dot('head', 0, hy - 0.019 * H * headK, fzAt(0, hy - 0.019 * H) + 0.001 * H, 0.013 * H, 0.0035 * H, 0.004 * H, hair); }   // борода и усы
 
   // --- причёска (если нет шапки, закрывающей волосы) ---
   const hs = look.hs, covered = hat && hat.st !== 'cap';
@@ -2051,6 +2105,15 @@ function buildHuman(look) {
     const big = hs === 'curly' ? 1.18 : hs === 'buzz' ? 1.03 : 1.08;
     if (!covered || hs === 'long' || hs === 'ponytail') {
       ell('head', 0, hy + 0.004 * H, -0.002 * H, hr.x * big, hr.y * (hs === 'buzz' ? 1.02 : 1.06), hr.z * big, hair, hs === 'buzz' ? 1.45 : 1.7);
+      if (det && hs !== 'buzz') {
+        // короткая стрижка из частей: чёлка надо лбом, коротко выбритые виски, затылок, макушка
+        const top2 = hair.clone().multiplyScalar(1.12);
+        dot('head', 0, hy + hr.y * 0.72, hr.z * 0.55, hr.x * 0.78, 0.016 * H, 0.024 * H, top2, [-0.35, 0, 0]);      // чёлка
+        dot('head', 0, hy + hr.y * 0.86, -0.006 * H, hr.x * 0.72, 0.018 * H, hr.z * 0.7, top2);                  // объём на макушке
+        for (const ex of [-1, 1]) dot('head', ex * hr.x * 0.96, hy + 0.016 * H, -0.006 * H, 0.006 * H, 0.022 * H, hr.z * 0.62, hair);   // виски
+        dot('head', 0, hy - 0.006 * H, -hr.z * 0.86, hr.x * 0.8, 0.034 * H, 0.012 * H, hair);                   // затылок
+        if (hs === 'curly') for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2; dot('head', Math.sin(a) * hr.x * 0.8, hy + hr.y * 0.7, Math.cos(a) * hr.z * 0.7, 0.018 * H, 0.016 * H, 0.018 * H, top2); }   // кудряшки
+      }
       if (hs === 'side') ell('head', 0.012 * H, hy + 0.05 * H, 0.025 * H, hr.x * 0.8, 0.018 * H, hr.z * 0.6, hair);
     }
     if (hs === 'long') ell('head', 0, hy - 0.05 * H, -0.03 * H, hr.x * 1.05, 0.1 * H, 0.03 * H, hair);
@@ -2061,7 +2124,11 @@ function buildHuman(look) {
   // --- головной убор ---
   if (hat) {
     const hc = C(hat.c);
-    if (hat.st === 'cap') { ell('head', 0, hy + 0.01 * H, 0, hr.x * 1.1, hr.y * 1.05, hr.z * 1.1, hc, 1.5); box('head', 0, hy + 0.035 * H, hr.z * 1.2, 0.07 * H, 0.004 * H, 0.05 * H, hc); }
+    if (hat.st === 'cap') {
+      ell('head', 0, hy + 0.01 * H, 0, hr.x * 1.1, hr.y * 1.05, hr.z * 1.1, hc, 1.5);
+      ell('head', 0, hy + 0.034 * H, hr.z * 1.08, 0.042 * H, 0.0035 * H, 0.034 * H, hc, Math.PI);   // скруглённый козырёк
+      if (det) { dot('head', 0, hy + hr.y * 1.06, 0, 0.006 * H, 0.004 * H, 0.006 * H, fold(hc, 0.7)); ring('head', 0, hy + 0.03 * H, 0, hr.x * 1.08, 0.0025 * H, fold(hc), hr.z / hr.x * 1.02); }   // кнопка и лента
+    }
     else if (hat.st === 'beanie') ell('head', 0, hy + 0.012 * H, 0, hr.x * 1.12, hr.y * 1.18, hr.z * 1.12, hc, 1.6);
     else if (hat.st === 'crown') { cyl('head', 0, hy + 0.045 * H, hy + 0.085 * H, 0, hr.x * 0.95, hr.x * 1.05, hc); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; ell('head', Math.sin(a) * hr.x, hy + 0.09 * H, Math.cos(a) * hr.x, 0.008 * H, 0.012 * H, 0.008 * H, hc); } }
     else {   // шляпа: поля + тулья (у ковбойской поля шире)
@@ -2073,51 +2140,159 @@ function buildHuman(look) {
     }
   }
 
-  // --- туловище: таз, живот, грудь (узкая талия, у женщин — шире бёдра) ---
-  ell('hips', 0, Y.pelvis + 0.005 * H, 0, (f ? 0.098 : 0.088) * H * bf, 0.06 * H, 0.056 * H, botSt === 'skirt' ? botC : botC);
-  cyl('spine', 0, Y.waist - 0.03 * H, Y.chest, 0, (f ? 0.066 : 0.074) * H * waistK, (f ? 0.074 : 0.088) * H * bf, topC, big ? 0.85 : 0.72);
-  ell('chest', 0, Y.chest + 0.03 * H, f ? 0.004 * H : 0, sx * 0.86, 0.09 * H, (f ? 0.068 : 0.064) * H * bf, topC);
-  if (mus) {      // развитая грудь (две мышцы) и широчайшие — V-силуэт
-    for (const ex of [-1, 1]) ell('chest', ex * 0.034 * H, Y.chest + 0.05 * H, 0.04 * H, 0.056 * H, 0.036 * H, 0.04 * H, topC);   // плоские широкие пластины, сливаются посередине
-    ell('chest', 0, Y.chest - 0.01 * H, -0.012 * H, sx * 0.82, 0.07 * H, 0.06 * H, topC);
+  const hero = top.st === 'herosuit';
+  // --- туловище: одна гладкая оболочка из колец по высоте (таз → талия → грудь → трапеции).
+  // Без швов: вершины плавно делят вес между костями таза, живота и груди. ---
+  const W = (f ? [0.086, 0.1, 0.074, 0.074, 0.084, 0.09, 0.088, 0.05, 0.024]
+               : [0.082, 0.088, 0.08, 0.086, 0.098, 0.108, 0.104, 0.062, 0.026]);
+  const D = (f ? [0.056, 0.06, 0.05, 0.05, 0.056, 0.058, 0.052, 0.038, 0.022]
+               : [0.054, 0.056, 0.052, 0.056, 0.062, 0.062, 0.056, 0.044, 0.024]);
+  const PY = [0.49, 0.55, 0.6, 0.66, 0.72, 0.77, 0.8, 0.832, 0.856];
+  const hipK = Math.min(bf, 1.15), chW = mus ? 1.22 : bf, chD = mus ? 1.12 : Math.pow(bf, 0.7);
+  const pts = PY.map((y, i) => {
+    let w = W[i], d = D[i];
+    if (i <= 1) { w *= hipK; d *= hipK; }
+    else if (i === 2) { w *= waistK; d *= big ? 1.45 : waistK; }
+    else if (i === 3) { w *= (waistK + chW) / 2; d *= big ? 1.35 : (1 + chD) / 2; }
+    else if (i <= 6) { w *= chW; d *= chD; }
+    else if (i === 7) { w *= mus ? 1.25 : 1; d *= mus ? 1.1 : 1; }                // мощные трапеции у атлета
+    return new THREE.Vector3(w * H, y * H, d * H);
+  });
+  pts.unshift(new THREE.Vector3(0.042 * H, 0.474 * H, 0.03 * H));                // скруглённое дно (промежность)
+  const prof = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(lo ? 22 : hi ? 48 : 34);
+  // ширина/глубина оболочки на высоте y — по ним ставятся детали одежды
+  const torAt = (y) => {
+    for (let i = 1; i < prof.length; i++) if (prof[i].y >= y) { const a = prof[i - 1], b = prof[i], t = (y - a.y) / Math.max(1e-6, b.y - a.y); return { w: a.x + (b.x - a.x) * t, d: a.z + (b.z - a.z) * t }; }
+    return { w: prof[prof.length - 1].x, d: prof[prof.length - 1].z };
+  };
+  const yb = Y.waist - 0.026 * H;                     // граница верха и низа одежды (подгибка футболки)
+  // мышцы/формы — выпуклости спереди: грудные (у атлета — чёткий нижний край), бюст, пресс, живот
+  const g2 = (v, s) => Math.exp(-(v * v) / (s * s));
+  const bulge = (x, y) => {
+    let b = 0; const ax = Math.abs(x);
+    if (f) b += 0.02 * H * bf * g2(y - 0.735 * H, 0.03 * H) * g2(ax - 0.042 * H, 0.034 * H);
+    else if (look.b >= 2) {
+      const dy = y - 0.748 * H, sy = dy < 0 ? 0.016 * H : 0.04 * H;           // снизу край резче
+      b += (mus ? 0.014 : 0.007) * H * g2(dy, sy) * g2(ax - 0.044 * H, 0.042 * H) * Math.min(1, ax / (0.012 * H));
+      if (mus) for (const ry of [0.625, 0.655, 0.685]) b += 0.0035 * H * g2(y - ry * H, 0.009 * H) * g2(ax - 0.02 * H, 0.014 * H);   // кубики пресса
+    }
+    if (big) b += 0.03 * H * g2(y - 0.625 * H, 0.05 * H) * g2(ax, 0.08 * H);
+    return b;
+  };
+  {
+    const R = lo ? 12 : hi ? 28 : 20, rows = [];
+    // кольца; на границе одежды — два кольца рядом, чтобы цвет менялся чётко
+    for (let i = 0; i < prof.length; i++) {
+      const p = prof[i];
+      if (i > 0 && prof[i - 1].y < yb && p.y >= yb) { const t = torAt(yb); rows.push([t.w, yb - 0.0008 * H, t.d], [t.w, yb + 0.0008 * H, t.d]); }
+      rows.push([p.x, p.y, p.z]);
+    }
+    const pos = [], idx = [];
+    for (const [w, y, d] of rows) for (let j = 0; j <= R; j++) {
+      const a = j / R * Math.PI * 2, c = Math.sin(a), s = Math.cos(a);
+      const ex = y > 0.68 * H && !f ? 2.5 : 2.2;      // «суперэллипс»: грудная клетка чуть квадратнее
+      const x = w * Math.sign(c) * Math.pow(Math.abs(c), 2 / ex), z0 = d * Math.sign(s) * Math.pow(Math.abs(s), 2 / ex);
+      pos.push(x, y, z0 > 0 ? z0 + bulge(x, y) * Math.pow(s, 2) : z0);
+    }
+    for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }   // обход против часовой снаружи
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const tank = top.st === 'tank' || dress;
+    sb.add(g,
+      (x, y) => {                                     // веса костей: таз → живот → грудь с плавными переходами
+        const w1 = clamp((y - (Y.waist - 0.03 * H)) / (0.05 * H), 0, 1), w2 = clamp((y - (Y.chest - 0.035 * H)) / (0.06 * H), 0, 1);
+        return w2 > 0 ? [HBI.spine, HBI.chest, w2] : [HBI.hips, HBI.spine, w1];
+      },
+      (x, y, z) => {                                  // цвет: низ одежды / верх / открытая кожа у майки и платья
+        if (y < yb) return botC;
+        if (tank && y > Y.chest + 0.035 * H && (Math.abs(x) > 0.055 * H * bf || (z > 0 && y > Y.shoulder - 0.02 * H) || z < -0.01 * H && y > Y.shoulder)) return skin;
+        if (!tank && sleeve >= 0 && y > Y.shoulder + 0.012 * H && z > 0 && Math.abs(x) < 0.04 * H && top.st !== 'hoodie' && top.st !== 'sweater' && top.st !== 'armor' && !hero) return skin;   // вырез горловины
+        return topC;
+      });
   }
-  if (big) ell('spine', 0, Y.waist + 0.02 * H, 0.03 * H, 0.08 * H, 0.07 * H, 0.07 * H, topC);   // животик крупного
-  // линия плеч (трапеция) — связывает грудь с руками, без «шарниров»
-  ell('chest', 0, Y.shoulder - 0.012 * H, -0.004 * H, sx + 0.018 * H * Math.min(arm, 1.2), 0.03 * H, 0.05 * H * bf, sleeve === 0 && top.st === 'tank' ? skin : topC);
-  if (mus) ell('chest', 0, Y.shoulder + 0.008 * H, -0.01 * H, 0.07 * H, 0.03 * H, 0.04 * H, sleeve === 0 && top.st === 'tank' ? skin : topC);   // мощные трапеции у шеи
+  const tz = (y, x = 0) => torAt(y).d + bulge(x, y);   // передняя поверхность на высоте y
   // детали одежды
   if (top.st === 'suit' || top.st === 'jacket') {
     const inner = C(top.st === 'suit' ? '#f6f6f6' : '#3a3d42');
-    box('chest', 0, Y.chest + 0.02 * H, 0.062 * H * bf, 0.03 * H, 0.13 * H, 0.004 * H, inner);
-    if (top.st === 'suit') box('chest', 0, Y.chest + 0.01 * H, 0.066 * H * bf, 0.008 * H, 0.1 * H, 0.004 * H, C('#8a1f2a'));   // галстук
+    box('chest', 0, Y.chest + 0.02 * H, tz(Y.chest + 0.02 * H) + 0.001 * H, 0.03 * H, 0.13 * H, 0.004 * H, inner);
+    if (top.st === 'suit') box('chest', 0, Y.chest + 0.01 * H, tz(Y.chest + 0.01 * H) + 0.003 * H, 0.008 * H, 0.1 * H, 0.004 * H, C('#8a1f2a'));   // галстук
   }
   if (top.st === 'hoodie') ell('chest', 0, Y.shoulder + 0.01 * H, -0.04 * H, 0.06 * H, 0.03 * H, 0.04 * H, topC);          // капюшон
   if (top.st === 'armor') {   // броня: нагрудная пластина и (у Ферро) светящееся ядро
-    ell('chest', 0, Y.chest + 0.035 * H, 0.008 * H, sx * 0.8, 0.075 * H, 0.062 * H * bf, topC.clone().multiplyScalar(0.75));
-    if (look.core) ell('chest', 0, Y.chest + 0.045 * H, 0.07 * H * bf, 0.016 * H, 0.016 * H, 0.006 * H, C(look.core));
+    ell('chest', 0, Y.chest + 0.035 * H, 0.008 * H, torAt(Y.chest).w * 0.82, 0.075 * H, tz(Y.chest + 0.035 * H) - 0.004 * H, topC.clone().multiplyScalar(0.75));
+    if (look.core) ell('chest', 0, Y.chest + 0.045 * H, tz(Y.chest + 0.045 * H) + 0.006 * H, 0.016 * H, 0.016 * H, 0.006 * H, C(look.core));
   }
-  const hero = top.st === 'herosuit';
   if (hero) {
     // эмблема-ромб на груди, жёлтый пояс, маска на глазах
-    const em = new THREE.OctahedronGeometry(1, 0); em.scale(0.035 * H, 0.04 * H, 0.008 * H); em.translate(0, Y.chest + 0.04 * H, 0.064 * H * bf + 0.002 * H); sb.add(em, HBI.chest, C('#ffd23f'));
-    cyl('spine', 0, Y.waist - 0.035 * H, Y.waist - 0.015 * H, 0, 0.078 * H * bf, 0.078 * H * bf, C('#ffd23f'), 0.74);
+    const em = new THREE.OctahedronGeometry(1, 0); em.scale(0.035 * H, 0.04 * H, 0.008 * H); em.translate(0, Y.chest + 0.04 * H, tz(Y.chest + 0.04 * H, 0.03 * H) - 0.002 * H); sb.add(em, HBI.chest, C('#ffd23f'));
+    const t = torAt(Y.waist - 0.025 * H);
+    cyl('spine', 0, Y.waist - 0.035 * H, Y.waist - 0.015 * H, 0, t.w * 1.04, t.w * 1.04, C('#ffd23f'), t.d / t.w * 1.04);
     box('head', 0, hy + 0.006 * H, hr.z * 0.9, hr.x * 1.9, 0.02 * H, 0.012 * H, C('#1a1f3a'));
   }
   if (top.st === 'shirt' || top.st === 'suit') ell('neck', 0, Y.neck, 0.004 * H, 0.03 * H, 0.012 * H, 0.028 * H, top.st === 'suit' ? C('#f6f6f6') : topC);   // воротник
+  if (det && !hero && top.st !== 'armor') {
+    // горловина футболки / свитера / худи — кант вокруг шеи
+    if (top.st === 'tshirt' || top.st === 'sweater' || top.st === 'hoodie') ring('chest', 0, Y.shoulder + 0.014 * H, 0.006 * H, (mus ? 0.044 : 0.038) * H, 0.0035 * H, fold(topC), 0.85);
+    // низ верха — подгибка на талии
+    if (!dress) { const t = torAt(yb + 0.002 * H); ring('spine', 0, yb + 0.002 * H, 0, t.w + 0.001 * H, 0.0035 * H, fold(topC, 0.88), (t.d + 0.001 * H) / (t.w + 0.001 * H)); }
+    // мягкие складки ткани на животе
+    if (top.st === 'tshirt' || top.st === 'hoodie' || top.st === 'sweater') for (let k = 0; k < 2; k++) { const y = Y.waist + (0.01 + k * 0.03) * H; dot('spine', 0.022 * H * (k ? -1 : 1), y, tz(y, 0.022 * H) - 0.001 * H, 0.026 * H, 0.0016 * H, 0.0035 * H, fold(topC, 0.86), [0, 0, k ? 0.12 : -0.1]); }
+    if (top.st === 'jacket' || top.st === 'hoodie') {
+      // молния по центру, отложной воротник, карманы
+      for (let k = 0; k < 5; k++) { const y = yb + 0.02 * H + k * 0.045 * H; box(y > Y.chest - 0.035 * H ? 'chest' : 'spine', 0, y, tz(y) + 0.001 * H, 0.003 * H, 0.046 * H, 0.003 * H, C(top.st === 'jacket' ? '#c9c9c9' : '#555')); }
+      if (top.st === 'jacket') for (const ex of [-1, 1]) dot('chest', ex * 0.035 * H, Y.shoulder - 0.004 * H, tz(Y.shoulder) * 0.8, 0.03 * H, 0.012 * H, 0.03 * H, fold(topC, 0.9), [0.5, 0, ex * 0.6]);
+      for (const ex of [-1, 1]) { const y = Y.waist - 0.005 * H; box('spine', ex * 0.042 * H * waistK, y, tz(y, 0.042 * H), 0.035 * H, 0.004 * H, 0.008 * H, fold(topC, 0.75)); }
+    }
+    if (top.st === 'shirt') for (let k = 0; k < 4; k++) { const y = Y.chest + 0.07 * H - k * 0.045 * H; dot(y > Y.chest - 0.035 * H ? 'chest' : 'spine', 0, y, tz(y) + 0.001 * H, 0.0028 * H, 0.0028 * H, 0.0015 * H, C('#eee')); }   // пуговицы
+  }
+  if (det && !dress && botSt !== 'tights') {
+    // ремень с пряжкой, карманы джинсов/брюк
+    const yl = yb - 0.012 * H, t = torAt(yl);
+    if (botSt === 'jeans' || botSt === 'trousers' || botSt === 'shorts') {
+      ring('hips', 0, yl, 0, t.w + 0.002 * H, 0.0055 * H, C(botSt === 'jeans' ? '#3a2a1e' : '#1e1e20'), (t.d + 0.002 * H) / (t.w + 0.002 * H));
+      box('hips', 0, yl, t.d + 0.006 * H, 0.016 * H, 0.011 * H, 0.004 * H, C('#c7b27a'));   // пряжка
+      for (const ex of [-1, 1]) {
+        const tp = torAt(Y.pelvis);
+        dot('hips', ex * tp.w * 0.62, Y.pelvis + 0.012 * H, tp.d * 0.86, 0.016 * H, 0.0018 * H, 0.003 * H, fold(botC, 0.7), [0, ex * 0.5, ex * 0.7]);   // передний карман
+        box('hips', ex * tp.w * 0.45, Y.pelvis - 0.005 * H, -tp.d - 0.001 * H, 0.03 * H, 0.032 * H, 0.004 * H, fold(botC, 0.88));                  // задний карман
+      }
+    } else if (botSt === 'sport') ring('hips', 0, yl, 0, t.w + 0.002 * H, 0.006 * H, fold(botC, 1.25), (t.d + 0.002 * H) / (t.w + 0.002 * H));   // резинка
+  }
+  // мускулистые руки: бицепс и трицепс, предплечье толще у локтя
+  const musArm = look.b >= 2 && !f;
 
   // --- руки: плечо (дельта), плечо, локоть, предплечье, кисть ---
   for (const [a, fo, ha, side] of [['armL', 'foreL', 'handL', 1], ['armR', 'foreR', 'handR', -1]]) {
     const x = P[a][0], ys = Y.shoulder, ye = ys - 0.19 * H, yw = ys - 0.35 * H;
     const upperC = sleeve >= 1 ? topC : skin, lowerC = sleeve >= 2 ? topC : skin;
     const da = Math.min(arm, 1.18);
-    ell(a, x, ys - 0.012 * H, 0, 0.03 * H * da, 0.034 * H * da, 0.03 * H * da, sleeve >= 1 ? topC : skin);   // дельта
-    cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * arm, 0.027 * H * arm, upperC);
+    ell(a, x - side * 0.004 * H, ys - 0.018 * H, 0, 0.027 * H * da, 0.036 * H * da, 0.028 * H * da, sleeve >= 1 ? topC : skin);   // дельта: прижата к плечу
+    cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * arm, 0.027 * H * arm, sleeve === 1 ? skin : upperC);
+    if (musArm) {
+      const bc = sleeve >= 2 ? topC : skin;
+      ell(a, x, ys - 0.1 * H, 0.008 * H * arm, 0.018 * H * arm, 0.052 * H, 0.02 * H * arm, bc);           // бицепс
+      ell(a, x, ys - 0.085 * H, -0.007 * H * arm, 0.019 * H * arm, 0.06 * H, 0.019 * H * arm, bc);        // трицепс
+      ell(fo, x, ye - 0.04 * H, 0.002 * H, 0.019 * H * arm, 0.05 * H, 0.018 * H * arm, lowerC);           // мышцы предплечья
+    }
+    if (sleeve === 1) cyl(a, x, ys - 0.1 * H, ys + 0.004 * H, 0, 0.0235 * H * arm + (musArm ? 0.004 * H : 0.002 * H), 0.026 * H * da + 0.002 * H, topC);   // короткий рукав
     ell(fo, x, ye, 0, 0.021 * H * arm, 0.021 * H * arm, 0.021 * H * arm, sleeve >= 2 ? topC : skin);
     cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * arm, 0.021 * H * arm, lowerC);
-    ell(ha, x, yw - 0.022 * H, 0.003 * H, 0.0125 * H, 0.03 * H, 0.019 * H, skin);
+    if (det) {
+      // ладонь, четыре пальца с лёгким сгибом внутрь, большой палец спереди
+      ell(ha, x, yw - 0.016 * H, 0.002 * H, 0.011 * H * Math.min(arm, 1.2), 0.022 * H, 0.0175 * H, skin);
+      for (let k = 0; k < 4; k++) {
+        const fzk = (0.0115 - k * 0.0075) * H, flen = [0.016, 0.019, 0.018, 0.014][k] * H;
+        caps(ha, x - side * 0.0025 * H, yw - 0.038 * H - flen * 0.4, fzk, 0.0032 * H, flen, skin, [0, 0, side * 0.12]);
+      }
+      caps(ha, x - side * 0.008 * H, yw - 0.028 * H, 0.018 * H, 0.0036 * H, 0.013 * H, skin, [0.55, 0, -side * 0.35]);
+      // манжета рукава и складки на локте
+      if (sleeve === 1) ring(a, x, ys - 0.1 * H, 0, 0.0235 * H * arm + (musArm ? 0.004 * H : 0.002 * H), 0.0025 * H, fold(topC, 0.88));
+      if (sleeve === 2) { ring(fo, x, yw + 0.012 * H, 0, 0.017 * H * arm, 0.0035 * H, fold(topC, 0.85)); dot(fo, x, ye + 0.006 * H, 0.014 * H * arm, 0.014 * H * arm, 0.0016 * H, 0.006 * H, fold(topC, 0.8)); }
+    } else ell(ha, x, yw - 0.022 * H, 0.003 * H, 0.0125 * H, 0.03 * H, 0.019 * H, skin);
   }
   // --- ноги: бедро, колено, голень, стопа ---
   const shortLeg = botSt === 'shorts' || botSt === 'skirt';
+  const side2 = (ft) => (ft === 'footL' ? 1 : -1);   // наружная сторона стопы
   for (const [t, s, ft] of [['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']]) {
     const x = P[t][0];
     cyl(t, x, Y.knee, Y.hip + 0.02 * H, 0, 0.03 * H * leg, 0.047 * H * leg, botSt === 'skirt' ? skin : botC);
@@ -2125,6 +2300,20 @@ function buildHuman(look) {
     cyl(s, x, Y.ankle + 0.01 * H, Y.knee, 0, 0.019 * H * leg, 0.031 * H * leg, shortLeg ? skin : botC);
     if (shoe.st === 'boots') cyl(s, x, Y.ankle, Y.ankle + 0.08 * H, 0, 0.022 * H, 0.022 * H, shoeC);
     ell(ft, x, Y.ankle * 0.55, 0.03 * H, 0.022 * H, Y.ankle * 0.55, 0.066 * H, shoeC);
+    if (det) {
+      const sole = shoe.st === 'sneak' ? (shoe.c === '#f4f4f4' ? C('#d8d8d8') : C('#f2f2f2')) : fold(shoeC, 0.55);
+      ell(ft, x, Y.ankle * 0.2, 0.03 * H, 0.0235 * H, Y.ankle * 0.24, 0.068 * H, sole);      // подошва
+      if (shoe.st === 'sneak') {
+        dot(ft, x, Y.ankle * 0.75, 0.06 * H, 0.012 * H, 0.004 * H, 0.016 * H, fold(shoeC, 0.8));   // язычок/шнуровка
+        for (let k = 0; k < 3; k++) box(ft, x, Y.ankle * 0.8 + k * 0.004 * H, 0.05 * H + k * 0.009 * H, 0.016 * H, 0.0018 * H, 0.0025 * H, C('#fafafa'));
+        dot(ft, x + side2(ft) * 0.021 * H, Y.ankle * 0.55, 0.025 * H, 0.002 * H, 0.008 * H, 0.03 * H, fold(shoeC, 0.7));      // полоса сбоку
+      }
+      if (!shortLeg && botSt !== 'tights') {
+        ring(s, x, Y.ankle + 0.022 * H, 0, 0.0215 * H * leg, 0.003 * H, fold(botC, 0.85));      // подгиб штанины
+        dot(s, x, Y.knee + 0.012 * H, 0.028 * H * leg, 0.022 * H * leg, 0.0018 * H, 0.004 * H, fold(botC, 0.8));   // складки у колена
+        dot(s, x, Y.knee - 0.03 * H, 0.026 * H * leg, 0.02 * H * leg, 0.0016 * H, 0.004 * H, fold(botC, 0.82));
+      }
+    }
   }
   // юбка (и низ платья) — конус от талии, висит на тазе
   if (botSt === 'skirt') { const g = new THREE.CylinderGeometry(0.085 * H * bf, (dress ? 0.14 : 0.125) * H, (dress ? 0.2 : 0.15) * H, seg + 2, 1, true); g.translate(0, Y.waist - (dress ? 0.1 : 0.075) * H, 0); sb.add(g, HBI.hips, botC); }
@@ -2166,6 +2355,28 @@ function makeCharacter(key, look) {
   setCharacterLook(g, look || randomLook(hashStr(String(key))));
   return g;
 }
+// Генератор персонажа по понятным параметрам. Из одной функции — много разных людей.
+// p = { height: 1.85, build: 'thin'|'average'|'athletic'|'muscular'|'large', gender: 'm'|'f',
+//       skin: 0..5 или '#цвет', hair: { style, color }, stubble, beard,
+//       clothes: { top, bottom, shoes, hat, acc } (id из CLOTHES), seed }
+// Без параметров — главный герой (мускулистый атлет ~8 голов, щетина, футболка, джинсы, кроссовки).
+const BUILD_IDS = { thin: 0, average: 1, athletic: 2, muscular: 3, large: 4 };
+function characterLook(p = {}) {
+  const base = p.seed != null ? randomLook(p.seed) : { ...Outfit.heroLook(0) };
+  const L = { ...base };
+  if (p.gender) L.s = p.gender;
+  if (p.build != null) L.b = typeof p.build === 'number' ? p.build : (BUILD_IDS[p.build] ?? 1);
+  if (p.height) L.h = clamp(p.height, 1.4, 2.2);
+  if (p.skin != null) { if (typeof p.skin === 'number') L.sk = p.skin; else L.skin = p.skin; }
+  if (p.hair) { if (p.hair.style) L.hs = p.hair.style; if (p.hair.color != null) L.hc = p.hair.color; }
+  if (p.stubble != null) L.st = p.stubble ? 1 : 0;
+  if (p.beard != null) L.beard = p.beard ? 1 : 0;
+  const c = p.clothes || {};
+  for (const [k, f] of [['top', 'top'], ['bottom', 'bot'], ['shoes', 'shoe'], ['hat', 'hat'], ['acc', 'acc']]) if (c[k] !== undefined) L[f] = c[k] || '';
+  return L;
+}
+function createCharacter(p = {}) { return makeCharacter(p.key || ('c' + Math.random()), characterLook(p)); }
+
 // Переодеть / изменить внешность (тело пересобирается, сама Group остаётся той же)
 function setCharacterLook(ch, look) {
   const u = ch.userData;
