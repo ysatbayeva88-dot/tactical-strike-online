@@ -789,7 +789,7 @@ export class Match {
       // удар
       const ang = Math.abs(Math.atan2(Math.abs(p.pos.z), Math.abs(gx - p.pos.x)));
       const block = this.laneRisk(p, gx, 0);
-      if (distG < 26 && ang < 1.0 && (distG < 17 || block < 0.8) && Math.random() < ai.shootP * (distG < 16 ? 1.3 : 0.7)) {
+      if (distG < 28 && ang < 1.05 && (distG < 19 || block < 1.0) && Math.random() < ai.shootP * (distG < 18 ? 1.4 : 0.8)) {
         const pw = clamp(0.55 + distG / 60 + rnd(0.12), 0.45, 0.95);
         const gk = this.oppOf(t).players[0];
         const side = gk.pos.z > 0 ? -1 : 1;
