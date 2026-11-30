@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HL, HW, clamp } from './pitch.js';
 
 const PRESETS = {
-  tv:    { h: 19, d: 44, fov: 30, lead: 0.9 },
+  tv:    { h: 17, d: 39, fov: 30, lead: 0.9 },
   wide:  { h: 29, d: 60, fov: 30, lead: 0.85 },
   close: { h: 11, d: 27, fov: 34, lead: 0.95 },
 };
