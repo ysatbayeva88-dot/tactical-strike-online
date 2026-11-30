@@ -44,6 +44,8 @@ body { background: radial-gradient(120% 140% at 50% 120%, var(--team2), #070a11 
 .dot.ok { background: #00e38c; } .dot.bad { background: #ff3b4e; }
 .tbtn { width: 10vmin; height: 8vmin; border-radius: 2vmin; border: .4vmin solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
   color: #fff; font-size: 4vmin; display: inline-flex; align-items: center; justify-content: center; margin-left: 1.5vw; }
+.tbtn.wide { width: auto; padding: 0 2.2vmin; gap: 1.2vmin; }
+.tbtn small { font-size: 2.6vmin; font-weight: 800; letter-spacing: .06em; }
 .tbtn.press { background: rgba(255,255,255,.3); }
 #stickZone { position: absolute; left: 0; top: 13vh; bottom: 0; width: 46vw; }
 #stickBase { position: absolute; width: 38vmin; height: 38vmin; margin: -19vmin 0 0 -19vmin; border-radius: 50%;
@@ -97,7 +99,7 @@ body { background: radial-gradient(120% 140% at 50% 120%, var(--team2), #070a11 
   <div class="top">
     <div class="who"><span class="chip" id="chip">P1</span><span id="team"></span></div>
     <div class="net"><span class="dot" id="dot"></span><span id="ping">—</span></div>
-    <div><span class="tbtn" id="bStart">❚❚</span><span class="tbtn" id="bFull">⛶</span><span class="tbtn" id="bSwap">⇄</span></div>
+    <div><span class="tbtn wide" id="bStart">❚❚ <small>ПАУЗА</small></span><span class="tbtn" id="bFull">⛶</span><span class="tbtn" id="bSwap">⇄</span></div>
   </div>
   <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div class="btn face" id="bTri" data-b="2"><span class="sym">△</span><span class="lbl">Вразрез</span><div class="ring"></div></div>
