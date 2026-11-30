@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f18">
+<title>FC TV — Геймпад</title>
+<style>
+:root { --team: #2f7bff; --team2: #0d2a66; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #070a11; color: #fff; overscroll-behavior: none;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; position: fixed; inset: 0; }
+body { background: radial-gradient(120% 140% at 50% 120%, var(--team2), #070a11 65%); transition: background .4s; }
+.screen { position: absolute; inset: 0; display: none; }
+.screen.on { display: block; }
+/* --- выбор места --- */
+#join { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; padding: 4vh 4vw; }
+#join.on { display: flex; }
+#join h1 { margin: 0; font-size: 6vmin; letter-spacing: .08em; font-weight: 800; }
+#join h1 b { color: #00e38c; }
+.status { font-size: 3.4vmin; opacity: .8; min-height: 1.3em; text-align: center; }
+.slots { display: flex; gap: 4vw; }
+.slot { width: 34vw; max-width: 340px; height: 38vh; border-radius: 3vmin; border: .5vmin solid rgba(255,255,255,.15);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vh; font-weight: 800; font-size: 6vmin;
+  background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); position: relative; }
+.slot small { font-size: 3vmin; font-weight: 500; opacity: .75; }
+.slot.p1 { box-shadow: inset 0 -1.2vh 0 #2f7bff; }
+.slot.p2 { box-shadow: inset 0 -1.2vh 0 #ff3b4e; }
+.slot.taken { opacity: .35; }
+.slot:active { transform: scale(.97); }
+#codeForm { display: none; gap: 2vw; align-items: center; }
+#codeForm input { font-size: 7vmin; width: 30vw; text-align: center; border-radius: 2vmin; border: none; padding: 1vh; letter-spacing: .3em; }
+#codeForm button { font-size: 5vmin; padding: 1.5vh 3vw; border-radius: 2vmin; border: none; background: #00e38c; font-weight: 800; }
+/* --- геймпад --- */
+#pad .top { position: absolute; left: 0; right: 0; top: 0; height: 13vh; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 calc(3vw + env(safe-area-inset-left)) 0 calc(3vw + env(safe-area-inset-left)); font-size: 3.4vmin; }
+.who { display: flex; align-items: center; gap: 1.5vw; font-weight: 800; }
+.who .chip { background: var(--team); padding: .6vh 1.6vw; border-radius: 99px; box-shadow: 0 0 2vmin var(--team); }
+.net { display: flex; align-items: center; gap: 1vw; opacity: .85; }
+.dot { width: 2vmin; height: 2vmin; border-radius: 50%; background: #f5b400; }
+.dot.ok { background: #00e38c; } .dot.bad { background: #ff3b4e; }
+.tbtn { width: 10vmin; height: 8vmin; border-radius: 2vmin; border: .4vmin solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
+  color: #fff; font-size: 4vmin; display: inline-flex; align-items: center; justify-content: center; margin-left: 1.5vw; }
+.tbtn.press { background: rgba(255,255,255,.3); }
+#stickZone { position: absolute; left: 0; top: 13vh; bottom: 0; width: 46vw; }
+#stickBase { position: absolute; width: 38vmin; height: 38vmin; margin: -19vmin 0 0 -19vmin; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.06) 0 55%, rgba(255,255,255,.12) 56% 60%, rgba(255,255,255,.03) 61%);
+  border: .5vmin solid rgba(255,255,255,.18); left: 23vw; top: 52%; pointer-events: none; }
+#stickKnob { position: absolute; left: 50%; top: 50%; width: 17vmin; height: 17vmin; margin: -8.5vmin 0 0 -8.5vmin; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #c9d2e3 40%, #6d7890); box-shadow: 0 1vmin 3vmin rgba(0,0,0,.6), 0 0 0 .8vmin var(--team); }
+.hint { position: absolute; left: 0; right: 0; bottom: 2vh; text-align: center; font-size: 2.8vmin; opacity: .55; pointer-events: none; }
+.btn { position: absolute; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 40% 30%, #2a3142, #11151f 70%); border: .6vmin solid rgba(255,255,255,.14);
+  box-shadow: 0 1.2vmin 0 #05070b, 0 1.6vmin 3vmin rgba(0,0,0,.5); transition: transform .05s; }
+.btn .sym { font-size: 9vmin; line-height: 1; font-weight: 700; }
+.btn .lbl { font-size: 2.6vmin; font-weight: 700; margin-top: .4vh; opacity: .9; letter-spacing: .03em; text-transform: uppercase; }
+.btn.down { transform: translateY(1vmin) scale(.96); box-shadow: 0 .2vmin 0 #05070b; background: radial-gradient(circle at 40% 30%, #3b4560, #1a2030 70%); }
+.face { width: 21vmin; height: 21vmin; }
+#bTri { right: calc(17vw + 0vmin); top: 16vh; } #bTri .sym { color: #2ee6a6; }
+#bCir { right: calc(4vw); top: calc(16vh + 17vmin); } #bCir .sym { color: #ff4d5e; }
+#bX { right: calc(17vw); top: calc(16vh + 34vmin); } #bX .sym { color: #5aa9ff; }
+#bSq { right: calc(30vw); top: calc(16vh + 17vmin); } #bSq .sym { color: #ff7ad9; }
+#bR1 { right: 2.5vw; top: 14vh; width: 12.5vw; height: 13vmin; border-radius: 4vmin; }
+#bR1 .sym { font-size: 5vmin; }
+#bTk { right: calc(31vw); top: calc(16vh + 42vmin); width: 15vw; height: 13vmin; border-radius: 4vmin; }
+#bTk .sym { font-size: 4vmin; }
+#bR1, #bTk { flex-direction: row; gap: 1.2vw; }
+#bR1 .lbl, #bTk .lbl { margin: 0; }
+.ring { position: absolute; inset: -1.6vmin; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(#ffcf33 calc(var(--p, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 61%, #000 62%); mask: radial-gradient(circle, transparent 61%, #000 62%); }
+.charging .ring { opacity: 1; }
+#rotate { display: none; position: fixed; inset: 0; background: #070a11; z-index: 9; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; font-size: 5vw; text-align: center; padding: 8vw; }
+#rotate .ph { width: 18vw; height: 30vw; border: 1.2vw solid #fff; border-radius: 3vw; animation: rot 1.8s infinite ease-in-out; }
+@keyframes rot { 0%,30% { transform: rotate(0); } 60%,100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { #rotate { display: flex; } }
+#overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,7,12,.75); font-size: 5vmin; font-weight: 700; z-index: 5; text-align: center; padding: 5vw; pointer-events: none; }
+#overlay.on { display: flex; }
+</style>
+</head>
+<body>
+<div id="rotate"><div class="ph"></div><div>Поверните телефон горизонтально</div></div>
+
+<div id="join" class="screen">
+  <h1>FC <b>TV</b> · ГЕЙМПАД</h1>
+  <div class="status" id="jstatus">Подключение к телевизору…</div>
+  <div class="slots">
+    <div class="slot p1" data-slot="1">ИГРОК 1<small id="s1">свободно</small></div>
+    <div class="slot p2" data-slot="2">ИГРОК 2<small id="s2">свободно</small></div>
+  </div>
+  <form id="codeForm"><input id="codeIn" inputmode="numeric" maxlength="4" placeholder="КОД"><button>ОК</button></form>
+</div>
+
+<div id="pad" class="screen">
+  <div class="top">
+    <div class="who"><span class="chip" id="chip">P1</span><span id="team"></span></div>
+    <div class="net"><span class="dot" id="dot"></span><span id="ping">—</span></div>
+    <div><span class="tbtn" id="bStart">❚❚</span><span class="tbtn" id="bFull">⛶</span><span class="tbtn" id="bSwap">⇄</span></div>
+  </div>
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div class="btn face" id="bTri" data-b="2"><span class="sym">△</span><span class="lbl">Вразрез</span><div class="ring"></div></div>
+  <div class="btn face" id="bCir" data-b="1"><span class="sym">○</span><span class="lbl">Удар</span><div class="ring"></div></div>
+  <div class="btn face" id="bX" data-b="0"><span class="sym">✕</span><span class="lbl">Пас</span><div class="ring"></div></div>
+  <div class="btn face" id="bSq" data-b="3"><span class="sym">□</span><span class="lbl">Навес</span><div class="ring"></div></div>
+  <div class="btn" id="bR1" data-b="4"><span class="sym">R1</span><span class="lbl">Спринт</span></div>
+  <div class="btn" id="bTk" data-b="5"><span class="sym">⚡</span><span class="lbl">Отбор</span></div>
+  <div class="hint" id="hint"></div>
+  <div id="overlay"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>if (typeof Peer === 'undefined') document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
+<script type="module">
+import { PEER_PREFIX, peerOptions, NBTN, B } from './js/config.js';
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let room = (params.get('room') || '').replace(/\D/g, '').slice(0, 4);
+let dev = localStorage.getItem('fctv-dev');
+if (!dev) { dev = Math.random().toString(36).slice(2, 10); localStorage.setItem('fctv-dev', dev); }
+let slot = 0, wantSlot = +(sessionStorage.getItem('fctv-slot-' + room) || 0);
+let peer = null, conn = null, connecting = false, lastHost = 0, hostState = null;
+let rtt = 0;
+
+// --- состояние кнопок ---
+const held = new Array(NBTN).fill(false), cnt = new Array(NBTN).fill(0), rel = new Array(NBTN).fill(0), hms = new Array(NBTN).fill(0), t0 = new Array(NBTN).fill(0);
+let sx = 0, sy = 0, dirty = true;
+
+function vib(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+
+function setStatus(t) { $('jstatus').textContent = t; }
+
+// --- соединение ---
+function startPeer() {
+  if (typeof Peer === 'undefined') { setStatus('Не удалось загрузить PeerJS. Проверьте интернет.'); return; }
+  if (peer && !peer.destroyed) return;
+  peer = new Peer(peerOptions());
+  peer.on('open', () => connect());
+  peer.on('disconnected', () => setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch (e) {} }, 1000));
+  peer.on('error', e => {
+    connecting = false;
+    if (e.type === 'peer-unavailable') setStatus('Телевизор с кодом ' + room + ' не найден. Повтор…');
+    else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+      setStatus('Нет связи с сервером, переподключение…');
+      setTimeout(() => { if (peer.destroyed) { peer = null; startPeer(); } }, 2000);
+    }
+    setNet();
+  });
+}
+function connect() {
+  if (!room || !peer || peer.disconnected || connecting) return;
+  connecting = true;
+  if (conn) { try { conn.close(); } catch (e) {} }
+  const c = peer.connect(PEER_PREFIX + room, { reliable: false, serialization: 'json' });
+  conn = c;
+  const to = setTimeout(() => { if (conn === c && !c.open) { connecting = false; try { c.close(); } catch (e) {} } }, 6000);
+  c.on('open', () => {
+    clearTimeout(to); connecting = false; lastHost = performance.now();
+    send({ t: 'hello', slot: wantSlot, dev });
+    setNet();
+  });
+  c.on('data', onData);
+  c.on('close', () => { if (conn === c) { connecting = false; setNet(); } });
+  c.on('error', () => { if (conn === c) { connecting = false; } });
+}
+function send(m) { try { if (conn && conn.open) conn.send(m); } catch (e) {} }
+
+function onData(d) {
+  lastHost = performance.now();
+  if (d.t === 'state') {
+    hostState = d;
+    $('s1').textContent = d.taken[1] ? (d.you === 1 ? 'это вы' : 'занято') : 'свободно';
+    $('s2').textContent = d.taken[2] ? (d.you === 2 ? 'это вы' : 'занято') : 'свободно';
+    document.querySelector('.slot.p1').classList.toggle('taken', d.taken[1] && d.you !== 1);
+    document.querySelector('.slot.p2').classList.toggle('taken', d.taken[2] && d.you !== 2);
+    if (d.you) {
+      if (slot !== d.you) vib([30, 40, 30]);
+      slot = d.you; wantSlot = slot; sessionStorage.setItem('fctv-slot-' + room, slot);
+      applyLook(d); show('pad');
+    } else {
+      if (slot && wantSlot) { send({ t: 'hello', slot: wantSlot, dev }); }  // потеряли место — пробуем вернуть
+      if (!wantSlot) { slot = 0; show('join'); setStatus('Выберите, за кого играете'); }
+    }
+  } else if (d.t === 'reject') {
+    wantSlot = 0; slot = 0; sessionStorage.removeItem('fctv-slot-' + room);
+    show('join'); setStatus(d.reason); vib(200);
+  } else if (d.t === 'vib') vib(d.ms);
+  else if (d.t === 'pong') rtt = Math.round(performance.now() - d.ts);
+  setNet();
+}
+
+const LABELS = {
+  att:  ['Пас', 'Удар', 'Вразрез', 'Навес', 'Спринт', 'Финт'],
+  def:  ['Прессинг', 'Подкат', 'Помощь', 'Смена', 'Спринт', 'Отбор'],
+  menu: ['Выбор', 'Назад', '—', 'Доп.', '—', '—'],
+};
+function applyLook(d) {
+  document.documentElement.style.setProperty('--team', d.color);
+  document.documentElement.style.setProperty('--team2', shade(d.color, .35));
+  document.querySelector('meta[name=theme-color]').content = shade(d.color, .3);
+  $('chip').textContent = 'P' + slot;
+  $('team').textContent = d.team || '';
+  const L = LABELS[d.ctx] || LABELS.menu;
+  ['bX', 'bCir', 'bTri', 'bSq', 'bR1', 'bTk'].forEach((id, i) => { $(id).querySelector('.lbl').textContent = L[i]; });
+  $('hint').textContent = d.ctx === 'menu' ? 'Стик — выбор пункта · ✕ — подтвердить · ○ — назад' : '';
+  const ov = $('overlay');
+  if (d.phase === 'paused') { ov.textContent = 'ПАУЗА — нажмите ❚❚ чтобы продолжить'; ov.classList.add('on'); }
+  else ov.classList.remove('on');
+}
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return '#' + [r, g, b].map(v => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+}
+function setNet() {
+  const ok = conn && conn.open && performance.now() - lastHost < 2500;
+  $('dot').className = 'dot ' + (ok ? 'ok' : 'bad');
+  $('ping').textContent = ok ? (rtt ? rtt + ' мс' : 'на связи') : 'переподключение…';
+  if (!ok && slot) { $('overlay').textContent = 'Нет связи с телевизором — переподключаюсь…'; $('overlay').classList.add('on'); }
+  else if (ok && hostState && hostState.phase !== 'paused') $('overlay').classList.remove('on');
+}
+
+// сторож: переподключение, если от ТВ давно ничего не приходило
+setInterval(() => {
+  if (!room) return;
+  if (!peer || peer.destroyed) { peer = null; startPeer(); return; }
+  if (peer.disconnected) return;
+  const alive = conn && conn.open && performance.now() - lastHost < 3500;
+  if (!alive && !connecting) connect();
+  else if (alive && !slot && wantSlot) send({ t: 'hello', slot: wantSlot, dev });
+  if (alive) send({ t: 'ping', ts: performance.now(), rtt });
+  setNet();
+}, 1000);
+
+// отправка ввода ~30 раз в секунду + сразу при нажатии
+function sendInput() {
+  if (!slot) return;
+  let h = 0; for (let i = 0; i < NBTN; i++) if (held[i]) h |= 1 << i;
+  send({ t: 'in', slot, dev, x: +sx.toFixed(3), y: +sy.toFixed(3), h, c: cnt, r: rel, m: hms });
+  dirty = false;
+}
+setInterval(sendInput, 33);
+
+function press(i) {
+  if (held[i]) return;
+  held[i] = true; cnt[i]++; t0[i] = performance.now(); vib(i === B.SHOT ? 18 : 12); sendInput();
+}
+function release(i) {
+  if (!held[i]) return;
+  held[i] = false; rel[i]++; hms[i] = Math.round(performance.now() - t0[i]); sendInput();
+}
+
+// --- выбор места ---
+document.querySelectorAll('.slot').forEach(el => el.addEventListener('pointerup', () => {
+  const s = +el.dataset.slot;
+  if (hostState && hostState.taken[s] && hostState.you !== s) { setStatus('Это место уже занято'); vib(120); return; }
+  wantSlot = s; vib(20);
+  setStatus('Подключаюсь как Игрок ' + s + '…');
+  if (conn && conn.open) send({ t: 'hello', slot: s, dev }); else connect();
+  goFull();
+}));
+
+// --- стик ---
+const zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob');
+let stickId = null, cx = 0, cy = 0;
+function radius() { return base.offsetWidth * 0.42; }
+zone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (stickId !== null) return;
+  const t = e.changedTouches[0]; stickId = t.identifier;
+  const r = zone.getBoundingClientRect();
+  cx = t.clientX; cy = t.clientY;
+  base.style.left = (cx - r.left) + 'px'; base.style.top = (cy - r.top) + 'px';
+  moveStick(t.clientX, t.clientY);
+}, { passive: false });
+zone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === stickId) moveStick(t.clientX, t.clientY);
+}, { passive: false });
+const endStick = e => {
+  for (const t of e.changedTouches) if (t.identifier === stickId) {
+    stickId = null; sx = sy = 0; knob.style.transform = ''; base.style.left = ''; base.style.top = ''; sendInput();
+  }
+};
+zone.addEventListener('touchend', endStick); zone.addEventListener('touchcancel', endStick);
+function moveStick(x, y) {
+  const R = radius();
+  let dx = x - cx, dy = y - cy; const l = Math.hypot(dx, dy);
+  if (l > R) { // «плавающая» база тянется за пальцем
+    cx += dx * (1 - R / l); cy += dy * (1 - R / l);
+    const r = zone.getBoundingClientRect();
+    base.style.left = (cx - r.left) + 'px'; base.style.top = (cy - r.top) + 'px';
+    dx = x - cx; dy = y - cy;
+  }
+  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  sx = dx / R; sy = -dy / R;
+}
+// мышь (для проверки на компьютере)
+let mouseStick = false;
+zone.addEventListener('mousedown', e => { mouseStick = true; const r = zone.getBoundingClientRect(); cx = e.clientX; cy = e.clientY; base.style.left = (cx - r.left) + 'px'; base.style.top = (cy - r.top) + 'px'; });
+window.addEventListener('mousemove', e => { if (mouseStick) moveStick(e.clientX, e.clientY); });
+window.addEventListener('mouseup', () => { if (mouseStick) { mouseStick = false; sx = sy = 0; knob.style.transform = ''; sendInput(); } });
+
+// --- кнопки ---
+const btnTouch = new Map();
+document.querySelectorAll('.btn').forEach(el => {
+  const i = +el.dataset.b;
+  const down = e => { e.preventDefault(); el.classList.add('down'); press(i); if (i === B.SHOT) charge(el); };
+  const up = e => { e.preventDefault(); el.classList.remove('down', 'charging'); release(i); };
+  el.addEventListener('touchstart', down, { passive: false });
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', up, { passive: false });
+  el.addEventListener('mousedown', down); el.addEventListener('mouseup', up); el.addEventListener('mouseleave', e => { if (held[i]) up(e); });
+});
+function charge(el) {
+  el.classList.add('charging');
+  const ring = el.querySelector('.ring');
+  const step = () => {
+    if (!held[B.SHOT]) { ring.style.setProperty('--p', 0); return; }
+    const p = Math.min(1, (performance.now() - t0[B.SHOT]) / 1000);
+    ring.style.setProperty('--p', p);
+    requestAnimationFrame(step);
+  };
+  step();
+}
+function tbtn(id, fn) {
+  const el = $(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('press'); fn(true); }, { passive: false });
+  el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('press'); fn(false); }, { passive: false });
+  el.addEventListener('mousedown', () => fn(true)); el.addEventListener('mouseup', () => fn(false));
+}
+tbtn('bStart', d => d ? press(B.START) : release(B.START));
+tbtn('bFull', d => { if (!d) goFull(true); });
+tbtn('bSwap', d => { if (!d) { send({ t: 'leave' }); wantSlot = 0; slot = 0; sessionStorage.removeItem('fctv-slot-' + room); show('join'); setStatus('Выберите, за кого играете'); } });
+
+// --- полноэкранный режим, без зума и прокрутки ---
+function goFull(toggle) {
+  const d = document;
+  try {
+    if (toggle && d.fullscreenElement) { d.exitFullscreen(); return; }
+    if (!d.fullscreenElement && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => {});
+  } catch (e) {}
+  keepAwake();
+}
+let wake = null;
+async function keepAwake() { try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); lastHost = 0; } });
+['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// --- старт ---
+if (!room) {
+  show('join'); setStatus('Введите 4-значный код с экрана телевизора');
+  $('codeForm').style.display = 'flex';
+  $('codeForm').addEventListener('submit', e => {
+    e.preventDefault(); const v = $('codeIn').value.replace(/\D/g, '');
+    if (v.length === 4) { room = v; history.replaceState(null, '', '?room=' + v + location.search.replace(/^\?/, '&').replace(/&?room=\d*/, '')); $('codeForm').style.display = 'none'; setStatus('Подключение…'); startPeer(); }
+  });
+} else {
+  show('join');
+  startPeer();
+}
+window.__pad = { get slot() { return slot; }, get open() { return !!(conn && conn.open); }, press, release, setStick(x, y) { sx = x; sy = y; } };
+</script>
+</body>
+</html>

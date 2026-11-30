@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Футбол TV 27</title>
+<meta name="theme-color" content="#06080d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root { --acc: #00e38c; --acc2: #00b8ff; --bg: #06080d; --panel: rgba(16,20,30,.86); --line: rgba(255,255,255,.1); --p1: #2f7bff; --p2: #ff3b4e; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: #fff; font-family: Inter, system-ui, sans-serif; }
+canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.cond { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; }
+#fade { position: fixed; inset: 0; background: #000; opacity: 1; pointer-events: none; transition: opacity .45s; z-index: 50; }
+/* ===== МЕНЮ ===== */
+#menu { position: fixed; inset: 0; z-index: 20; display: none; }
+#menu.on { display: block; }
+#menu .bgfx { position: absolute; inset: 0; background:
+  linear-gradient(105deg, rgba(4,6,10,.97) 0%, rgba(4,6,10,.88) 38%, rgba(4,6,10,.25) 70%, rgba(4,6,10,.55) 100%); pointer-events: none; }
+#menu .bgfx::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 60px, rgba(255,255,255,.012) 60px 120px); }
+.brand { position: absolute; left: 4vw; top: 3.5vh; display: flex; align-items: baseline; gap: 14px; }
+.brand .logo { font: 800 44px/1 "Barlow Condensed", sans-serif; letter-spacing: .02em; font-style: italic; }
+.brand .logo b { color: var(--acc); }
+.brand .sub { font: 600 15px/1 Inter; opacity: .5; letter-spacing: .25em; text-transform: uppercase; }
+.scr { position: absolute; left: 4vw; top: 13vh; right: 4vw; bottom: 9vh; display: none; }
+.scr.on { display: block; animation: scrIn .35s ease; }
+@keyframes scrIn { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+.scr h2 { font: 800 34px/1 "Barlow Condensed"; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 22px; }
+.scr h2 small { font: 600 14px Inter; opacity: .5; letter-spacing: .1em; margin-left: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 17vh; gap: 14px; width: min(62vw, 980px); }
+.tile { position: relative; border-radius: 6px; overflow: hidden; cursor: pointer; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end;
+  background: linear-gradient(150deg, rgba(40,48,66,.85), rgba(14,18,27,.92)); border: 1px solid var(--line); transition: transform .15s, box-shadow .15s, border-color .15s; }
+.tile .t { font: 800 28px/1 "Barlow Condensed"; text-transform: uppercase; letter-spacing: .02em; }
+.tile .d { font-size: 13px; opacity: .65; margin-top: 6px; }
+.tile .ico { position: absolute; right: 14px; top: 10px; font: 800 64px/1 "Barlow Condensed"; opacity: .14; font-style: italic; }
+.tile.big { grid-column: span 2; grid-row: span 2; background: linear-gradient(150deg, #0d7a52, #06311f 60%, #0a1410); }
+.tile.big .t { font-size: 48px; }
+.tile.wide { grid-column: span 2; }
+.tile.acc2 { background: linear-gradient(150deg, #1546a8, #0b1d45 65%, #0a0f1c); }
+.tile.acc3 { background: linear-gradient(150deg, #7a1d3a, #2e0b18 65%, #120a0e); }
+.focus, .tile:hover { transform: translateY(-3px) scale(1.015); border-color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 12px 40px rgba(0,0,0,.6); outline: none; }
+.tile.focus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--acc); }
+/* --- панель геймпадов --- */
+#pads { position: fixed; right: 3vw; top: 3vh; z-index: 30; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; backdrop-filter: blur(10px); transition: all .4s; }
+#pads h3 { margin: 0 0 6px; font: 700 15px Inter; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+#pads .code { font: 800 64px/1 "Barlow Condensed"; letter-spacing: .14em; color: var(--acc); }
+#pads canvas { width: 100%; aspect-ratio: 1; border-radius: 6px; display: block; margin: 10px 0; image-rendering: pixelated; background: #fff; }
+#pads .url { font-size: 11px; opacity: .55; word-break: break-all; }
+#pads .netst { font-size: 12px; opacity: .7; margin-top: 4px; }
+.pslot { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; background: rgba(255,255,255,.04); margin-top: 8px; font-weight: 600; font-size: 14px; }
+.pslot .b { width: 34px; height: 34px; border-radius: 6px; display: grid; place-items: center; font: 800 18px "Barlow Condensed"; background: #333; }
+.pslot.s1 .b { background: var(--p1); } .pslot.s2 .b { background: var(--p2); }
+.pslot .st { margin-left: auto; font-size: 12px; opacity: .6; }
+.pslot.on .st { color: var(--acc); opacity: 1; }
+.pslot.on { box-shadow: inset 3px 0 0 var(--acc); }
+#pads.mini { width: 190px; padding: 10px 12px; top: auto; bottom: 2vh; right: 1.5vw; opacity: .85; }
+#pads.mini canvas, #pads.mini .url, #pads.mini h3, #pads.mini .netst { display: none; }
+#pads.mini .code { font-size: 28px; }
+#pads.mini .pslot { padding: 4px 6px; margin-top: 4px; font-size: 12px; }
+#pads.mini .pslot .b { width: 22px; height: 22px; font-size: 14px; }
+#pads.hide { opacity: 0; pointer-events: none; }
+/* --- выбор команд --- */
+.setup { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 18px; width: min(66vw, 1050px); align-items: stretch; }
+.team { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+.team .side { font: 700 13px Inter; letter-spacing: .2em; opacity: .55; text-transform: uppercase; }
+.team .ctrl { float: right; font: 800 15px "Barlow Condensed"; padding: 3px 10px; border-radius: 4px; background: #333; }
+.crest { width: 86px; height: 98px; margin: 16px auto 10px; clip-path: polygon(50% 0, 100% 14%, 92% 70%, 50% 100%, 8% 70%, 0 14%); display: grid; place-items: center; font: 800 46px "Barlow Condensed"; font-style: italic; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; margin-top: 6px; }
+.sel .arr { font: 800 22px "Barlow Condensed"; opacity: .7; padding: 0 8px; user-select: none; }
+.sel .v { font: 800 26px/1.1 "Barlow Condensed"; text-transform: uppercase; text-align: center; flex: 1; }
+.sel .lab { font-size: 11px; opacity: .5; letter-spacing: .14em; text-transform: uppercase; display: block; font-family: Inter; font-weight: 600; }
+.sel.focus { background: rgba(255,255,255,.08); border-color: #fff; transform: none; box-shadow: none; }
+.swatches { display: flex; gap: 6px; justify-content: center; margin-top: 4px; }
+.swatches i { width: 22px; height: 22px; border-radius: 4px; border: 2px solid rgba(255,255,255,.2); display: block; }
+.vs { display: grid; place-items: center; font: 800 54px "Barlow Condensed"; font-style: italic; opacity: .9; }
+.rating { text-align: center; font: 700 14px Inter; opacity: .7; margin-top: 4px; }
+.btnrow { display: flex; gap: 12px; margin-top: 22px; }
+.btn { padding: 14px 28px; border-radius: 6px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font: 800 22px "Barlow Condensed"; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; color: #fff; }
+.btn.primary { background: var(--acc); color: #04140c; border-color: var(--acc); }
+.btn.focus, .btn:hover { box-shadow: 0 0 0 2px #fff; transform: translateY(-2px); }
+/* --- настройки --- */
+.rows { width: min(60vw, 820px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.row { display: flex; align-items: center; padding: 12px 16px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+.row .k { font-weight: 600; flex: 1; }
+.row .k small { display: block; font-weight: 400; opacity: .5; font-size: 12px; margin-top: 2px; }
+.row .val { display: flex; align-items: center; gap: 12px; font: 800 22px "Barlow Condensed"; min-width: 240px; justify-content: space-between; text-transform: uppercase; }
+.row .val span.arr { opacity: .55; padding: 0 6px; }
+.row.focus { background: rgba(255,255,255,.07); border-color: #fff; box-shadow: none; transform: none; }
+/* --- редактор --- */
+.editor { display: grid; grid-template-columns: 330px 1fr 420px; gap: 18px; height: 100%; }
+.plist { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: hidden; display: flex; flex-direction: column; }
+.plist .sel { margin: 0 0 6px; }
+.pl { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; font-size: 14px; }
+.pl .n { width: 30px; text-align: center; font: 800 20px "Barlow Condensed"; }
+.pl .p { width: 40px; font-size: 11px; opacity: .55; font-weight: 700; }
+.pl.cur { background: rgba(0,227,140,.13); }
+.pl.focus { border-color: #fff; background: rgba(255,255,255,.08); transform: none; box-shadow: none; }
+.edfields { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow: auto; }
+.edfields .row { padding: 8px 12px; }
+.edfields .row .val { min-width: 200px; font-size: 20px; }
+.edfields input { font: 800 20px "Barlow Condensed"; background: rgba(0,0,0,.4); color: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; width: 200px; text-transform: uppercase; }
+.colordot { width: 22px; height: 22px; border-radius: 50%; display: inline-block; border: 2px solid rgba(255,255,255,.5); vertical-align: middle; }
+.preview-cap { align-self: end; text-align: center; padding-bottom: 6px; }
+.preview-cap .nm { font: 800 44px/1 "Barlow Condensed"; text-transform: uppercase; text-shadow: 0 4px 20px #000; }
+.preview-cap .nb { font: 800 90px/1 "Barlow Condensed"; color: var(--acc); opacity: .9; text-shadow: 0 4px 20px #000; }
+.foot { position: absolute; left: 4vw; bottom: 3vh; font-size: 13px; opacity: .55; display: flex; gap: 22px; z-index: 21; }
+.foot b { background: rgba(255,255,255,.14); border-radius: 4px; padding: 2px 7px; margin-right: 6px; font-weight: 700; }
+/* ===== HUD ===== */
+#hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+#hud.on { display: block; }
+.score { position: absolute; left: 2.5vw; top: 3vh; display: flex; align-items: stretch; height: 40px; font-family: "Barlow Condensed"; filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)); }
+.score > div { display: flex; align-items: center; }
+.score .clock { background: #0c0f16; padding: 0 14px; font: 700 24px "Barlow Condensed"; min-width: 82px; justify-content: center; border-radius: 4px 0 0 4px; }
+.score .tm { background: #f1f3f6; color: #0a0d14; padding: 0 14px; font: 800 24px "Barlow Condensed"; letter-spacing: .04em; position: relative; }
+.score .tm .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; }
+.score .goals { background: #1a1f2c; padding: 0 12px; font: 800 28px "Barlow Condensed"; gap: 10px; }
+.score .half { background: var(--acc); color: #04140c; padding: 0 8px; font: 800 16px "Barlow Condensed"; border-radius: 0 4px 4px 0; }
+.score .added { position: absolute; left: 0; top: 44px; background: var(--acc); color: #04140c; font: 800 16px "Barlow Condensed"; padding: 1px 8px; border-radius: 3px; display: none; }
+#banner { position: absolute; left: 0; right: 0; top: 34vh; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; transform: scale(.9); }
+#banner.on { opacity: 1; transform: none; }
+#banner .bt { display: inline-block; font: 800 italic 92px/1 "Barlow Condensed"; text-transform: uppercase; padding: 4px 50px; letter-spacing: .03em;
+  background: linear-gradient(90deg, transparent, rgba(0,0,0,.65) 15%, rgba(0,0,0,.65) 85%, transparent); text-shadow: 0 6px 30px rgba(0,0,0,.7); }
+#banner .bs { font: 700 24px "Barlow Condensed"; letter-spacing: .14em; text-transform: uppercase; margin-top: 6px; opacity: .9; }
+#banner.goal .bt { color: #fff; background: linear-gradient(90deg, transparent, var(--gc, #00e38c) 15%, var(--gc, #00e38c) 85%, transparent); font-size: 140px; }
+#replayTag { position: absolute; right: 3vw; top: 3vh; font: 800 italic 34px "Barlow Condensed"; padding: 4px 18px; background: #e10f2d; display: none; letter-spacing: .06em; }
+#replayTag.on { display: block; animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .55; } }
+#ctrlInfo { position: absolute; left: 50%; bottom: 2.5vh; transform: translateX(-50%); display: flex; gap: 12px; }
+.pinfo { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; background: rgba(8,10,16,.75); border-radius: 6px; font: 700 18px "Barlow Condensed"; min-width: 200px; }
+.pinfo .pb { width: 30px; height: 30px; border-radius: 5px; display: grid; place-items: center; font-size: 17px; }
+.pinfo .nm { text-transform: uppercase; }
+.pinfo .stam { width: 60px; height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-left: auto; overflow: hidden; }
+.pinfo .stam i { display: block; height: 100%; background: var(--acc); }
+#fps { position: absolute; left: 2.5vw; bottom: 2vh; font: 600 12px Inter; opacity: .6; }
+#discon { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: rgba(4,6,10,.8); backdrop-filter: blur(6px); text-align: center; }
+#discon.on { display: flex; }
+#discon .t { font: 800 italic 64px "Barlow Condensed"; text-transform: uppercase; }
+#discon .s { font-size: 18px; opacity: .8; }
+#discon .spin { width: 46px; height: 46px; border: 5px solid rgba(255,255,255,.2); border-top-color: var(--acc); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 60; background: var(--bg); font: 800 italic 40px "Barlow Condensed"; letter-spacing: .05em; }
+#loading small { display: block; font: 400 14px Inter; opacity: .6; text-align: center; margin-top: 10px; font-style: normal; }
+#markers { position: absolute; inset: 0; }
+.mk { position: absolute; transform: translate(-50%, -100%); font: 800 16px "Barlow Condensed"; text-align: center; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.mk .tag { display: inline-block; padding: 0 6px; border-radius: 3px; color: #fff; }
+.mk .pw { width: 54px; height: 6px; background: rgba(0,0,0,.6); border-radius: 3px; margin: 3px auto 0; overflow: hidden; display: none; }
+.mk .pw i { display: block; height: 100%; background: linear-gradient(90deg, #ffe14d, #ff7a00, #ff2d2d); }
+.radar { position: absolute; right: 2.5vw; bottom: 2.5vh; width: 210px; height: 136px; background: rgba(10,40,22,.55); border: 2px solid rgba(255,255,255,.35); border-radius: 4px; }
+.radar canvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud">
+  <div class="score">
+    <div class="clock" id="clock">00:00</div>
+    <div class="tm" id="tmH">HOM<div class="bar" id="barH"></div></div>
+    <div class="goals"><span id="gH">0</span><span style="opacity:.4">-</span><span id="gA">0</span></div>
+    <div class="tm" id="tmA">AWY<div class="bar" id="barA"></div></div>
+    <div class="half" id="halfLbl">1Т</div>
+    <div class="added" id="added">+1</div>
+  </div>
+  <div id="markers"></div>
+  <div id="banner"><div class="bt" id="bt"></div><div class="bs" id="bs"></div></div>
+  <div id="replayTag">ПОВТОР</div>
+  <div id="ctrlInfo"></div>
+  <div class="radar"><canvas id="radar" width="420" height="272"></canvas></div>
+  <div id="fps"></div>
+</div>
+
+<div id="menu" class="on">
+  <div class="bgfx"></div>
+  <div class="brand"><div class="logo cond">ФУТБОЛ <b>TV</b> 27</div><div class="sub">телефоны — геймпады</div></div>
+
+  <div class="scr" id="scrMain">
+    <div class="tiles">
+      <div class="tile big" data-act="mode:pvp"><div class="ico">VS</div><div class="t">Игрок 1<br>против<br>Игрока 2</div><div class="d">Два телефона — два геймпада, один экран</div></div>
+      <div class="tile wide acc2" data-act="mode:coop"><div class="ico">2+</div><div class="t">Кооп против бота</div><div class="d">Вдвоём за одну команду</div></div>
+      <div class="tile wide acc3" data-act="mode:solo"><div class="ico">1</div><div class="t">Один против бота</div><div class="d">Быстрый матч</div></div>
+      <div class="tile" data-act="editor"><div class="ico">✎</div><div class="t">Редактор</div><div class="d">Игроки и внешность</div></div>
+      <div class="tile" data-act="settings"><div class="ico">⚙</div><div class="t">Настройки</div><div class="d">Матч и графика</div></div>
+      <div class="tile wide" data-act="help"><div class="ico">?</div><div class="t">Управление</div><div class="d">Телефон и клавиатура</div></div>
+    </div>
+  </div>
+
+  <div class="scr" id="scrSetup">
+    <h2>Выбор команд <small id="modeLbl"></small></h2>
+    <div class="setup">
+      <div class="team" id="teamH"></div>
+      <div class="vs">VS</div>
+      <div class="team" id="teamA"></div>
+    </div>
+    <div class="btnrow"><div class="btn primary" data-act="kickoff" id="kickBtn">Начать матч</div><div class="btn" data-act="back">Назад</div></div>
+  </div>
+
+  <div class="scr" id="scrSettings">
+    <h2>Настройки</h2>
+    <div class="rows" id="setRows"></div>
+    <div class="btnrow"><div class="btn primary" data-act="back">Готово</div></div>
+  </div>
+
+  <div class="scr" id="scrEditor">
+    <div class="editor">
+      <div class="plist" id="plist"></div>
+      <div class="preview-cap"><div class="nb" id="pvNum">10</div><div class="nm" id="pvName">Игрок</div></div>
+      <div class="edfields" id="edf"></div>
+    </div>
+  </div>
+
+  <div class="scr" id="scrHelp">
+    <h2>Управление</h2>
+    <div class="rows" style="width:min(70vw,980px)">
+      <div class="row"><div class="k">Подключение телефона<small>Отсканируйте QR-код справа или откройте ссылку, выберите «Игрок 1» или «Игрок 2»</small></div></div>
+      <div class="row"><div class="k">Атака: ✕ пас · ○ удар (держите для силы) · △ пас вразрез · □ навес · R1 спринт · ⚡ финт</div></div>
+      <div class="row"><div class="k">Защита: ✕ прессинг · ○ подкат · △ помощь партнёра · □ смена игрока · ⚡ отбор</div></div>
+      <div class="row"><div class="k">Клавиатура, Игрок 1<small>WASD — бег · J пас · K удар · L вразрез · I навес/смена · Shift спринт · Пробел отбор/финт</small></div></div>
+      <div class="row"><div class="k">Клавиатура, Игрок 2<small>Стрелки — бег · 1 пас · 2 удар · 3 вразрез · 4 навес/смена · 0 или правый Shift спринт · 5 отбор/финт</small></div></div>
+      <div class="row"><div class="k">Пауза<small>Esc / P на клавиатуре или ❚❚ на телефоне</small></div></div>
+    </div>
+    <div class="btnrow"><div class="btn primary" data-act="back">Назад</div></div>
+  </div>
+
+  <div class="scr" id="scrPause">
+    <h2>Пауза</h2>
+    <div class="tiles" style="grid-auto-rows:13vh;width:min(46vw,700px);grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="tile wide" data-act="resume"><div class="t">Продолжить</div></div>
+      <div class="tile" data-act="settings"><div class="t">Настройки</div></div>
+      <div class="tile" data-act="restart"><div class="t">Заново</div></div>
+      <div class="tile wide acc3" data-act="quit"><div class="t">Выйти в меню</div></div>
+    </div>
+  </div>
+
+  <div class="scr" id="scrResult">
+    <h2>Финальный свисток</h2>
+    <div id="resultBox"></div>
+    <div class="btnrow"><div class="btn primary" data-act="restart">Реванш</div><div class="btn" data-act="quit">В меню</div></div>
+  </div>
+  <div class="foot" id="foot"><span><b>↑↓←→ / стик</b>выбор</span><span><b>Enter / ✕</b>ОК</span><span><b>Esc / ○</b>назад</span></div>
+</div>
+
+<div id="pads">
+  <h3>Геймпады · код комнаты</h3>
+  <div class="code" id="roomCode">····</div>
+  <canvas id="qr" width="300" height="300"></canvas>
+  <div class="url" id="padUrl"></div>
+  <div class="netst" id="netst">Подключение к серверу…</div>
+  <div class="pslot s1" id="ps1"><div class="b">1</div><span id="ps1n">Игрок 1</span><span class="st" id="ps1s">клавиатура</span></div>
+  <div class="pslot s2" id="ps2"><div class="b">2</div><span id="ps2n">Игрок 2</span><span class="st" id="ps2s">клавиатура</span></div>
+</div>
+
+<div id="discon"><div class="spin"></div><div class="t" id="dct">Переподключите геймпад</div><div class="s" id="dcs">Телефон Игрока 1 отключился. Откройте страницу геймпада снова — игра продолжится автоматически.</div><div class="s" style="opacity:.5">Или нажмите Enter, чтобы играть на клавиатуре</div></div>
+<div id="fade"></div>
+<div id="loading">ФУТБОЛ TV 27<small id="loadMsg">Загрузка…</small></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>if (typeof Peer === 'undefined') document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>if (typeof qrcode === 'undefined') document.write('<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"><\/script>');</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="js/main.js"></script>
+<script>
+window.addEventListener('error', e => { const m = document.getElementById('loadMsg'); if (m && document.getElementById('loading').style.display !== 'none') m.textContent = 'Ошибка: ' + e.message; });
+</script>
+</body>
+</html>
