@@ -94,6 +94,8 @@ export class Menu {
     if (a === 'help') return this.open('scrHelp');
     if (a === 'editor') return app.openEditor();
     if (a === 'kickoff') return app.startMatch();
+    if (a === 'fullscreen') return app.fullscreen(true);
+    if (a === 'windowed') return this.reset('scrMain');
     if (a === 'resume') return app.resume();
     if (a === 'restart') return app.restart();
     if (a === 'quit') return app.quit();
@@ -146,7 +148,8 @@ export class Menu {
       ['offside', 'Офсайд', 'Правило вне игры', v => v ? 'Вкл' : 'Выкл', () => { st.offside = !st.offside; }],
       ['difficulty', 'Сложность бота', 'Реакция, точность, вратарь', v => ['Любитель', 'Профи', 'Легенда'][v], d => { st.difficulty = (st.difficulty + d + 3) % 3; }],
       ['autoSwitch', 'Автосмена игрока', 'На ближайшего к мячу', v => v ? 'Вкл' : 'Выкл', () => { st.autoSwitch = !st.autoSwitch; }],
-      ['quality', 'Графика', 'Тени, болельщики, разрешение', v => v === 'auto' ? 'Авто (' + QUALITY[app.gfx.qname].label + ')' : QUALITY[v].label, d => { const o = ['auto', 'low', 'medium', 'high']; st.quality = o[(o.indexOf(st.quality) + d + 4) % 4]; app.applyQuality(); }],
+      ['fs', 'Во весь экран', 'Клавиша F или Enter на ноутбуке', () => document.fullscreenElement ? 'Вкл' : 'Выкл', () => { app.fullscreen(!document.fullscreenElement); }],
+      ['quality', 'Графика', `Кадр ${app.gfx.renderSize().w}×${app.gfx.renderSize().h} · ${(app.gpu || 'GPU не определён').replace(/^ANGLE \(/, '').replace(/,.*$/, '').slice(0, 30)}`, v => v === 'auto' ? 'Авто (' + QUALITY[app.gfx.qname].label + ')' : QUALITY[v].label, d => { const o = ['auto', 'low', 'medium', 'high']; st.quality = o[(o.indexOf(st.quality) + d + 4) % 4]; app.applyQuality(); }],
       ['camera', 'Камера', 'Вид трансляции', v => ({ tv: 'ТВ', wide: 'Широкая', close: 'Близкая' })[v], d => { const o = ['tv', 'wide', 'close']; st.camera = o[(o.indexOf(st.camera) + d + 3) % 3]; app.tvcam.setPreset(st.camera); }],
       ['volume', 'Громкость', 'Трибуны, свисток, удары', v => v + '%', d => { st.volume = Math.max(0, Math.min(100, st.volume + d * 10)); app.audio.setVolume(st.volume / 100); }],
       ['fps', 'Счётчик FPS', 'В углу экрана', v => v ? 'Вкл' : 'Выкл', () => { st.fps = !st.fps; }],

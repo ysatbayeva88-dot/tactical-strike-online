@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Input } from './input.js';
 import { PadHost } from './net.js';
 import { setupLobby } from './lobby.js';
-import { Gfx, guessQuality, QUALITY } from './gfx.js';
+import { Gfx, guessQuality, gpuInfo, QUALITY } from './gfx.js';
 import { Stadium } from './stadium.js';
 import { Ball } from './ball.js';
 import { TVCamera } from './camera.js';
@@ -31,6 +31,16 @@ app.audio.setVolume(app.settings.volume / 100);
 // ---------- графика ----------
 const startQ = params.get('q') || (app.settings.quality === 'auto' ? guessQuality() : app.settings.quality);
 const gfx = app.gfx = new Gfx($('gl'), startQ);
+app.gpu = gpuInfo();
+// слой интерфейса 16:9: логическая высота 640 px, масштаб под высоту кадра (крупно и одинаково на Full HD и 4K)
+gfx.onLayout = st => {
+  const k = st.h / 640, ui = $('ui'), lw = st.w / k;
+  ui.style.left = st.x + 'px'; ui.style.top = st.y + 'px';
+  ui.style.width = lw + 'px'; ui.style.height = '640px';
+  ui.style.transform = `scale(${k})`;
+  ui.style.setProperty('--vw', (lw / 100) + 'px');
+};
+gfx.resize();
 const stadium = app.stadium = new Stadium(gfx.scene, gfx.q);
 const ball = app.ball = new Ball(gfx.scene);
 const tvcam = app.tvcam = new TVCamera(gfx.camera);
@@ -247,6 +257,29 @@ function onMatchEvent(type, d) {
 }
 function vibTeam(t, ms) { for (const s of t.humans) host.vibrate(s, ms); }
 
+// ---------- режим ТВ: полный экран, скрытие курсора ----------
+app.fullscreen = (on) => {
+  const d = document, el = d.documentElement;
+  if (on && !d.fullscreenElement) {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) { setFsMsg('Этот браузер не поддерживает полный экран — нажмите F11'); return; }
+    Promise.resolve(req.call(el, { navigationUI: 'hide' })).then(() => {
+      if (menu.cur === 'scrStart') menu.reset('scrMain');
+    }).catch(() => setFsMsg('Браузер не разрешил полный экран с телефона — нажмите Enter или F на ноутбуке (или F11)'));
+  } else if (!on && d.fullscreenElement) d.exitFullscreen();
+};
+function setFsMsg(t) { const e = $('fsMsg'); if (e) e.textContent = t; if (menu.cur === 'scrSettings') app.hud.banner('Полный экран', t, { dur: 3 }); }
+window.addEventListener('keydown', e => {
+  if (e.code === 'KeyF' && !(e.target && e.target.tagName === 'INPUT')) app.fullscreen(!document.fullscreenElement);
+});
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement && menu.cur === 'scrStart') menu.reset('scrMain');
+  if (menu.cur === 'scrSettings') menu.renderSettings();
+});
+let cursorT = 0;
+window.addEventListener('mousemove', () => { cursorT = 0; document.body.classList.remove('nocursor'); });
+setInterval(() => { if (++cursorT > 3) document.body.classList.add('nocursor'); }, 1000);
+
 // ---------- главный цикл ----------
 let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0;
 const _tgt = new THREE.Vector3();
@@ -315,7 +348,7 @@ function autoQuality(dt) {
 // ---------- старт ----------
 buildShowcase(app.sel.home);
 ball.place(0.6, 1.2);
-menu.reset('scrMain');
+menu.reset(document.fullscreenElement || params.get('autostart') ? 'scrMain' : 'scrStart');
 lobby.mode('full');
 $('loading').style.display = 'none';
 fade(0, 600);

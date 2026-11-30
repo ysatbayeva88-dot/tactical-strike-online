@@ -44,7 +44,7 @@ export class Hud {
     if (!m) return;
     this.clock(m);
     // метки управляемых игроков
-    const box = $('markers'), W = innerWidth, H = innerHeight;
+    const box = $('markers'), W = box.clientWidth, H = box.clientHeight;
     const seen = new Set();
     const info = [];
     for (const t of m.teams) for (const slot of t.humans) {

@@ -10,7 +10,7 @@
 <style>
 :root { --acc: #00e38c; --acc2: #00b8ff; --bg: #06080d; --panel: rgba(16,20,30,.86); --line: rgba(255,255,255,.1); --p1: #2f7bff; --p2: #ff3b4e; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: #fff; font-family: Inter, system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: Inter, system-ui, sans-serif; }
 canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .cond { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; }
 #fade { position: fixed; inset: 0; background: #000; opacity: 1; pointer-events: none; transition: opacity .45s; z-index: 50; }
@@ -21,21 +21,23 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
   linear-gradient(105deg, rgba(4,6,10,.97) 0%, rgba(4,6,10,.88) 38%, rgba(4,6,10,.25) 70%, rgba(4,6,10,.55) 100%); pointer-events: none; }
 #menu.editing .bgfx { background: linear-gradient(90deg, rgba(4,6,10,.9) 0%, rgba(4,6,10,.55) 26%, rgba(4,6,10,0) 40%, rgba(4,6,10,0) 62%, rgba(4,6,10,.6) 72%, rgba(4,6,10,.9) 100%); }
 #menu .bgfx::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 60px, rgba(255,255,255,.012) 60px 120px); }
-.brand { position: absolute; left: 4vw; top: 3.5vh; display: flex; align-items: baseline; gap: 14px; }
+.brand { position: absolute; left: calc(4 * var(--vw)); top: calc(3.5 * var(--vh)); display: flex; align-items: baseline; gap: 14px; }
 .brand .logo { font: 800 44px/1 "Barlow Condensed", sans-serif; letter-spacing: .02em; font-style: italic; }
 .brand .logo b { color: var(--acc); }
 .brand .sub { font: 600 15px/1 Inter; opacity: .5; letter-spacing: .25em; text-transform: uppercase; }
-.scr { position: absolute; left: 4vw; top: 13vh; right: 4vw; bottom: 9vh; display: none; }
+.scr { position: absolute; left: calc(4 * var(--vw)); top: calc(13 * var(--vh)); right: calc(4 * var(--vw)); bottom: calc(9 * var(--vh)); display: none; }
 .scr.on { display: block; animation: scrIn .35s ease; }
 @keyframes scrIn { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 .scr h2 { font: 800 34px/1 "Barlow Condensed"; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 22px; }
 .scr h2 small { font: 600 14px Inter; opacity: .5; letter-spacing: .1em; margin-left: 14px; }
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 17vh; gap: 14px; width: min(62vw, 980px); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: calc(17 * var(--vh)); gap: 14px; width: min(calc(62 * var(--vw)), 980px); }
 .tile { position: relative; border-radius: 6px; overflow: hidden; cursor: pointer; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end;
   background: linear-gradient(150deg, rgba(40,48,66,.85), rgba(14,18,27,.92)); border: 1px solid var(--line); transition: transform .15s, box-shadow .15s, border-color .15s; }
 .tile .t { font: 800 28px/1 "Barlow Condensed"; text-transform: uppercase; letter-spacing: .02em; }
-.tile .d { font-size: 13px; opacity: .65; margin-top: 6px; }
+.tile .d { font-size: 15px; opacity: .65; margin-top: 6px; }
 .tile .ico { position: absolute; right: 14px; top: 10px; font: 800 64px/1 "Barlow Condensed"; opacity: .14; font-style: italic; }
+.tile .t { overflow-wrap: anywhere; }
+.tile:not(.big):not(.wide) .t { font-size: 21px; }
 .tile.big { grid-column: span 2; grid-row: span 2; background: linear-gradient(150deg, #0d7a52, #06311f 60%, #0a1410); }
 .tile.big .t { font-size: 48px; }
 .tile.wide { grid-column: span 2; }
@@ -44,7 +46,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .focus, .tile:hover { transform: translateY(-3px) scale(1.015); border-color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 12px 40px rgba(0,0,0,.6); outline: none; }
 .tile.focus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--acc); }
 /* --- панель геймпадов --- */
-#pads { position: fixed; right: 3vw; top: 3vh; z-index: 30; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; backdrop-filter: blur(10px); transition: all .4s; }
+#pads { position: fixed; right: calc(3 * var(--vw)); top: calc(3 * var(--vh)); z-index: 30; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; backdrop-filter: blur(10px); transition: all .4s; }
 #pads h3 { margin: 0 0 6px; font: 700 15px Inter; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
 #pads .code { font: 800 64px/1 "Barlow Condensed"; letter-spacing: .14em; color: var(--acc); }
 #pads canvas { width: 100%; aspect-ratio: 1; border-radius: 6px; display: block; margin: 10px 0; image-rendering: pixelated; background: #fff; }
@@ -56,14 +58,14 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .pslot .st { margin-left: auto; font-size: 12px; opacity: .6; }
 .pslot.on .st { color: var(--acc); opacity: 1; }
 .pslot.on { box-shadow: inset 3px 0 0 var(--acc); }
-#pads.mini { width: 190px; padding: 10px 12px; top: 2vh; right: 1.5vw; opacity: .85; }
+#pads.mini { width: 190px; padding: 10px 12px; top: calc(2 * var(--vh)); right: calc(1.5 * var(--vw)); opacity: .85; }
 #pads.mini canvas, #pads.mini .url, #pads.mini h3, #pads.mini .netst { display: none; }
 #pads.mini .code { font-size: 28px; }
 #pads.mini .pslot { padding: 4px 6px; margin-top: 4px; font-size: 12px; }
 #pads.mini .pslot .b { width: 22px; height: 22px; font-size: 14px; }
 #pads.hide { opacity: 0; pointer-events: none; }
 /* --- выбор команд --- */
-.setup { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 18px; width: min(66vw, 1050px); align-items: stretch; }
+.setup { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 18px; width: min(calc(66 * var(--vw)), 1050px); align-items: stretch; }
 .team { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
 .team .side { font: 700 13px Inter; letter-spacing: .2em; opacity: .55; text-transform: uppercase; }
 .team .ctrl { float: right; font: 800 15px "Barlow Condensed"; padding: 3px 10px; border-radius: 4px; background: #333; }
@@ -82,10 +84,10 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .btn.primary { background: var(--acc); color: #04140c; border-color: var(--acc); }
 .btn.focus, .btn:hover { box-shadow: 0 0 0 2px #fff; transform: translateY(-2px); }
 /* --- настройки --- */
-.rows { width: min(60vw, 820px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.rows { width: min(calc(60 * var(--vw)), 820px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .row { display: flex; align-items: center; padding: 12px 16px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
 .row .k { font-weight: 600; flex: 1; }
-.row .k small { display: block; font-weight: 400; opacity: .5; font-size: 12px; margin-top: 2px; }
+.row .k small { display: block; font-weight: 400; opacity: .6; font-size: 14px; margin-top: 2px; }
 .row .val { display: flex; align-items: center; gap: 12px; font: 800 22px "Barlow Condensed"; min-width: 240px; justify-content: space-between; text-transform: uppercase; }
 .row .val span.arr { opacity: .55; padding: 0 6px; }
 .row.focus { background: rgba(255,255,255,.07); border-color: #fff; box-shadow: none; transform: none; }
@@ -109,12 +111,12 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .preview-cap { align-self: end; text-align: center; padding-bottom: 6px; }
 .preview-cap .nm { font: 800 44px/1 "Barlow Condensed"; text-transform: uppercase; text-shadow: 0 4px 20px #000; }
 .preview-cap .nb { font: 800 90px/1 "Barlow Condensed"; color: var(--acc); opacity: .9; text-shadow: 0 4px 20px #000; }
-.foot { position: absolute; left: 4vw; bottom: 3vh; font-size: 13px; opacity: .55; display: flex; gap: 22px; z-index: 21; }
+.foot { position: absolute; left: calc(4 * var(--vw)); bottom: calc(3 * var(--vh)); font-size: 15px; opacity: .6; display: flex; gap: 26px; z-index: 21; }
 .foot b { background: rgba(255,255,255,.14); border-radius: 4px; padding: 2px 7px; margin-right: 6px; font-weight: 700; }
 /* ===== HUD ===== */
 #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
 #hud.on { display: block; }
-.score { position: absolute; left: 2.5vw; top: 3vh; display: flex; align-items: stretch; height: 40px; font-family: "Barlow Condensed"; filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)); }
+.score { position: absolute; left: calc(2.5 * var(--vw)); top: calc(3 * var(--vh)); display: flex; align-items: stretch; height: 40px; font-family: "Barlow Condensed"; filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)); }
 .score > div { display: flex; align-items: center; }
 .score .clock { background: #0c0f16; padding: 0 14px; font: 700 24px "Barlow Condensed"; min-width: 82px; justify-content: center; border-radius: 4px 0 0 4px; }
 .score .tm { background: #f1f3f6; color: #0a0d14; padding: 0 14px; font: 800 24px "Barlow Condensed"; letter-spacing: .04em; position: relative; }
@@ -122,24 +124,24 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .score .goals { background: #1a1f2c; padding: 0 12px; font: 800 28px "Barlow Condensed"; gap: 10px; }
 .score .half { background: var(--acc); color: #04140c; padding: 0 8px; font: 800 16px "Barlow Condensed"; border-radius: 0 4px 4px 0; }
 .score .added { position: absolute; left: 0; top: 44px; background: var(--acc); color: #04140c; font: 800 16px "Barlow Condensed"; padding: 1px 8px; border-radius: 3px; display: none; }
-#banner { position: absolute; left: 0; right: 0; top: 34vh; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; transform: scale(.9); }
+#banner { position: absolute; left: 0; right: 0; top: calc(34 * var(--vh)); text-align: center; opacity: 0; transition: opacity .25s, transform .25s; transform: scale(.9); }
 #banner.on { opacity: 1; transform: none; }
 #banner .bt { display: inline-block; font: 800 italic 92px/1 "Barlow Condensed"; text-transform: uppercase; padding: 4px 50px; letter-spacing: .03em;
   background: linear-gradient(90deg, transparent, rgba(0,0,0,.65) 15%, rgba(0,0,0,.65) 85%, transparent); text-shadow: 0 6px 30px rgba(0,0,0,.7); }
 #banner .bs { font: 700 24px "Barlow Condensed"; letter-spacing: .14em; text-transform: uppercase; margin-top: 6px; opacity: .9; }
 #banner.goal .bt { color: #fff; background: linear-gradient(90deg, transparent, var(--gc, #00e38c) 15%, var(--gc, #00e38c) 85%, transparent); font-size: 140px; }
-#replayTag { position: absolute; left: 50%; transform: translateX(-50%); top: 3vh; font: 800 italic 34px "Barlow Condensed"; padding: 4px 18px; background: #e10f2d; display: none; letter-spacing: .06em; }
+#replayTag { position: absolute; left: 50%; transform: translateX(-50%); top: calc(3 * var(--vh)); font: 800 italic 34px "Barlow Condensed"; padding: 4px 18px; background: #e10f2d; display: none; letter-spacing: .06em; }
 #replayTag.on { display: block; animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .55; } }
-#spHint { position: absolute; left: 50%; bottom: 11vh; transform: translateX(-50%); background: rgba(8,10,16,.8); padding: 8px 18px; border-radius: 6px; font: 700 18px "Barlow Condensed"; letter-spacing: .03em; display: none; white-space: nowrap; }
+#spHint { position: absolute; left: 50%; bottom: calc(11 * var(--vh)); transform: translateX(-50%); background: rgba(8,10,16,.8); padding: 8px 18px; border-radius: 6px; font: 700 18px "Barlow Condensed"; letter-spacing: .03em; display: none; white-space: nowrap; }
 #spHint b { color: var(--acc); }
-#ctrlInfo { position: absolute; left: 50%; bottom: 2.5vh; transform: translateX(-50%); display: flex; gap: 12px; }
+#ctrlInfo { position: absolute; left: 50%; bottom: calc(2.5 * var(--vh)); transform: translateX(-50%); display: flex; gap: 12px; }
 .pinfo { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; background: rgba(8,10,16,.75); border-radius: 6px; font: 700 18px "Barlow Condensed"; min-width: 200px; }
 .pinfo .pb { width: 30px; height: 30px; border-radius: 5px; display: grid; place-items: center; font-size: 17px; }
 .pinfo .nm { text-transform: uppercase; }
 .pinfo .stam { width: 60px; height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-left: auto; overflow: hidden; }
 .pinfo .stam i { display: block; height: 100%; background: var(--acc); }
-#fps { position: absolute; left: 2.5vw; bottom: 2vh; font: 600 12px Inter; opacity: .6; }
+#fps { position: absolute; left: calc(2.5 * var(--vw)); bottom: calc(2 * var(--vh)); font: 600 12px Inter; opacity: .6; }
 #discon { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: rgba(4,6,10,.8); backdrop-filter: blur(6px); text-align: center; }
 #discon.on { display: flex; }
 #discon .t { font: 800 italic 64px "Barlow Condensed"; text-transform: uppercase; }
@@ -153,12 +155,27 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .mk .tag { display: inline-block; padding: 0 6px; border-radius: 3px; color: #fff; }
 .mk .pw { width: 54px; height: 6px; background: rgba(0,0,0,.6); border-radius: 3px; margin: 3px auto 0; overflow: hidden; display: none; }
 .mk .pw i { display: block; height: 100%; background: linear-gradient(90deg, #ffe14d, #ff7a00, #ff2d2d); }
-.radar { position: absolute; right: 2.5vw; bottom: 2.5vh; width: 210px; height: 136px; background: rgba(10,40,22,.55); border: 2px solid rgba(255,255,255,.35); border-radius: 4px; }
+.radar { position: absolute; right: calc(2.5 * var(--vw)); bottom: calc(2.5 * var(--vh)); width: 210px; height: 136px; background: rgba(10,40,22,.55); border: 2px solid rgba(255,255,255,.35); border-radius: 4px; }
 .radar canvas { width: 100%; height: 100%; display: block; }
+
+/* ===== слой интерфейса 16:9: логическая высота 640, масштабируется под кадр (Full HD, 4K) ===== */
+#ui { position: fixed; left: 0; top: 0; width: 1138px; height: 640px; transform-origin: 0 0; overflow: hidden; --vh: 6.4px; --vw: 11.38px; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+#ui > #hud { pointer-events: none; }
+#scrSettings .rows { max-height: calc(55 * var(--vh)); overflow-y: auto; scrollbar-width: none; }
+#scrSettings .row { padding: 8px 16px; }
+#scrSettings .btnrow { margin-top: 12px; }
+body.nocursor, body.nocursor * { cursor: none !important; }
+.fsbig { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 4vh; }
+.fsbig .btn { font-size: 34px; padding: 22px 46px; }
+.fsbig p { font-size: 17px; opacity: .72; max-width: 600px; line-height: 1.45; margin: 0; }
+.fsbig p b { color: var(--acc); }
+.fsmsg { color: #ffcf33; font-weight: 600; min-height: 1.4em; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="ui">
 
 <div id="hud">
   <div class="score">
@@ -181,6 +198,17 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 <div id="menu" class="on">
   <div class="bgfx"></div>
   <div class="brand"><div class="logo cond">ФУТБОЛ <b>TV</b> 27</div><div class="sub">телефоны — геймпады</div></div>
+
+  <div class="scr" id="scrStart">
+    <h2>Режим ТВ</h2>
+    <div class="fsbig">
+      <div class="btn primary" data-act="fullscreen">⛶ Во весь экран</div>
+      <div class="btn" data-act="windowed">Играть в окне</div>
+      <p class="fsmsg" id="fsMsg"></p>
+      <p>Подключите ноутбук к телевизору по HDMI, отсканируйте QR-код справа телефонами и выберите «Игрок 1» или «Игрок 2». Меню листается <b>стиком</b>, выбор — <b>✕</b>.</p>
+      <p>Полноэкранный режим браузер разрешает включить только с ноутбука: <b>Enter</b>, <b>F</b> или клик. Выйти — <b>Esc</b>.</p>
+    </div>
+  </div>
 
   <div class="scr" id="scrMain">
     <div class="tiles">
@@ -245,7 +273,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
     <div id="resultBox"></div>
     <div class="btnrow"><div class="btn primary" data-act="restart">Реванш</div><div class="btn" data-act="quit">В меню</div></div>
   </div>
-  <div class="foot" id="foot"><span><b>↑↓←→ / стик</b>выбор</span><span><b>Enter / ✕</b>ОК</span><span><b>Esc / ○</b>назад</span></div>
+  <div class="foot" id="foot"><span><b>↑↓←→ / стик</b>выбор</span><span><b>Enter / ✕</b>ОК</span><span><b>Esc / ○</b>назад</span><span><b>F</b>во весь экран</span></div>
 </div>
 
 <div id="pads">
@@ -259,6 +287,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 </div>
 
 <div id="discon"><div class="spin"></div><div class="t" id="dct">Переподключите геймпад</div><div class="s" id="dcs">Телефон Игрока 1 отключился. Откройте страницу геймпада снова — игра продолжится автоматически.</div><div class="s" style="opacity:.5">Или нажмите Enter, чтобы играть на клавиатуре</div></div>
+</div>
 <div id="fade"></div>
 <div id="loading">ФУТБОЛ TV 27<small id="loadMsg">Загрузка…</small></div>
 
