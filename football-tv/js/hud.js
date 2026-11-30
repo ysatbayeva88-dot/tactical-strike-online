@@ -36,7 +36,7 @@ export class Hud {
     if (opts.color) b.style.setProperty('--gc', opts.color);
     this.bannerT = opts.dur || 1.8;
   }
-  replay(on) { $('replayTag').classList.toggle('on', on); }
+  replay(on) { $('replayTag').classList.toggle('on', on); if (on) { this.bannerT = 0; $('banner').className = ''; } }
 
   // ctrl: [{slot, p, color}]
   update(dt, m, cam) {

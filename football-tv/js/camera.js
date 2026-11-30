@@ -48,7 +48,7 @@ export class TVCamera {
       // низкая камера за воротами, следит за мячом
       const s = this.replaySide;
       this.look.lerp(this._v.set(target.x, Math.max(0.5, target.y * 0.6), target.z), 1 - Math.exp(-dt * 5));
-      this.pos.lerp(this._v.set(s * (HL + 14), 4.5, clamp(target.z * 0.5, -10, 10) + this.replayZ), 1 - Math.exp(-dt * 2));
+      this.pos.lerp(this._v.set(s * (HL + 6.5), 3.2, clamp(target.z * 0.5 + this.replayZ, -22, 22)), 1 - Math.exp(-dt * 2));
       this.cam.fov += (40 - this.cam.fov) * k;
     } else if (this.mode === 'free') {
       // позиции задаются извне (меню, редактор)
