@@ -2,7 +2,7 @@
 // вратари, правила (аут, угловой, удар от ворот, офсайд), таймы, голы и запись повтора.
 import * as THREE from 'three';
 import { HL, HW, GW, GH, PEN_X, PEN_W, BOX_X, BOX_W, BALL_R, clamp, lerp } from './pitch.js';
-import { passSpeed } from './ball.js';
+import { passSpeed, rollTime } from './ball.js';
 import { B } from './config.js';
 import { PlayerModel, kitFor } from './models.js';
 
@@ -102,6 +102,16 @@ export class Match {
       ring.add(arrow);
       this.rings[s] = ring;
     }
+    // подсветка игрока, которому пойдёт пас (видна до нажатия)
+    this.passMarks = {};
+    for (const s of [1, 2]) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.85, 4).rotateX(Math.PI), mat); cone.position.y = 3.0; cone.renderOrder = 5;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.75, depthWrite: false }));
+      ring.position.y = 0.035; ring.renderOrder = 2;
+      g.add(cone, ring); g.visible = false; g.cone = cone; this.scene.add(g); this.passMarks[s] = g;
+    }
     this.aim = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 4).translate(0, 2.4, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
     this.aim.visible = false; this.scene.add(this.aim);
     for (const t of this.teams) t.humans.forEach(s => { t.ctrl[s] = null; t.lastSwitch[s] = 0; });
@@ -112,9 +122,14 @@ export class Match {
   dispose() {
     for (const p of this.all) { this.scene.remove(p.model.root); }
     for (const s in this.rings) this.scene.remove(this.rings[s]);
+    for (const s in this.passMarks) this.scene.remove(this.passMarks[s]);
     this.scene.remove(this.aim);
     this.ball.owner = null;
   }
+
+  // «Лёгкое» управление (по умолчанию): все помощи для команд людей включены
+  get easy() { return this.settings.control !== 'normal'; }
+  easyFor(t) { return this.easy && t.humans.length > 0; }
 
   // ---------- координаты команды ----------
   u(t, x) { return (x * t.side + HL) / (2 * HL); }
@@ -313,7 +328,9 @@ export class Match {
         const tx = o.x + (t.side < 0 ? 1.2 : -1.2), tz = o.z;
         wx = tx - p.pos.x; wz = tz - p.pos.z; mm = Math.min(1, Math.hypot(wx, wz) / 2); const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
       } else if (mm < 0.2 && this.pendingPass && this.pendingPass.to === p && !this.ball.owner) {  // помощь при приёме
-        const [ix, iz] = this.intercept(p); wx = ix - p.pos.x; wz = iz - p.pos.z; const l = Math.hypot(wx, wz); if (l > 0.3) { wx /= l; wz /= l; mm = Math.min(1, l / 2); } else mm = 0;
+        const [ix, iz] = this.intercept(p, 1.6); wx = ix - p.pos.x; wz = iz - p.pos.z; const l = Math.hypot(wx, wz);
+        if (l > 0.25) { wx /= l; wz /= l; mm = Math.min(1, l / 1.5); } else mm = 0;
+        p.facing += angDiff(p.facing, Math.atan2(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z)) * 0.2;
       }
       if (!att && inp.held(slot, B.THROUGH) && this.ball.owner) t.teamPress = this.time + 0.2;
       const sp = (p.sprint ? 1.22 : 0.86) * p.baseSpeed * (0.85 + 0.15 * p.stamina) * (p.hasBall ? 0.93 : 1);
@@ -328,8 +345,23 @@ export class Match {
       if (!b.owner.human && !b.owner.gk) this.setCtrl(t, slot, b.owner);
       return;
     }
-    if (this.time - t.lastSwitch[slot] < 0.9) return;
     if (this.pendingPass && this.pendingPass.team === t && !b.owner) return;
+    if (cur && (cur.sliding || cur.pending)) return;
+    if (this.easy) {
+      // по времени до мяча, с гистерезисом: не прыгаем туда-сюда
+      if (this.time - t.lastSwitch[slot] < 1.3) return;
+      const dc = cur ? Math.hypot(cur.pos.x - b.pos.x, cur.pos.z - b.pos.z) : 99;
+      if (dc < 3.5) return;
+      const tt = q => this.intercept(q, 1.9)[2] + (q.gk ? 99 : 0) + (q.human && q.human !== slot ? 99 : 0);
+      let best = null, bt = Infinity;
+      for (const q of t.players) { const v = tt(q); if (v < bt) { bt = v; best = q; } }
+      if (!best || best === cur) return;
+      const tc = cur ? tt(cur) : 99;
+      const stickBusy = cur && cur._stick && cur._stick.m > 0.3;
+      if (tc - bt > (stickBusy ? 1.1 : 0.6)) this.setCtrl(t, slot, best);
+      return;
+    }
+    if (this.time - t.lastSwitch[slot] < 0.9) return;
     const best = this.bestSwitch(t, slot);
     if (!best || best === cur) return;
     const dc = cur ? Math.hypot(cur.pos.x - b.pos.x, cur.pos.z - b.pos.z) : 99;
@@ -364,7 +396,10 @@ export class Match {
       const tgt = this.crossTarget(p, dirX, dirZ);
       return this.doCross(p, tgt.x, tgt.z, tgt.p);
     }
-    const tgt = this.pickReceiver(p, dirX, dirZ, kind === 'through');
+    const hasStick = m > 0.2;
+    const tgt = kind !== 'through' && (this.easy || !hasStick) ? this.pickAssist(p, dirX, dirZ, hasStick) : this.pickReceiver(p, dirX, dirZ, kind === 'through');
+    // управление сразу переходит к получателю
+    if (tgt && p.human && this.settings.autoSwitch !== false) this.setCtrl(t, p.human, tgt);
     if (!tgt) {
       // пас в свободную зону
       const d = kind === 'through' ? 16 : 11;
@@ -377,8 +412,57 @@ export class Match {
       tgt.runT = 2.2; tgt.runTarget.set(lx, 0, lz);
       return this.doPass(p, tgt, lx, lz, 'through');
     }
+    if (this.easy && kind !== 'cross') {
+      const [lx, lz] = this.leadPoint(p, tgt);
+      return this.doPass(p, tgt, lx, lz, 'ground');
+    }
     const lead = 0.35;
     this.doPass(p, tgt, tgt.pos.x + tgt.vel.x * lead, tgt.pos.z + tgt.vel.z * lead, kind === 'cross' ? 'lob' : 'ground');
+  }
+
+  // помощь в пасе: ближайший свой в конусе ±45° от стика; без стика — ближайший открытый
+  pickAssist(p, dirX, dirZ, hasStick) {
+    let best = null, bs = Infinity;
+    for (const q of p.team.players) {
+      if (q === p) continue;
+      const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d < 2.5 || d > 45) continue;
+      const risk = this.laneRisk(p, q.pos.x, q.pos.z);
+      let s;
+      if (hasStick) {
+        const cos = (dx * dirX + dz * dirZ) / d;
+        if (cos < 0.7071) continue;                         // конус ±45°
+        if (q.gk && cos < 0.95) continue;
+        s = d * (1.25 - cos * 0.5) + risk * 6;
+      } else {
+        if (q.gk) continue;
+        s = d + risk * 14 - (dx * p.team.side > 0 ? 2 : 0);  // открытый и чуть вперёд
+      }
+      if (s < bs) { bs = s; best = q; }
+    }
+    return best;
+  }
+
+  // точка паса с упреждением: туда, где будет партнёр, когда мяч докатится
+  leadPoint(p, q) {
+    let lx = q.pos.x, lz = q.pos.z;
+    const vx = q.human ? q.vel.x * 0.5 : q.vel.x, vz = q.human ? q.vel.z * 0.5 : q.vel.z;
+    for (let i = 0; i < 3; i++) {
+      const d = Math.hypot(lx - p.pos.x, lz - p.pos.z);
+      const T = Math.min(2.2, rollTime(passSpeed(d, 5.5), d) + 0.06);
+      let ox = vx * T, oz = vz * T; const ol = Math.hypot(ox, oz);
+      if (ol > 6) { ox *= 6 / ol; oz *= 6 / ol; }
+      lx = q.pos.x + ox; lz = q.pos.z + oz;
+    }
+    return [clamp(lx, -HL + 1, HL - 1), clamp(lz, -HW + 1, HW - 1)];
+  }
+
+  // кому сейчас пойдёт пас (для подсветки)
+  previewReceiver(p) {
+    const st = p._stick || { x: 0, z: 0, m: 0 };
+    const has = st.m > 0.2;
+    const dx = has ? st.x / st.m : Math.sin(p.facing), dz = has ? st.z / st.m : Math.cos(p.facing);
+    return this.easy || !has ? this.pickAssist(p, dx, dz, has) : this.pickReceiver(p, dx, dz, false);
   }
 
   pickReceiver(p, dirX, dirZ, through) {
@@ -459,9 +543,11 @@ export class Match {
   }
 
   doPass(p, to, tx, tz, kind) {
-    const err = (1 - (p.data.passing || 75) / 100) * 0.12 + (p.human ? 0.01 : p.team.ai.passErr);
+    let err = (1 - (p.data.passing || 75) / 100) * 0.12 + (p.human ? 0.01 : p.team.ai.passErr);
+    const easy = this.easyFor(p.team) && kind !== 'lob';
+    if (easy) err *= 0.15;
     const pressure = this.nearestOpp(p)[1] < 2 ? 1.6 : 1;
-    this.queueKick(p, kind === 'lob' ? 'cross' : 'pass', 0.1, () => {
+    this.queueKick(p, kind === 'lob' ? 'cross' : 'pass', easy ? 0.06 : 0.1, () => {
       if (this.ball.owner !== p) return;
       const b = this.ball;
       let dx = tx - b.pos.x, dz = tz - b.pos.z;
@@ -475,16 +561,18 @@ export class Match {
         const [vx, vy, vz] = lobVelocity(ux * d, uz * d, T, b.pos.y, 0.4);
         b.kick(vx, vy, vz, 0);
       } else {
-        const arrive = kind === 'through' ? 4.5 : 3.5;
-        const v = clamp(passSpeed(d, arrive) * (1 + gauss() * err), 6, 32);
+        const arrive = kind === 'through' ? 4.5 : easy ? (d > 22 ? 7 : 5.5) : 4.8;
+        const v = clamp(passSpeed(d, arrive) * (1 + gauss() * err), easy ? 5 : 6, 32);
         b.kick(ux * v, d > 25 ? 0.6 : 0, uz * v, 0);
       }
-      this.pendingPass = { from: p, to, team: p.team, t: this.time, kind };
+      this.pendingPass = { from: p, to, team: p.team, t: this.time, kind, easy, sx: b.pos.x, sz: b.pos.z };
       this.stats.passes[p.team.i]++;
       this.emit('kick', { power: 0.35, p });
       if (to && to.team.humans.length && this.settings.autoSwitch !== false) {
-        const slot = p.human || to.team.humans.find(s => to.team.ctrl[s] && !to.team.ctrl[s].hasBall) || 0;
-        if (slot && !to.human) this.setCtrl(to.team, slot, to);
+        if (!to.human) {
+          const slot = p.human || to.team.humans.find(s => to.team.ctrl[s] === p) || to.team.humans.find(s => to.team.ctrl[s] && !to.team.ctrl[s].hasBall) || 0;
+          if (slot) this.setCtrl(to.team, slot, to);
+        }
       }
     });
   }
@@ -519,18 +607,33 @@ export class Match {
     if (m > 0.25) aimZ = clamp(dz / m * 1.4, -1, 1) * (GW - 0.45);
     else aimZ = (gk.pos.z > p.pos.z * 0.2 ? -1 : 1) * (GW - 0.6);
     if (m > 0.25 && Math.abs(dz / m) < 0.3) aimZ = (gk.pos.z > 0 ? -1 : 1) * (GW - 0.7) * 0.8;
+    // лёгкое управление: стик примерно в сторону ворот (±60°) или не тронут — точно в створ, в угол подальше от вратаря
+    let assist = false;
+    if (this.easyFor(t)) {
+      const tx = gx - p.pos.x, tz = -p.pos.z, tl = Math.hypot(tx, tz) || 1;
+      const cosG = m > 0.25 ? (dx * tx + dz * tz) / (m * tl) : 1;
+      if (cosG > 0.5) {
+        assist = true;
+        const lat = m > 0.25 ? dz / m : 0;
+        const sideZ = Math.abs(lat) > 0.22 ? Math.sign(lat) : (gk.pos.z > p.pos.z * 0.15 ? -1 : 1);
+        aimZ = sideZ * (GW - 1.15);
+      }
+    }
     const dist = Math.hypot(gx - p.pos.x, aimZ - p.pos.z);
     let aimY = 0.35 + power * 1.25 + Math.max(0, power - 0.82) * 5 * Math.random();
     if (dist < 12) aimY *= 0.75;
+    if (assist) aimY = Math.min(aimY, 1.9);
     // подкрутка: если стик отклонён вбок от направления удара
     const sx = gx - p.pos.x, sz = aimZ - p.pos.z, sl = Math.hypot(sx, sz) || 1;
     const rx = -sz / sl, rz = sx / sl;   // «право» относительно удара
-    const lat = m > 0.25 ? (dx * rx + dz * rz) / m : 0;
+    const lat = m > 0.25 && !assist ? (dx * rx + dz * rz) / m : 0;
     const S = 16 + power * 17 * (0.85 + (p.data.shot || 70) / 600);
     this.queueKick(p, 'kick', 0.15, () => {
       if (this.ball.owner !== p) return;
       const b = this.ball;
-      let tz = aimZ + gauss() * err * 1.3, ty = Math.max(0.15, aimY + gauss() * err * 0.6);
+      const e2 = assist ? err * 0.8 : err;
+      let tz = aimZ + gauss() * e2 * 1.3, ty = Math.max(0.15, aimY + gauss() * e2 * 0.6);
+      if (assist) { tz = clamp(tz, -GW + 0.35, GW - 0.35); ty = Math.min(ty, GH - 0.3); }
       const d = Math.hypot(gx - b.pos.x, tz - b.pos.z);
       const T = (Math.exp(DRAG * d) - 1) / (DRAG * S);
       const spin = -lat * 18;
@@ -601,7 +704,8 @@ export class Match {
     const bd = Math.hypot(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z);
     if (d > 1.9 && bd > 1.5) return;
     const front = (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / (d || 1);
-    let chance = (p.human ? 0.62 : p.team.ai.tackle) + (front > 0.5 ? 0.1 : -0.22) - (o.feintT > 0 ? 0.5 : 0) + ((p.data.speed || 70) - 75) * 0.002;
+    if (o.pending && this.easyFor(o.team)) { p.lockT = 0.5; this.emit('tackle', { p, ok: false }); return; }   // замах паса не прерываем
+    let chance = (p.human ? 0.62 : p.team.ai.tackle) - (o.human && this.easyFor(o.team) ? 0.15 : 0) + (front > 0.5 ? 0.1 : -0.22) - (o.feintT > 0 ? 0.5 : 0) + ((p.data.speed || 70) - 75) * 0.002;
     if (Math.random() < chance) {
       this.ball.owner = null; this.lastTouch = p;
       if (Math.random() < 0.5) { this.ball.owner = p; this.possTeam = p.team.i; this.gainBall(p); }
@@ -718,7 +822,8 @@ export class Match {
       const close = Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z);
       const off = close > 4 ? 1.6 : 0.9;
       this.moveTo(p, o.pos.x + gx / gl * off + o.vel.x * 0.25, o.pos.z + gz / gl * off + o.vel.z * 0.25, close > 5 ? 1.2 : 0.9, 0.6);
-      if (close < 1.6 && p.tackleCD <= 0 && Math.random() < dt * (0.8 + (1 - ai.react) * 1.2)) {
+      const easyCarrier = o.human && this.easyFor(o.team) ? 0.55 : 1;
+      if (close < 1.6 && p.tackleCD <= 0 && Math.random() < dt * (0.8 + (1 - ai.react) * 1.2) * easyCarrier) {
         if (Math.random() < 0.15 && close < 1.4) this.slide(p, Math.atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z));
         else { p.facing = Math.atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z); this.tackle(p); }
       }
@@ -766,6 +871,11 @@ export class Match {
       const otherT = Math.min(o.chaserT ?? 9, o.humanT ?? 9);
       const pp = this.pendingPass;
       const ours = pp && pp.team === t;
+      const easyPass = pp && pp.easy && pp.team !== t && pp.to && this.time - pp.t < 2.5;
+      if (easyPass) {
+        const recT = this.intercept(pp.to, 1.6)[2];
+        if (t.chaserT > recT - 0.35 && Math.hypot(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z) > 2.5) { const [x, z] = this.formationTarget(p, false); this.moveTo(p, x, z, 0.9); return; }
+      }
       if (ours || t.chaserT < otherT + 0.5 || Math.hypot(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z) < 8) {
         const [ix, iz] = this.intercept(p, 1.9);
         this.moveTo(p, ix, iz, 1.25, 0.4);
@@ -989,7 +1099,7 @@ export class Match {
         if (p === this.setPiece?.taker && this.state === 'setpiece') want = null;
         if (want !== null) {
           const d = angDiff(p.facing, want);
-          const rate = (p.hasBall ? 7 : 10) * dt;
+          const rate = (p.hasBall ? (this.easyFor(p.team) ? 9.5 : 7) : 10) * dt;
           p.facing += clamp(d, -rate, rate);
           p.lean = clamp(d * sp * 0.06, -0.4, 0.4);
         }
@@ -1038,9 +1148,11 @@ export class Match {
       return;
     }
     const d = o.dir, sp = Math.hypot(o.vel.x, o.vel.z);
-    const reach = 0.42 + sp * 0.045 + (o.sprint ? 0.25 : 0) + Math.max(0, Math.sin(o.phase * 0.5)) * 0.12 * Math.min(1, sp / 4);
+    const easy = this.easyFor(o.team);
+    const reach = easy ? 0.36 + sp * 0.025 + (o.sprint ? 0.12 : 0) + Math.max(0, Math.sin(o.phase * 0.5)) * 0.05 * Math.min(1, sp / 4)
+                       : 0.42 + sp * 0.045 + (o.sprint ? 0.25 : 0) + Math.max(0, Math.sin(o.phase * 0.5)) * 0.12 * Math.min(1, sp / 4);
     const tx = o.pos.x + d.x * reach, tz = o.pos.z + d.z * reach;
-    const k = 1 - Math.exp(-dt * 16);
+    const k = 1 - Math.exp(-dt * (easy ? 26 : 16));
     const nx = b.pos.x + (tx - b.pos.x) * k, nz = b.pos.z + (tz - b.pos.z) * k;
     b.vel.set((nx - b.pos.x) / dt, 0, (nz - b.pos.z) / dt);
     b.pos.set(nx, BALL_R, nz);
@@ -1087,11 +1199,14 @@ export class Match {
     // подкаты
     for (const p of this.all) {
       if (!p.sliding || p.slideHit) continue;
+      const ep = this.pendingPass;
+      if (!b.owner && ep && ep.easy && ep.team !== p.team && this.time - ep.t < 0.5) continue;
       const fx = p.pos.x + p.slideDir.x * 0.8, fz = p.pos.z + p.slideDir.z * 0.8;
       const bd = Math.hypot(b.pos.x - fx, b.pos.z - fz);
       if (bd < 1.15 && b.pos.y < 0.6) {
         p.slideHit = true;
         const o = b.owner;
+        if (o && o.team !== p.team && o.pending && this.easyFor(o.team)) continue;
         if (o && o.team !== p.team) { o.setAnim('fall'); o.lockT = 1.3; o.vel.multiplyScalar(0.4); o.charge = 0; o.pending = null; this.emit('foulish', { p, o }); }
         if (o !== p) {
           b.owner = null; this.lastTouch = p; this.pendingPass = null;
@@ -1132,6 +1247,12 @@ export class Match {
       }
     }
     // приём мяча
+    const pp = this.pendingPass;
+    // «магнитный» приём: мяч в радиусе ~1.5 м от адресата — сразу под ногу, без отскока
+    if (pp && pp.to && pp.easy && b.pos.y < 1.7 && pp.to.lockT <= 0 && !(pp.to.offside && this.settings.offside)) {
+      const q = pp.to, d = Math.hypot(b.pos.x - q.pos.x, b.pos.z - q.pos.z);
+      if (d < 1.5) { this.gainBall(q); return; }
+    }
     let best = null, bd = Infinity;
     for (const p of this.all) {
       if (p.lockT > 0 && !p.pending) continue;
@@ -1140,8 +1261,18 @@ export class Match {
       const inBox = p.gk && this.inOwnBox(p);
       const maxH = inBox ? 2.5 : (b.speed < 12 ? 1.5 : 0.9);
       if (b.pos.y > maxH) continue;
-      const r = inBox ? 1.25 : 0.72;
+      let r = inBox ? 1.25 : 0.72;
+      if (pp && pp.easy && p.team !== pp.team) r = this.time - pp.t < 0.25 ? 0.25 : (inBox ? 0.55 : 0.45);   // перехват — только если защитник прямо на линии паса
+      else if (pp && p.team !== pp.team && !inBox) r = 0.6;
+      else if (pp && pp.to === p) r = 0.95;
       const d = Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z);
+      if (pp && pp.easy && p.team !== pp.team && (this.time - pp.t < 0.35 || Math.hypot(b.pos.x - pp.sx, b.pos.z - pp.sz) < 2.5)) continue;   // мяч проскочил мимо прессингующего
+      if (d < r && pp && pp.easy && p.team !== pp.team && !(p.gk && inBox)) {
+        // защитник на линии лёгкого паса перехватывает не всегда: один бросок на пас
+        pp.rolls = pp.rolls || new Map();
+        if (!pp.rolls.has(p)) pp.rolls.set(p, Math.random() < (b.speed > 12 ? 0.3 : 0.45));
+        if (!pp.rolls.get(p)) continue;
+      }
       if (d < r && d < bd) { bd = d; best = p; }
     }
     if (best) {
@@ -1429,7 +1560,23 @@ export class Match {
     return { t: `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, add: null };
   }
 
+  updatePassMarks() {
+    this.markT = (this.markT || 0) + 1;
+    for (const s of [1, 2]) {
+      const g = this.passMarks[s], t = this.humanTeam(s);
+      const p = t && t.ctrl[s];
+      let q = null;
+      if (p && p.hasBall && !p.pending && (this.state === 'play' || (this.state === 'setpiece' && this.setPiece && this.setPiece.taker === p))) {
+        if (!p._prev || this.markT % 4 === 0) p._prev = this.previewReceiver(p);
+        q = p._prev;
+      } else if (p) p._prev = null;
+      g.visible = !!q;
+      if (q) { g.position.set(q.pos.x, q.jumpY, q.pos.z); g.cone.position.y = 2.9 * (q.data.height || 1) + 0.25 + Math.sin(this.time * 6) * 0.12; }
+    }
+  }
+
   updateRings() {
+    this.updatePassMarks();
     for (const s of [1, 2]) {
       const ring = this.rings[s];
       const t = this.humanTeam(s);

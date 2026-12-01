@@ -144,6 +144,7 @@ export class Menu {
   renderSettings() {
     const app = this.app, st = app.settings;
     const rows = [
+      ['control', 'Управление', 'Лёгкое: помощь в пасе и ударе, автоприём, мяч у ноги', v => v === 'normal' ? 'Обычное' : 'Лёгкое', () => { st.control = st.control === 'normal' ? 'easy' : 'normal'; }],
       ['half', 'Длительность тайма', 'Реальные минуты на тайм', v => v + ' мин', d => { st.half = Math.max(1, Math.min(10, st.half + d)); }],
       ['offside', 'Офсайд', 'Правило вне игры', v => v ? 'Вкл' : 'Выкл', () => { st.offside = !st.offside; }],
       ['difficulty', 'Сложность бота', 'Реакция, точность, вратарь', v => ['Любитель', 'Профи', 'Легенда'][v], d => { st.difficulty = (st.difficulty + d + 3) % 3; }],

@@ -89,7 +89,7 @@ export function resetClub(clubs, idx) {
   saveClubs(clubs);
 }
 
-export const DEFAULT_SETTINGS = { half: 3, offside: true, difficulty: 1, quality: 'auto', camera: 'tv', volume: 80, fps: false, autoSwitch: true };
+export const DEFAULT_SETTINGS = { control: 'easy', half: 3, offside: true, difficulty: 1, quality: 'auto', camera: 'tv', volume: 80, fps: false, autoSwitch: true };
 export function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) {}
