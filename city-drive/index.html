@@ -2318,6 +2318,82 @@ const HB = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', '
 const HB_PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16];
 const HBI = Object.fromEntries(HB.map((n, i) => [n, i]));
 
+// ===== Реалистичное лицо: текстура, нарисованная на холсте, натягивается на переднюю часть головы =====
+const FACE_A = 1.12, FACE_T0 = 0.62, FACE_T1 = 2.72;
+const FACE_MATS = new Map();
+function faceMaterial(look, skinHex, hairHex) {
+  const f = look.s === 'f', key = [skinHex, hairHex, f ? 1 : 0, look.st ? 1 : 0, look.beard ? 1 : 0, (look.hc + look.sk) % 4, GFX.level].join('|');
+  if (FACE_MATS.has(key)) return FACE_MATS.get(key);
+  const S = 512;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  // (X, Y) — нормированные координаты лица (−1…1), Y вверх → пиксели текстуры
+  const uv = (X, Y) => { const Z = Math.sqrt(Math.max(1e-4, 1 - X * X - Y * Y)); const th = Math.acos(Math.max(-1, Math.min(1, Y))), ph = Math.atan2(Z, -X);
+    return [(ph - (Math.PI / 2 - FACE_A)) / (2 * FACE_A) * S, (th - FACE_T0) / (FACE_T1 - FACE_T0) * S]; };
+  // локальная система рисования в точке (X, Y): 1 единица = 0.01 лица, ось y вниз
+  const at = (X, Y, fn) => { const [x0, y0] = uv(X, Y), [x1] = uv(X + .01, Y), [, y1] = uv(X, Y - .01); c.save(); c.setTransform(x1 - x0, 0, 0, y1 - y0, x0, y0); fn(); c.restore(); };
+  const sk = new THREE.Color(skinHex), hair = new THREE.Color(hairHex);
+  const css = (col, k = 1, a = 1) => { const cc = col.clone().convertLinearToSRGB(); return `rgba(${Math.round(Math.min(255, cc.r * 255 * k))},${Math.round(Math.min(255, cc.g * 255 * k))},${Math.round(Math.min(255, cc.b * 255 * k))},${a})`; };
+  const skinCss = css(sk), dark = (a) => css(sk, .62, a), light = (a) => css(sk, 1.18, a);
+  c.fillStyle = skinCss; c.fillRect(0, 0, S, S);
+  const blob = (X, Y, rx, ry, col) => at(X, Y, () => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.save(); c.scale(rx, ry); c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); });
+  // объём: скулы, виски, под глазами, челюсть, лоб
+  for (const e of [-1, 1]) { blob(e * .62, -.12, 26, 34, dark(.35)); blob(e * .3, .02, 16, 7, dark(.28)); blob(e * .42, -.2, 14, 9, 'rgba(210,110,95,.16)'); blob(e * .7, .3, 18, 30, dark(.25)); }
+  blob(0, .55, 40, 18, light(.35)); blob(0, -.72, 34, 14, dark(.3)); blob(0, -.6, 12, 7, light(.3));
+  // нос: тени по бокам спинки, кончик, крылья, ноздри, тень под носом
+  for (const e of [-1, 1]) at(e * .085, -.02, () => { c.strokeStyle = dark(.28); c.lineWidth = 3.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -14); c.quadraticCurveTo(e * 1.5, 0, e * 2.5, 12); c.stroke(); });
+  blob(0, -.16, 9, 7, light(.4));
+  at(0, -.2, () => { c.strokeStyle = dark(.75); c.lineWidth = 1.6; c.lineCap = 'round';
+    for (const e of [-1, 1]) { c.beginPath(); c.moveTo(e * 5, -3); c.bezierCurveTo(e * 13, -3, e * 13, 5, e * 6, 6); c.stroke(); c.fillStyle = css(sk, .35, .85); c.beginPath(); c.ellipse(e * 4.6, 4.2, 2.8, 1.5, e * .3, 0, 7); c.fill(); } });
+  blob(0, -.26, 16, 5, dark(.35));
+  for (const e of [-1, 1]) at(e * .2, -.3, () => { c.strokeStyle = dark(.3); c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -6); c.quadraticCurveTo(e * 4, 4, e * 8, 12); c.stroke(); });   // носогубные складки
+  at(0, -.32, () => { c.strokeStyle = dark(.25); c.lineWidth = 2; for (const e of [-1, 1]) { c.beginPath(); c.moveTo(e * 2.6, -1); c.lineTo(e * 3.2, 5); c.stroke(); } });
+  // щетина
+  if (!f && (look.st || look.beard)) { let r = 12345; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+    const n = look.beard ? 9000 : 4500; c.fillStyle = css(hair, 1, look.beard ? .7 : .38);
+    for (let i = 0; i < n; i++) { const X = (rnd() * 2 - 1) * .78, Y = -.25 - rnd() * .7; if (X * X / .6 + (Y + .25) * (Y + .25) / .6 > 1.2) continue; if (Math.abs(X) < .3 && Y > -.56 && Y < -.33) continue; if (Y > -.32 && Math.abs(X) > .5) continue; const [px, py] = uv(X, Y); c.fillRect(px, py, S / 512 * 1.4, S / 512 * 1.4); } }
+  // губы
+  at(0, -.43, () => { const lip = f ? 'rgba(176,72,82,.95)' : css(sk.clone().lerp(new THREE.Color('#7a3530'), .6), 1, .97), lipL = f ? 'rgba(198,96,104,.95)' : css(sk.clone().lerp(new THREE.Color('#9a4a42'), .55), 1, .97);
+    const w = 21;
+    c.fillStyle = lip; c.beginPath(); c.moveTo(-w, 1); c.bezierCurveTo(-w * .5, -5, -3, -7, 0, -4.5); c.bezierCurveTo(3, -7, w * .5, -5, w, 1); c.bezierCurveTo(w * .4, 1.8, -w * .4, 1.8, -w, 1); c.fill();
+    c.fillStyle = lipL; c.beginPath(); c.moveTo(-w * .86, 1.5); c.bezierCurveTo(-w * .4, 10, w * .4, 10, w * .86, 1.5); c.bezierCurveTo(w * .3, 2.6, -w * .3, 2.6, -w * .86, 1.5); c.fill();
+    c.fillStyle = 'rgba(255,230,215,.35)'; c.beginPath(); c.ellipse(1, 5.6, 6, 1.6, 0, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(70,25,20,.9)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-w, 1); c.bezierCurveTo(-w * .4, 2.6, w * .4, 2.6, w, 1); c.stroke();
+    c.strokeStyle = dark(.4); c.lineWidth = 1.4; for (const e of [-1, 1]) { c.beginPath(); c.moveTo(e * w, 1); c.quadraticCurveTo(e * (w + 3), 2, e * (w + 2), 5); c.stroke(); } });
+  // глаза
+  const iris = ['#3b2a1c', '#5a3a22', '#3d6a8a', '#4a6a3a'][(look.hc + look.sk) % 4];
+  for (const e of [-1, 1]) at(e * .37, .1, () => {
+    const w = 16, hU = 6.8, hL = 4.4;
+    const shape = () => { c.beginPath(); c.moveTo(-w * e, 1); c.bezierCurveTo(-w * .5 * e, -hU * 1.3, w * .4 * e, -hU * 1.3, w * e, -.5); c.bezierCurveTo(w * .5 * e, hL * 1.3, -w * .4 * e, hL * 1.3, -w * e, 1); c.closePath(); };
+    c.fillStyle = dark(.3); c.beginPath(); c.ellipse(0, -7, w * 1.05, 6, 0, 0, 7); c.fill();          // тень века
+    shape(); c.fillStyle = '#efe9e2'; c.fill();
+    c.save(); shape(); c.clip();
+    const g = c.createRadialGradient(0, 0, .5, 0, 0, 6.2); g.addColorStop(0, '#2a170c'); g.addColorStop(.35, iris); g.addColorStop(.85, iris); g.addColorStop(1, '#140a06'); c.fillStyle = g; c.beginPath(); c.arc(0, -.3, 6.2, 0, 7); c.fill();
+    c.fillStyle = '#060403'; c.beginPath(); c.arc(0, -.3, 2.5, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(1.8, -2.4, 1.3, 0, 7); c.fill();
+    c.fillStyle = 'rgba(60,30,20,.35)'; c.fillRect(-w, -hU * 1.5, w * 2, hU * .9);
+    c.restore();
+    c.strokeStyle = '#1a0f0a'; c.lineWidth = f ? 2.8 : 2.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-w * e - e, 1); c.bezierCurveTo(-w * .5 * e, -hU * 1.3, w * .4 * e, -hU * 1.3, w * e + e, -.5); c.stroke();
+    c.lineWidth = 1; for (let k = 0; k < (f ? 9 : 6); k++) { const u = .35 + k * (f ? .07 : .1); const px = (-w + u * 2 * w) * e, py = -hU * 1.15 * Math.sin(u * Math.PI); c.beginPath(); c.moveTo(px, py); c.lineTo(px + e * 2, py - (f ? 3 : 2)); c.stroke(); }
+    c.strokeStyle = dark(.55); c.lineWidth = 1; c.beginPath(); c.moveTo(-w * .7 * e, -hU - 4); c.quadraticCurveTo(0, -hU - 6.5, w * .85 * e, -hU - 3); c.stroke();   // складка века
+    c.strokeStyle = dark(.4); c.beginPath(); c.moveTo(-w * .7 * e, hL); c.bezierCurveTo(-w * .3 * e, hL * 1.5, w * .4 * e, hL * 1.5, w * .8 * e, hL * .4); c.stroke();
+    c.fillStyle = 'rgba(200,120,110,.5)'; c.beginPath(); c.ellipse(-w * e, 1, 1.6, 1.4, 0, 0, 7); c.fill();   // слёзный уголок
+  });
+  // брови — штрихами
+  for (const e of [-1, 1]) at(e * .37, .31, () => {
+    c.lineCap = 'round';
+    for (let k = 0; k < 26; k++) { const u = k / 25; const x = (-16 + u * 34) * e, arch = -Math.sin(u * Math.PI * .85) * 4 + u * 1.5, th = (1 - u) * (f ? 2 : 3.4) + 1.2;
+      c.strokeStyle = css(hair, k % 2 ? .8 : 1.1, .9); c.lineWidth = f ? 1 : 1.3; c.beginPath(); c.moveTo(x, arch + th); c.lineTo(x + 3 * e, arch - th * .6); c.stroke(); } });
+  // края текстуры — прозрачные (плавно переходят в кожу головы)
+  const img = c.getImageData(0, 0, S, S), d = img.data;
+  for (let py = 0; py < S; py++) { const th = FACE_T0 + (py + .5) / S * (FACE_T1 - FACE_T0); for (let px = 0; px < S; px++) { const ph = Math.PI / 2 - FACE_A + (px + .5) / S * 2 * FACE_A;
+    const X = -Math.cos(ph) * Math.sin(th), Y = Math.cos(th); const q = Math.max(Math.abs(X) / .82, Y > 0 ? Y / .62 : -Y / .98);
+    const a = Math.max(0, Math.min(1, (1 - q) / .12)); d[(py * S + px) * 4 + 3] *= a; } }
+  c.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const m = makeMat({ map: tex, transparent: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  FACE_MATS.set(key, m); return m;
+}
+
 // Собрать тело по внешности. Возвращает { mesh (SkinnedMesh), bones, rest }
 function buildHuman(look) {
   const H = look.h, f = look.s === 'f';
@@ -2388,11 +2464,12 @@ function buildHuman(look) {
   const irisC = C(['#3b2a1c', '#5a3a22', '#3d6a8a', '#4a6a3a'][(look.hc + look.sk) % 4]);
   // передняя поверхность головы в точке (x, y) — черты лица ставятся точно на неё
   const fzAt = (x, y) => { const k = stub && y < hy - 0.012 * H ? 1.012 : 1; return 0.004 * H + hr.z * k * Math.sqrt(Math.max(0, 1 - (x / (hr.x * k)) ** 2 - ((y - hy) / (hr.y * k)) ** 2)); };
-  if (stub) {   // щетина: тонкая «оболочка» на нижней половине лица (скулы, подбородок, над губой)
+  const real = look.real !== 0;                      // реалистичное лицо (текстура) — на всех уровнях графики
+  if (stub && !real) {   // щетина: тонкая «оболочка» на нижней половине лица (скулы, подбородок, над губой)
     const g = new THREE.SphereGeometry(1, sw, sh, 0.12, Math.PI - 0.24, Math.acos(-0.2), Math.PI - Math.acos(-0.2));
     g.scale(hr.x * 1.012, hr.y * 1.012, hr.z * 1.012); g.translate(0, hy, 0.004 * H); sb.add(g, HBI.head, stubC);
   }
-  for (const ex of [-1, 1]) {
+  if (!real) for (const ex of [-1, 1]) {
     const x = ex * 0.0185 * H * hK, y = hy + 0.007 * H * hK, zE = fzAt(x, y) - 0.0028 * H;
     if (det) {
       dot('head', x, y, zE, 0.0075 * H * hK, 0.0052 * H * hK, 0.004 * H, C('#f1ece4'));          // белок
@@ -2407,14 +2484,14 @@ function buildHuman(look) {
   // нос: спинка, кончик и крылья
   dot('head', 0, hy - 0.002 * H * hK, fzAt(0, hy) + 0.0005 * H, 0.0045 * H * hK, 0.012 * H * hK, 0.0055 * H, skin, [-0.25, 0, 0]);
   dot('head', 0, hy - 0.012 * H * hK, fzAt(0, hy - 0.012 * H) + 0.0035 * H, 0.0052 * H * hK, 0.0048 * H * hK, 0.005 * H, skin.clone().multiplyScalar(0.96));   // кончик носа
-  if (det) for (const ex of [-1, 1]) dot('head', ex * 0.0056 * H * hK, hy - 0.0135 * H * hK, fzAt(ex * 0.006 * H, hy - 0.0135 * H), 0.003 * H, 0.0028 * H, 0.0032 * H, shade);   // крылья носа
+  if (det && !real) for (const ex of [-1, 1]) dot('head', ex * 0.0056 * H * hK, hy - 0.0135 * H * hK, fzAt(ex * 0.006 * H, hy - 0.0135 * H), 0.003 * H, 0.0028 * H, 0.0032 * H, shade);   // крылья носа
   // рот: верхняя и нижняя губа
-  { const y1 = hy - 0.026 * H * hK, y2 = hy - 0.0305 * H * hK;
+  if (!real) { const y1 = hy - 0.026 * H * hK, y2 = hy - 0.0305 * H * hK;
     dot('head', 0, y1, fzAt(0, y1) - 0.0018 * H, 0.0115 * H * hK, 0.0022 * H, 0.004 * H, lipC);
     dot('head', 0, y2, fzAt(0, y2) - 0.0016 * H, 0.0105 * H * hK, (f ? 0.0032 : 0.0026) * H, 0.0042 * H, lipC.clone().multiplyScalar(1.06)); }
   // челюсть: у мужчин — квадратнее (в щетине — того же цвета)
-  if (!f) ell('head', 0, hy - 0.03 * H * hK, -0.003 * H, hr.x * 0.86, 0.034 * H * hK, hr.z * 0.9, stub ? stubC : skin);
-  { const y = hy - 0.052 * H * hK; ell('head', 0, y, fzAt(0, y) - 0.012 * H, (f ? 0.013 : 0.018) * H, 0.011 * H, 0.014 * H, stub ? stubC : skin); }   // подбородок
+  if (!f) ell('head', 0, hy - 0.03 * H * hK, -0.003 * H, hr.x * 0.86, 0.034 * H * hK, hr.z * 0.9, stub && !real ? stubC : skin);
+  { const y = hy - 0.052 * H * hK; ell('head', 0, y, fzAt(0, y) - 0.012 * H, (f ? 0.013 : 0.018) * H, 0.011 * H, 0.014 * H, stub && !real ? stubC : skin); }   // подбородок
   // уши: раковина и завиток
   for (const ex of [-1, 1]) {
     dot('head', ex * hr.x * 0.97, hy, -0.003 * H, 0.0055 * H, 0.0125 * H * hK, 0.0095 * H, skin, [0, ex * 0.35, 0]);
@@ -2669,7 +2746,14 @@ function buildHuman(look) {
     cape.castShadow = true;
     bones[HBI.chest].add(cape);
   }
-  return { mesh, bones, rest, cape };
+  let face = null;
+  if (real) {   // лицо-текстура на кости головы
+    const g = new THREE.SphereGeometry(1, 30, 26, Math.PI / 2 - FACE_A, 2 * FACE_A, FACE_T0, FACE_T1 - FACE_T0);
+    g.scale(hr.x * 1.02, hr.y * 1.02, hr.z * 1.07); g.translate(0, hy - Y.chin, 0.004 * H);
+    face = new THREE.Mesh(g, faceMaterial(look, '#' + skin.getHexString(), '#' + hair.getHexString()));
+    face.renderOrder = 2; bones[HBI.head].add(face);
+  }
+  return { mesh, bones, rest, cape, face };
 }
 
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
@@ -2706,10 +2790,10 @@ function createCharacter(p = {}) { return makeCharacter(p.key || ('c' + Math.ran
 // Переодеть / изменить внешность (тело пересобирается, сама Group остаётся той же)
 function setCharacterLook(ch, look) {
   const u = ch.userData;
-  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); if (u.cape) u.cape.geometry.dispose(); }
+  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); if (u.cape) u.cape.geometry.dispose(); if (u.face) u.face.geometry.dispose(); }
   const h = buildHuman(look);
   ch.add(h.mesh);
-  Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, cape: h.cape, look, code: lookCode(look) });
+  Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, cape: h.cape, face: h.face, look, code: lookCode(look) });
 }
 
 // Процедурные анимации: стояние (дыхание), ходьба, бег, прыжок, посадка (sitW → 1).
