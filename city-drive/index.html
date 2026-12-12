@@ -2659,11 +2659,7 @@ function buildHuman(look) {
       (x, y, z) => {                                  // цвет: низ одежды / верх / открытая кожа у майки и платья
         if (y < yb) return botC;
         if (tank && dress && y > Y.chest + 0.035 * H && (Math.abs(x) > 0.055 * H * bf || (z > 0 && y > Y.shoulder - 0.02 * H) || z < -0.01 * H && y > Y.shoulder)) return skin;
-        if (tank && !dress && y > Y.chest + 0.05 * H) {   // майка: широкие лямки через плечи, вырез спереди и сзади
-          const ax = Math.abs(x), strap = ax > 0.028 * H && ax < 0.062 * H;
-          if (ax >= 0.062 * H) return skin;
-          if (!strap && ((z > 0 && y > Y.chest + 0.075 * H) || (z <= 0 && y > Y.chest + 0.095 * H))) return skin;
-        }
+        if (tank && !dress && y > Y.chest + 0.045 * H && Math.abs(x) >= 0.06 * H) return skin;   // майка: открытые плечи
         if (!tank && sleeve >= 0 && y > Y.shoulder + 0.012 * H && z > 0 && Math.abs(x) < 0.04 * H && top.st !== 'hoodie' && top.st !== 'sweater' && top.st !== 'armor' && !hero) return skin;   // вырез горловины
         return topC;
       });
@@ -5225,15 +5221,15 @@ const Outfit = {
       }
       localStorage.setItem('cityDriveLookV2', '1');
       // один раз: новый образ героя — загар, белая майка, шорты-камуфляж, серая кепка
-      if (this.look && !localStorage.getItem('cityDriveLookV3')) { Object.assign(this.look, { sk: 2, top: 'tank_white', bot: 'shorts_camo', hat: 'cap_grey' }); this.save(); }
-      localStorage.setItem('cityDriveLookV3', '1');
+      if (this.look && !localStorage.getItem('cityDriveLookV4')) { Object.assign(this.look, { sk: 5, hc: 0, hs: 'buzz', top: 'tank_white', bot: 'shorts_camo', hat: 'cap_grey' }); this.save(); }
+      localStorage.setItem('cityDriveLookV4', '1');
     } catch (e) {}
   },
   save() { try { localStorage.setItem('cityDriveLook', lookCode(this.look)); } catch (e) {} },
   // главный герой: мускулистый атлет, короткая стрижка, щетина (цвета — разные у игроков)
   heroLook(slot) {
     const r = randomLook(hashStr('player' + slot) + 5);
-    return Object.assign(r, { s: 'm', b: 3, h: 1.86, hs: ['short', 'buzz', 'side'][slot % 3], beard: 0, st: 1, sk: [2, 1, 3, 4][slot % 4], hc: [1, 0, 3, 2][slot % 4], top: 'tank_white', bot: 'shorts_camo', shoe: 'sneak_white', hat: 'cap_grey', acc: '' });
+    return Object.assign(r, { s: 'm', b: 3, h: 1.86, hs: ['buzz', 'buzz', 'side'][slot % 3], beard: 0, st: 1, sk: [5, 1, 3, 4][slot % 4], hc: [0, 0, 3, 2][slot % 4], top: 'tank_white', bot: 'shorts_camo', shoe: 'sneak_white', hat: 'cap_grey', acc: '' });
   },
   myLook(slot) { if (!this.look) this.look = this.heroLook(slot); return this.look; },
   // применить внешность к своему персонажу (и сообщить другим игрокам)
