@@ -1616,6 +1616,32 @@ const Assets = {
       catch (e) { console.warn('Модель не загрузилась:', n, e); }
       step();
     }));
+    // реалистичная голова (скан Lee Perry-Smith, Infinite-Realities, CC BY 3.0) — для мужских персонажей
+    try {
+      const g = await loader.loadAsync('assets/models/head_real.glb');
+      let m = null; g.scene.traverse((o) => { if (o.isMesh && !m) m = o; });
+      if (m) {
+        const src = m.geometry, P = src.attributes.position, idx = src.index ? src.index.array : null, keep = [];
+        const n = idx ? idx.length : P.count;
+        for (let i = 0; i < n; i += 3) { const a = idx ? idx[i] : i, b = idx ? idx[i + 1] : i + 1, c = idx ? idx[i + 2] : i + 2;
+          if (P.getY(a) > -1.75 && P.getY(b) > -1.75 && P.getY(c) > -1.75) keep.push(a, b, c); }   // плечи бюста отрезаем
+        const geo = src.clone(); geo.setIndex(keep); geo.computeBoundingSphere();
+        const tl = new THREE.TextureLoader();
+        const map = await tl.loadAsync('assets/models/head_real_col.jpg'); map.flipY = true; map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
+        let nrm = null; if (GFX.mode === 'pc') { try { nrm = await tl.loadAsync('assets/models/head_real_nrm.jpg'); nrm.flipY = true; } catch (e) {} }
+        const eye = await tl.loadAsync('assets/models/head_real_eye.png'); eye.encoding = THREE.sRGBEncoding;
+        REAL_HEAD.eyeGeo = new THREE.SphereGeometry(0.8, 20, 14, Math.PI / 2 - 0.6, 1.2, Math.PI / 2 - 0.34, 0.68);
+        REAL_HEAD.eyeMat = makeMat({ map: eye, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        REAL_HEAD.geo = geo; REAL_HEAD.map = map; REAL_HEAD.nrm = nrm;
+        // волосяной «чехол»: треугольники скальпа (выше линии роста волос, без ушей и лица)
+        const scalp = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+          if (Math.abs(x) > 1.3 && y < 1.95 && z > -0.75 && z < 0.65) return false;   // уши
+          if (Math.abs(x) > 1.0 && z < 1.45) return y > (z > 0.9 ? 1.95 : 1.7);   // виски и бока
+          return z > 1.2 ? y > 2.62 + (Math.abs(x) < 0.6 ? 0.05 : -0.1) : z > 0.2 ? y > 2.05 : y > 0.55; };
+        const hk = []; for (let i = 0; i < keep.length; i += 3) if (scalp(keep[i]) && scalp(keep[i + 1]) && scalp(keep[i + 2])) hk.push(keep[i], keep[i + 1], keep[i + 2]);
+        const hg = src.clone(); hg.setIndex(hk); hg.computeBoundingSphere(); REAL_HEAD.hairGeo = hg;
+      }
+    } catch (e) { console.warn('Голова не загрузилась', e); }
     if (GFX.mode === 'pc') {   // HDRI-окружение (Poly Haven, CC0) — отражения и мягкий свет неба
       try { this.hdri = await new ADDONS.EXRLoader().loadAsync('assets/hdri/city.exr'); }
       catch (e) { console.warn('HDRI не загрузился', e); }
@@ -2320,6 +2346,25 @@ const HBI = Object.fromEntries(HB.map((n, i) => [n, i]));
 
 // ===== Реалистичное лицо: текстура, нарисованная на холсте, натягивается на переднюю часть головы =====
 const FACE_A = 1.12, FACE_T0 = 0.62, FACE_T1 = 2.72;
+const REAL_HEAD = { geo: null, map: null, nrm: null, eyeGeo: null, eyeMat: null, mats: new Map() };
+function realHairMaterial(hair) {
+  const key = 'h' + hair.getHexString(); if (REAL_HEAD.mats.has(key)) return REAL_HEAD.mats.get(key);
+  if (!REAL_HEAD.strands) {   // текстура прядей (общая для всех цветов волос)
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+    c.fillStyle = '#9a9a9a'; c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { const x = Math.random() * 256, y = Math.random() * 256, l = 8 + Math.random() * 22, v = 90 + Math.random() * 120 | 0;
+      c.strokeStyle = `rgba(${v},${v},${v},.55)`; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - .5) * 4, y + l); c.stroke(); }
+    REAL_HEAD.strands = new THREE.CanvasTexture(cv); REAL_HEAD.strands.wrapS = REAL_HEAD.strands.wrapT = THREE.RepeatWrapping; REAL_HEAD.strands.repeat.set(3, 3);
+  }
+  const m = makeMat({ color: hair.clone().multiplyScalar(1.6), map: REAL_HEAD.strands, roughness: 0.85 });
+  REAL_HEAD.mats.set(key, m); return m;
+}
+function realHeadMaterial(skin) {     // скан светлокожий — под другой тон кожи умножаем цвет
+  const key = skin.getHexString(); if (REAL_HEAD.mats.has(key)) return REAL_HEAD.mats.get(key);
+  const base = new THREE.Color('#ecc6ad'), tint = new THREE.Color(Math.min(1.15, skin.r / base.r), Math.min(1.15, skin.g / base.g), Math.min(1.15, skin.b / base.b));
+  const m = makeMat({ map: REAL_HEAD.map, normalMap: REAL_HEAD.nrm || undefined, color: tint, roughness: 0.62 });
+  REAL_HEAD.mats.set(key, m); return m;
+}
 const FACE_MATS = new Map();
 function faceMaterial(look, skinHex, hairHex) {
   const f = look.s === 'f', key = [skinHex, hairHex, f ? 1 : 0, look.st ? 1 : 0, look.beard ? 1 : 0, (look.hc + look.sk) % 4, GFX.level].join('|');
@@ -2456,7 +2501,8 @@ function buildHuman(look) {
 
   // --- голова, шея, лицо ---
   const hr = { x: 0.05 * H * headK, y: 0.066 * H * headK, z: 0.058 * H * headK }, hy = H - hr.y * 1.03;
-  ell('head', 0, hy, 0.004 * H, hr.x, hr.y, hr.z, skin);
+  const scan = !f && !!REAL_HEAD.geo && look.real !== 0;   // настоящая (сканированная) голова
+  if (!scan) ell('head', 0, hy, 0.004 * H, hr.x, hr.y, hr.z, skin);
   cyl('neck', 0, Y.neck - 0.02 * H, hy - hr.y * 0.6, -0.004 * H, (mus ? 0.04 : 0.029) * H, (mus ? 0.033 : 0.024) * H, skin);   // у атлета шея мощнее
   const eyeC = C('#1d1a18'), hK = headK;
   const shade = skin.clone().multiplyScalar(0.86), lipC = skin.clone().lerp(C(f ? '#b4404c' : '#9a5048'), f ? 0.55 : 0.35);
@@ -2464,12 +2510,12 @@ function buildHuman(look) {
   const irisC = C(['#3b2a1c', '#5a3a22', '#3d6a8a', '#4a6a3a'][(look.hc + look.sk) % 4]);
   // передняя поверхность головы в точке (x, y) — черты лица ставятся точно на неё
   const fzAt = (x, y) => { const k = stub && y < hy - 0.012 * H ? 1.012 : 1; return 0.004 * H + hr.z * k * Math.sqrt(Math.max(0, 1 - (x / (hr.x * k)) ** 2 - ((y - hy) / (hr.y * k)) ** 2)); };
-  const real = look.real !== 0;                      // реалистичное лицо (текстура) — на всех уровнях графики
-  if (stub && !real) {   // щетина: тонкая «оболочка» на нижней половине лица (скулы, подбородок, над губой)
+  const real = look.real !== 0 && !scan;             // нарисованное лицо (текстура) — если нет скан-головы
+  if (stub && !real && !scan) {   // щетина: тонкая «оболочка» на нижней половине лица (скулы, подбородок, над губой)
     const g = new THREE.SphereGeometry(1, sw, sh, 0.12, Math.PI - 0.24, Math.acos(-0.2), Math.PI - Math.acos(-0.2));
     g.scale(hr.x * 1.012, hr.y * 1.012, hr.z * 1.012); g.translate(0, hy, 0.004 * H); sb.add(g, HBI.head, stubC);
   }
-  if (!real) for (const ex of [-1, 1]) {
+  if (!real && !scan) for (const ex of [-1, 1]) {
     const x = ex * 0.0185 * H * hK, y = hy + 0.007 * H * hK, zE = fzAt(x, y) - 0.0028 * H;
     if (det) {
       dot('head', x, y, zE, 0.0075 * H * hK, 0.0052 * H * hK, 0.004 * H, C('#f1ece4'));          // белок
@@ -2482,29 +2528,29 @@ function buildHuman(look) {
     dot('head', ex * 0.019 * H * hK, yb2, fzAt(ex * 0.019 * H * hK, yb2) - 0.0012 * H, 0.0105 * H * hK, (f ? 0.0018 : 0.0028) * H, 0.003 * H, hair, [0, ex * 0.3, ex * (f ? 0.16 : 0.08)]);
   }
   // нос: спинка, кончик и крылья
-  dot('head', 0, hy - 0.002 * H * hK, fzAt(0, hy) + 0.0005 * H, 0.0045 * H * hK, 0.012 * H * hK, 0.0055 * H, skin, [-0.25, 0, 0]);
-  dot('head', 0, hy - 0.012 * H * hK, fzAt(0, hy - 0.012 * H) + 0.0035 * H, 0.0052 * H * hK, 0.0048 * H * hK, 0.005 * H, skin.clone().multiplyScalar(0.96));   // кончик носа
-  if (det && !real) for (const ex of [-1, 1]) dot('head', ex * 0.0056 * H * hK, hy - 0.0135 * H * hK, fzAt(ex * 0.006 * H, hy - 0.0135 * H), 0.003 * H, 0.0028 * H, 0.0032 * H, shade);   // крылья носа
+  if (!scan) dot('head', 0, hy - 0.002 * H * hK, fzAt(0, hy) + 0.0005 * H, 0.0045 * H * hK, 0.012 * H * hK, 0.0055 * H, skin, [-0.25, 0, 0]);
+  if (!scan) dot('head', 0, hy - 0.012 * H * hK, fzAt(0, hy - 0.012 * H) + 0.0035 * H, 0.0052 * H * hK, 0.0048 * H * hK, 0.005 * H, skin.clone().multiplyScalar(0.96));   // кончик носа
+  if (det && !real && !scan) for (const ex of [-1, 1]) dot('head', ex * 0.0056 * H * hK, hy - 0.0135 * H * hK, fzAt(ex * 0.006 * H, hy - 0.0135 * H), 0.003 * H, 0.0028 * H, 0.0032 * H, shade);   // крылья носа
   // рот: верхняя и нижняя губа
-  if (!real) { const y1 = hy - 0.026 * H * hK, y2 = hy - 0.0305 * H * hK;
+  if (!real && !scan) { const y1 = hy - 0.026 * H * hK, y2 = hy - 0.0305 * H * hK;
     dot('head', 0, y1, fzAt(0, y1) - 0.0018 * H, 0.0115 * H * hK, 0.0022 * H, 0.004 * H, lipC);
     dot('head', 0, y2, fzAt(0, y2) - 0.0016 * H, 0.0105 * H * hK, (f ? 0.0032 : 0.0026) * H, 0.0042 * H, lipC.clone().multiplyScalar(1.06)); }
   // челюсть: у мужчин — квадратнее (в щетине — того же цвета)
-  if (!f) ell('head', 0, hy - 0.03 * H * hK, -0.003 * H, hr.x * 0.86, 0.034 * H * hK, hr.z * 0.9, stub && !real ? stubC : skin);
-  { const y = hy - 0.052 * H * hK; ell('head', 0, y, fzAt(0, y) - 0.012 * H, (f ? 0.013 : 0.018) * H, 0.011 * H, 0.014 * H, stub && !real ? stubC : skin); }   // подбородок
+  if (!f && !scan) ell('head', 0, hy - 0.03 * H * hK, -0.003 * H, hr.x * 0.86, 0.034 * H * hK, hr.z * 0.9, stub && !real ? stubC : skin);
+  if (!scan) { const y = hy - 0.052 * H * hK; ell('head', 0, y, fzAt(0, y) - 0.012 * H, (f ? 0.013 : 0.018) * H, 0.011 * H, 0.014 * H, stub && !real ? stubC : skin); }   // подбородок
   // уши: раковина и завиток
-  for (const ex of [-1, 1]) {
+  if (!scan) for (const ex of [-1, 1]) {
     dot('head', ex * hr.x * 0.97, hy, -0.003 * H, 0.0055 * H, 0.0125 * H * hK, 0.0095 * H, skin, [0, ex * 0.35, 0]);
     if (det) dot('head', ex * hr.x * 1.04, hy + 0.001 * H, -0.002 * H, 0.0025 * H, 0.009 * H * hK, 0.0065 * H, shade, [0, ex * 0.35, 0]);
   }
   if (acc && acc.st === 'shades') box('head', 0, hy + 0.006 * H, hr.z * 0.97, 0.075 * H, 0.012 * H, 0.006 * H, C(acc.c));
-  if (look.beard) { ell('head', 0, hy - 0.038 * H * headK, 0.006 * H, hr.x * 0.9, 0.034 * H * headK, hr.z * 0.88, hair); dot('head', 0, hy - 0.019 * H * headK, fzAt(0, hy - 0.019 * H) + 0.001 * H, 0.013 * H, 0.0035 * H, 0.004 * H, hair); }   // борода и усы
+  if (look.beard && !scan) { ell('head', 0, hy - 0.038 * H * headK, 0.006 * H, hr.x * 0.9, 0.034 * H * headK, hr.z * 0.88, hair); dot('head', 0, hy - 0.019 * H * headK, fzAt(0, hy - 0.019 * H) + 0.001 * H, 0.013 * H, 0.0035 * H, 0.004 * H, hair); }   // борода и усы
 
   // --- причёска (если нет шапки, закрывающей волосы) ---
   const hs = look.hs, covered = hat && hat.st !== 'cap';
   if (hs !== 'bald') {
     const big = hs === 'curly' ? 1.18 : hs === 'buzz' ? 1.03 : 1.08;
-    if (!covered || hs === 'long' || hs === 'ponytail') {
+    if (!scan && (!covered || hs === 'long' || hs === 'ponytail')) {
       ell('head', 0, hy + 0.004 * H, -0.002 * H, hr.x * big, hr.y * (hs === 'buzz' ? 1.02 : 1.06), hr.z * big, hair, hs === 'buzz' ? 1.45 : 1.7);
       if (det && hs !== 'buzz') {
         // короткая стрижка из частей: чёлка надо лбом, коротко выбритые виски, затылок, макушка
@@ -2747,6 +2793,20 @@ function buildHuman(look) {
     bones[HBI.chest].add(cape);
   }
   let face = null;
+  if (scan) {   // сканированная голова на кости головы: подгоняем по росту головы
+    const k = (2 * hr.y * 1.03) / 4.67;
+    face = new THREE.Mesh(REAL_HEAD.geo, realHeadMaterial(skin));
+    face.scale.set(k * 1.1, k, k * 1.02);
+    face.position.set(0, hy + hr.y * 1.03 - 3.97 * k - Y.chin, 0.004 * H - 0.06 * k);
+    face.castShadow = true; bones[HBI.head].add(face);
+    if (hs !== 'bald' && !covered && REAL_HEAD.hairGeo) {   // причёска по форме скан-головы
+      const cap = new THREE.Mesh(REAL_HEAD.hairGeo, realHairMaterial(hair)); const sc = hs === 'buzz' ? 1.012 : hs === 'curly' ? 1.07 : 1.035;
+      cap.scale.setScalar(sc); cap.position.set(0, 1.5 * (1 - sc), 0.1 * (1 - sc)); cap.castShadow = true; face.add(cap);
+    }
+    for (const [ex, ez] of [[-0.75, 1.99], [0.66, 2.05]]) {   // открытые глаза поверх век скана
+      const e = new THREE.Mesh(REAL_HEAD.eyeGeo, REAL_HEAD.eyeMat); e.position.set(ex, 1.7, ez - 0.8); if (ex > 0) e.scale.x = -1; e.renderOrder = 2; face.add(e);
+    }
+  }
   if (real) {   // лицо-текстура на кости головы
     const g = new THREE.SphereGeometry(1, 30, 26, Math.PI / 2 - FACE_A, 2 * FACE_A, FACE_T0, FACE_T1 - FACE_T0);
     g.scale(hr.x * 1.02, hr.y * 1.02, hr.z * 1.07); g.translate(0, hy - Y.chin, 0.004 * H);
@@ -2790,7 +2850,7 @@ function createCharacter(p = {}) { return makeCharacter(p.key || ('c' + Math.ran
 // Переодеть / изменить внешность (тело пересобирается, сама Group остаётся той же)
 function setCharacterLook(ch, look) {
   const u = ch.userData;
-  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); if (u.cape) u.cape.geometry.dispose(); if (u.face) u.face.geometry.dispose(); }
+  if (u.mesh) { ch.remove(u.mesh); u.mesh.geometry.dispose(); u.mesh.skeleton.dispose(); if (u.cape) u.cape.geometry.dispose(); if (u.face && u.face.geometry !== REAL_HEAD.geo) u.face.geometry.dispose(); }
   const h = buildHuman(look);
   ch.add(h.mesh);
   Object.assign(u, { mesh: h.mesh, bones: h.bones, rest: h.rest, cape: h.cape, face: h.face, look, code: lookCode(look) });

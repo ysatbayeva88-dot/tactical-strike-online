@@ -16,3 +16,6 @@ Poly Haven (https://polyhaven.com), CC0 — уменьшенная копия и
 
 ## Библиотеки (`../lib`)
 three.js r149 (MIT) — `lib/THREE-LICENSE.txt`.
+
+## Реалистичная голова (`models/head_real*.glb/jpg`)
+- **Lee Perry-Smith head scan** — автор Lee Perry-Smith / Infinite-Realities (https://www.ir-ltd.net), лицензия **Creative Commons Attribution 3.0** (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/). Копия из примеров three.js. Изменения: убраны плечи (в коде игры), стёрты метки у глаз, добавлены нарисованные открытые глаза (`head_real_eye.png`) и причёска.
