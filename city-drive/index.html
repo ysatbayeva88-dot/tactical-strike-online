@@ -2445,8 +2445,9 @@ function buildHuman(look) {
   const lo = GFX.level === 'low', hi = GFX.level === 'high', seg = lo ? 7 : hi ? 14 : 10, sw = lo ? 8 : hi ? 16 : 12, sh = lo ? 6 : hi ? 12 : 9;   // на ПК формы плавнее
   // телосложение: худой / средний / спортивный / мускулистый (герой) / крупный
   const mus = look.b === 3, big = look.b === 4;
-  const bf = [0.86, 1, 1.1, 1.2, 1.22][look.b] || 1;
-  const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1), leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1);
+  const THICK = f ? 1.08 : 1.16;                     // все чуть плотнее — персонажи не выглядят худыми
+  const bf = ([0.86, 1, 1.1, 1.2, 1.22][look.b] || 1) * THICK;
+  const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1.12) * THICK, leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1) * THICK;
   const headK = mus ? 0.965 : 1;                     // у атлета голова меньше: рост ≈ 8 голов
   const waistK = mus ? 0.92 : big ? 1.4 : bf;         // узкая талия у атлета, живот у крупного
   const C = (c) => new THREE.Color(c);
@@ -2460,7 +2461,7 @@ function buildHuman(look) {
 
   // ключевые высоты и ширины (доли роста)
   const Y = { ankle: 0.045 * H, knee: 0.28 * H, hip: 0.52 * H, pelvis: 0.55 * H, waist: 0.6 * H, chest: 0.7 * H, shoulder: 0.81 * H, neck: 0.825 * H, chin: 0.858 * H };
-  const sx = (f ? 0.098 : 0.112) * H * bf, hx = (f ? 0.056 : 0.05) * H;
+  const sx = (f ? 0.098 : 0.112) * H * bf, hx = (f ? 0.056 : 0.05) * H * (1 + (THICK - 1) * 0.6);
   const P = {
     root: [0, 0, 0], hips: [0, Y.pelvis, 0], spine: [0, Y.waist, 0], chest: [0, Y.chest, 0], neck: [0, Y.neck, 0], head: [0, Y.chin, 0],
     armL: [sx, Y.shoulder, 0], foreL: [sx, Y.shoulder - 0.19 * H, 0], handL: [sx, Y.shoulder - 0.35 * H, 0],
@@ -6100,7 +6101,7 @@ const Weapons = {
     for (const m of this.sparks) if (m.visible) { m.userData.life -= dt; const k = 1 - m.userData.life / 0.18; m.scale.setScalar(1 + k * 2.5); m.material.opacity = 1 - k; if (m.userData.life <= 0) m.visible = false; }
     if (this.flash.visible) { this.flash.userData.life -= dt; if (this.flash.userData.life <= 0) this.flash.visible = false; }
     // «Турбо»: на большой скорости камера чуть шире — ощущение скорости
-    const want = me.car >= 0 && Mods.on('turbo') ? 65 + clamp((Math.abs(cars[me.car].speed) - 25) * 0.5, 0, 18) : 65;
+    const want = me.car >= 0 && Mods.on('turbo') ? 60 + clamp((Math.abs(cars[me.car].speed) - 25) * 0.5, 0, 18) : 60;
     if (Math.abs(camera.fov - want) > 0.05) { camera.fov += (want - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   },
   // все, в кого можно попасть: { x, z, r, kind, obj }
@@ -6698,14 +6699,14 @@ function updateCamera(dt) {
   let tx, ty, tz, dist;
   if (me.car >= 0) {
     const c = cars[me.car];
-    tx = c.x; ty = c.y + 1.6; tz = c.z; dist = 8.5;
+    tx = c.x; ty = c.y + 1.5; tz = c.z; dist = 7;
     if (performance.now() - Input.lastLook > 1500 && Math.abs(c.speed) > 1) {
       const behind = c.speed >= 0 ? c.h + Math.PI : c.h;
       camYaw = lerpAngle(camYaw, behind, Math.min(1, dt * 2.5));
       camPitch += (0.28 - camPitch) * Math.min(1, dt * 2);
     }
   } else {
-    tx = me.x; ty = me.y + 1.6; tz = me.z; dist = inside ? 3.4 : 5;
+    tx = me.x; ty = me.y + 1.5; tz = me.z; dist = inside ? 2.8 : 3.3;   // камера ближе к персонажу
   }
 
   // камера не залезает в стены: идём от игрока назад, пока не упрёмся
@@ -9532,7 +9533,7 @@ function initThree() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, GFX.far);
+  camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, GFX.far);
   setupLighting();                  // небо, HDRI, солнце и тени — по режиму графики (раздел 15б)
 
   WHEEL_GEO = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
