@@ -1640,6 +1640,10 @@ const Assets = {
           return z > 1.2 ? y > 2.62 + (Math.abs(x) < 0.6 ? 0.05 : -0.1) : z > 0.2 ? y > 2.05 : y > 0.55; };
         const hk = []; for (let i = 0; i < keep.length; i += 3) if (scalp(keep[i]) && scalp(keep[i + 1]) && scalp(keep[i + 2])) hk.push(keep[i], keep[i + 1], keep[i + 2]);
         const hg = src.clone(); hg.setIndex(hk); hg.computeBoundingSphere(); REAL_HEAD.hairGeo = hg;
+        // кепка: верх головы до линии над бровями и ушами
+        const capz = (i) => { const y = P.getY(i), z = P.getZ(i); return z > 1.0 ? y > 2.6 : z > 0 ? y > 2.25 : y > 1.95; };
+        const ck = []; for (let i = 0; i < keep.length; i += 3) if (capz(keep[i]) && capz(keep[i + 1]) && capz(keep[i + 2])) ck.push(keep[i], keep[i + 1], keep[i + 2]);
+        const cg = src.clone(); cg.setIndex(ck); cg.computeBoundingSphere(); REAL_HEAD.capGeo = cg;
       }
     } catch (e) { console.warn('Голова не загрузилась', e); }
     if (GFX.mode === 'pc') {   // HDRI-окружение (Poly Haven, CC0) — отражения и мягкий свет неба
@@ -2246,13 +2250,13 @@ const CLOTHES = {};
   add('top', 'dress', 'Платье', 150, [['red', '#c4283a', 'красное'], ['black', '#1e1e22', 'чёрное'], ['blue', '#3d6fd0', 'синее'], ['flower', '#e98fb0', 'розовое']]);
   add('bot', 'jeans', 'Джинсы', 70, [['blue', '#3b5b8c', 'синие'], ['black', '#25272c', 'чёрные'], ['light', '#7c9cc4', 'светлые']]);
   add('bot', 'trousers', 'Брюки', 90, [['beige', '#c9b48e', 'бежевые'], ['gray', '#6f747b', 'серые'], ['black', '#1f2126', 'чёрные']]);
-  add('bot', 'shorts', 'Шорты', 40, [['khaki', '#b8a679', 'хаки'], ['red', '#c23a3a', 'красные'], ['blue', '#3a6fb8', 'синие']]);
+  add('bot', 'shorts', 'Шорты', 40, [['khaki', '#b8a679', 'хаки'], ['red', '#c23a3a', 'красные'], ['blue', '#3a6fb8', 'синие'], ['camo', '#8a8458', 'камуфляж']]);
   add('bot', 'skirt', 'Юбка', 60, [['black', '#222226', 'чёрная'], ['plaid', '#a8323a', 'красная'], ['white', '#f0ede6', 'белая']]);
   add('bot', 'sport', 'Спортивные штаны', 50, [['black', '#202226', 'чёрные'], ['gray', '#7d8188', 'серые']]);
   add('shoes', 'sneak', 'Кроссовки', 60, [['white', '#f4f4f4', 'белые'], ['red', '#d23a3a', 'красные'], ['black', '#26282c', 'чёрные']]);
   add('shoes', 'boots', 'Ботинки', 120, [['brown', '#6a4328', 'коричневые'], ['black', '#1c1d20', 'чёрные']]);
   add('shoes', 'formal', 'Туфли', 150, [['black', '#141416', 'чёрные'], ['brown', '#5a3420', 'коричневые']]);
-  add('hat', 'cap', 'Кепка', 25, [['red', '#c8323a', 'красная'], ['black', '#222428', 'чёрная'], ['blue', '#2f6fc0', 'синяя']]);
+  add('hat', 'cap', 'Кепка', 25, [['red', '#c8323a', 'красная'], ['black', '#222428', 'чёрная'], ['blue', '#2f6fc0', 'синяя'], ['grey', '#8b8f95', 'серая']]);
   add('hat', 'beanie', 'Шапка', 30, [['gray', '#7d8188', 'серая'], ['orange', '#e8742c', 'оранжевая']]);
   add('hat', 'fedora', 'Шляпа', 120, [['black', '#202024', 'чёрная'], ['brown', '#6a4a30', 'коричневая']]);
   add('hat', 'cowboy', 'Ковбойская шляпа', 160, [['brown', '#8a5a30', '']]);
@@ -2274,7 +2278,7 @@ const CLOTHES = {};
 })();
 const RARE_CLOTHES = ['armor_gold', 'armor_light', 'crown_crystal'];
 const CLOTHES_CATS = { top: 'Верх', bot: 'Низ', shoes: 'Обувь', hat: 'Головной убор', acc: 'Аксессуары' };
-const STARTER_CLOTHES = ['tshirt_white', 'tshirt_blue', 'jeans_blue', 'sneak_white', 'dress_blue', 'skirt_black'];
+const STARTER_CLOTHES = ['tank_white', 'shorts_camo', 'cap_grey', 'tshirt_white', 'tshirt_blue', 'jeans_blue', 'sneak_white', 'dress_blue', 'skirt_black'];
 
 // Случайная внешность по «зерну» (у NPC и у игроков по умолчанию)
 function randomLook(seed) {
@@ -2346,7 +2350,7 @@ const HBI = Object.fromEntries(HB.map((n, i) => [n, i]));
 
 // ===== Реалистичное лицо: текстура, нарисованная на холсте, натягивается на переднюю часть головы =====
 const FACE_A = 1.12, FACE_T0 = 0.62, FACE_T1 = 2.72;
-const REAL_HEAD = { geo: null, map: null, nrm: null, eyeGeo: null, eyeMat: null, mats: new Map() };
+const REAL_HEAD = { geo: null, map: null, nrm: null, eyeGeo: null, eyeMat: null, hairGeo: null, capGeo: null, mats: new Map() };
 function realHairMaterial(hair) {
   const key = 'h' + hair.getHexString(); if (REAL_HEAD.mats.has(key)) return REAL_HEAD.mats.get(key);
   if (!REAL_HEAD.strands) {   // текстура прядей (общая для всех цветов волос)
@@ -2572,7 +2576,8 @@ function buildHuman(look) {
   // --- головной убор ---
   if (hat) {
     const hc = C(hat.c);
-    if (hat.st === 'cap') {
+    if (hat.st === 'cap' && scan) { /* кепка по форме скан-головы — ниже, в блоке scan */ }
+    else if (hat.st === 'cap') {
       ell('head', 0, hy + 0.01 * H, 0, hr.x * 1.1, hr.y * 1.05, hr.z * 1.1, hc, 1.5);
       ell('head', 0, hy + 0.034 * H, hr.z * 1.08, 0.042 * H, 0.0035 * H, 0.034 * H, hc, Math.PI);   // скруглённый козырёк
       if (det) { dot('head', 0, hy + hr.y * 1.06, 0, 0.006 * H, 0.004 * H, 0.006 * H, fold(hc, 0.7)); ring('head', 0, hy + 0.03 * H, 0, hr.x * 1.08, 0.0025 * H, fold(hc), hr.z / hr.x * 1.02); }   // кнопка и лента
@@ -2653,7 +2658,12 @@ function buildHuman(look) {
       },
       (x, y, z) => {                                  // цвет: низ одежды / верх / открытая кожа у майки и платья
         if (y < yb) return botC;
-        if (tank && y > Y.chest + 0.035 * H && (Math.abs(x) > 0.055 * H * bf || (z > 0 && y > Y.shoulder - 0.02 * H) || z < -0.01 * H && y > Y.shoulder)) return skin;
+        if (tank && dress && y > Y.chest + 0.035 * H && (Math.abs(x) > 0.055 * H * bf || (z > 0 && y > Y.shoulder - 0.02 * H) || z < -0.01 * H && y > Y.shoulder)) return skin;
+        if (tank && !dress && y > Y.chest + 0.05 * H) {   // майка: широкие лямки через плечи, вырез спереди и сзади
+          const ax = Math.abs(x), strap = ax > 0.028 * H && ax < 0.062 * H;
+          if (ax >= 0.062 * H) return skin;
+          if (!strap && ((z > 0 && y > Y.chest + 0.075 * H) || (z <= 0 && y > Y.chest + 0.095 * H))) return skin;
+        }
         if (!tank && sleeve >= 0 && y > Y.shoulder + 0.012 * H && z > 0 && Math.abs(x) < 0.04 * H && top.st !== 'hoodie' && top.st !== 'sweater' && top.st !== 'armor' && !hero) return skin;   // вырез горловины
         return topC;
       });
@@ -2728,7 +2738,7 @@ function buildHuman(look) {
     if (sleeve === 1) cyl(a, x, ys - 0.1 * H, ys - 0.02 * H, 0, sBot, sTop, topC);   // короткий рукав
     ell(fo, x, ye, 0, 0.021 * H * armE, 0.021 * H * armE, 0.021 * H * armE, sleeve >= 2 ? topC : skin);
     cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * armE, 0.021 * H * armE, lowerC);
-    if (det) {
+    if (det || look.b === 3) {   // у героя пальцы видны и на слабой графике
       // ладонь, четыре пальца с лёгким сгибом внутрь, большой палец спереди
       ell(ha, x, yw - 0.016 * H, 0.002 * H, 0.011 * H * Math.min(arm, 1.2), 0.022 * H, 0.0175 * H, skin);
       for (let k = 0; k < 4; k++) {
@@ -2804,6 +2814,13 @@ function buildHuman(look) {
     if (hs !== 'bald' && !covered && REAL_HEAD.hairGeo) {   // причёска по форме скан-головы
       const cap = new THREE.Mesh(REAL_HEAD.hairGeo, realHairMaterial(hair)); const sc = hs === 'buzz' ? 1.012 : hs === 'curly' ? 1.07 : 1.035;
       cap.scale.setScalar(sc); cap.position.set(0, 1.5 * (1 - sc), 0.1 * (1 - sc)); cap.castShadow = true; face.add(cap);
+    }
+    if (hat && hat.st === 'cap' && REAL_HEAD.capGeo) {   // кепка, сидящая по форме головы, и козырёк
+      const cm = makeMat({ color: C(hat.c), roughness: 0.85 });
+      const cp = new THREE.Mesh(REAL_HEAD.capGeo, cm); cp.scale.setScalar(1.07); cp.position.set(0, 1.5 * (1 - 1.07), 0.1 * (1 - 1.07)); cp.castShadow = true; face.add(cp);
+      const vg = new THREE.CylinderGeometry(1, 1, 0.12, 18, 1, false, -Math.PI / 2, Math.PI); vg.scale(1.3, 1, 1.3);
+      const vis = new THREE.Mesh(vg, makeMat({ color: C(hat.c).multiplyScalar(0.9), roughness: 0.85, side: THREE.DoubleSide }));
+      vis.position.set(0, 2.66, 1.62); vis.rotation.x = 0.2; vis.castShadow = true; face.add(vis);
     }
     for (const [ex, ez] of [[-0.75, 1.99], [0.66, 2.05]]) {   // открытые глаза поверх век скана
       const e = new THREE.Mesh(REAL_HEAD.eyeGeo, REAL_HEAD.eyeMat); e.position.set(ex, 1.7, ez - 0.8); if (ex > 0) e.scale.x = -1; e.renderOrder = 2; face.add(e);
@@ -5207,13 +5224,16 @@ const Outfit = {
         this.save();
       }
       localStorage.setItem('cityDriveLookV2', '1');
+      // один раз: новый образ героя — загар, белая майка, шорты-камуфляж, серая кепка
+      if (this.look && !localStorage.getItem('cityDriveLookV3')) { Object.assign(this.look, { sk: 2, top: 'tank_white', bot: 'shorts_camo', hat: 'cap_grey' }); this.save(); }
+      localStorage.setItem('cityDriveLookV3', '1');
     } catch (e) {}
   },
   save() { try { localStorage.setItem('cityDriveLook', lookCode(this.look)); } catch (e) {} },
   // главный герой: мускулистый атлет, короткая стрижка, щетина (цвета — разные у игроков)
   heroLook(slot) {
     const r = randomLook(hashStr('player' + slot) + 5);
-    return Object.assign(r, { s: 'm', b: 3, h: 1.86, hs: ['short', 'buzz', 'side'][slot % 3], beard: 0, st: 1, sk: [0, 1, 2, 4][slot % 4], hc: [1, 0, 3, 2][slot % 4], top: 'tshirt_white', bot: 'jeans_blue', shoe: 'sneak_white', hat: '', acc: '' });
+    return Object.assign(r, { s: 'm', b: 3, h: 1.86, hs: ['short', 'buzz', 'side'][slot % 3], beard: 0, st: 1, sk: [2, 1, 3, 4][slot % 4], hc: [1, 0, 3, 2][slot % 4], top: 'tank_white', bot: 'shorts_camo', shoe: 'sneak_white', hat: 'cap_grey', acc: '' });
   },
   myLook(slot) { if (!this.look) this.look = this.heroLook(slot); return this.look; },
   // применить внешность к своему персонажу (и сообщить другим игрокам)
