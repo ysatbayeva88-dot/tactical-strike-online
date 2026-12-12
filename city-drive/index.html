@@ -2446,8 +2446,8 @@ function buildHuman(look) {
   // телосложение: худой / средний / спортивный / мускулистый (герой) / крупный
   const mus = look.b === 3, big = look.b === 4;
   const THICK = f ? 1.08 : 1.16;                     // все чуть плотнее — персонажи не выглядят худыми
-  const bf = ([0.86, 1, 1.1, 1.2, 1.22][look.b] || 1) * THICK;
-  const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1.12) * THICK, leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1) * THICK;
+  const bf = ([0.86, 1, 1.1, 1.14, 1.22][look.b] || 1) * (1 + (THICK - 1) * 0.5);
+  const arm = ([0.85, 1, 1.18, 1.45, 1.3][look.b] || 1) * (f ? 0.9 : 1) * THICK, leg = ([0.88, 1, 1.1, 1.24, 1.3][look.b] || 1) * (f ? 1.04 : 1) * THICK;
   const headK = mus ? 0.965 : 1;                     // у атлета голова меньше: рост ≈ 8 голов
   const waistK = mus ? 0.92 : big ? 1.4 : bf;         // узкая талия у атлета, живот у крупного
   const C = (c) => new THREE.Color(c);
@@ -2461,7 +2461,7 @@ function buildHuman(look) {
 
   // ключевые высоты и ширины (доли роста)
   const Y = { ankle: 0.045 * H, knee: 0.28 * H, hip: 0.52 * H, pelvis: 0.55 * H, waist: 0.6 * H, chest: 0.7 * H, shoulder: 0.81 * H, neck: 0.825 * H, chin: 0.858 * H };
-  const sx = (f ? 0.098 : 0.112) * H * bf, hx = (f ? 0.056 : 0.05) * H * (1 + (THICK - 1) * 0.6);
+  const sx = (f ? 0.098 : 0.106) * H * Math.min(bf, 1.12), hx = (f ? 0.056 : 0.05) * H * (1 + (THICK - 1) * 0.6);
   const P = {
     root: [0, 0, 0], hips: [0, Y.pelvis, 0], spine: [0, Y.waist, 0], chest: [0, Y.chest, 0], neck: [0, Y.neck, 0], head: [0, Y.chin, 0],
     armL: [sx, Y.shoulder, 0], foreL: [sx, Y.shoulder - 0.19 * H, 0], handL: [sx, Y.shoulder - 0.35 * H, 0],
@@ -2707,26 +2707,27 @@ function buildHuman(look) {
     } else if (botSt === 'sport') ring('hips', 0, yl, 0, t.w + 0.002 * H, 0.006 * H, fold(botC, 1.25), (t.d + 0.002 * H) / (t.w + 0.002 * H));   // резинка
   }
   // мускулистые руки: бицепс и трицепс, предплечье толще у локтя
-  const musArm = look.b >= 2 && !f;
+  const musArm = false;                              // ровные руки без «шаров» мышц
+  const armE = Math.min(arm, 1.22);                  // толщина рук — равномерная, как у обычного человека
 
   // --- руки: плечо (дельта), плечо, локоть, предплечье, кисть ---
   for (const [a, fo, ha, side] of [['armL', 'foreL', 'handL', 1], ['armR', 'foreR', 'handR', -1]]) {
     const x = P[a][0], ys = Y.shoulder, ye = ys - 0.19 * H, yw = ys - 0.35 * H;
     const upperC = sleeve >= 1 ? topC : skin, lowerC = sleeve >= 2 ? topC : skin;
-    const da = Math.min(arm, 1.18);
-    const sTop = 0.028 * H * arm + 0.003 * H, sBot = 0.027 * H * arm + (musArm ? 0.004 * H : 0.002 * H);   // рукав шире руки — кожа не торчит
-    if (sleeve === 1) ell(a, x - side * 0.002 * H, ys - 0.02 * H, 0, sTop * 1.03, 0.038 * H * da, sTop * 1.03, topC);   // плечо в рукаве
+    const da = Math.min(armE, 1.18);
+    const sTop = 0.028 * H * armE + 0.003 * H, sBot = 0.027 * H * armE + (musArm ? 0.004 * H : 0.002 * H);   // рукав шире руки — кожа не торчит
+    if (sleeve === 1) ell(a, x - side * 0.004 * H, ys - 0.022 * H, 0, sTop * 0.98, 0.032 * H, sTop * 0.98, topC);   // плечо в рукаве
     else ell(a, x - side * 0.004 * H, ys - 0.018 * H, 0, 0.027 * H * da, 0.036 * H * da, 0.028 * H * da, sleeve >= 1 ? topC : skin);   // дельта: прижата к плечу
-    cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * arm, 0.027 * H * arm, sleeve === 1 ? skin : upperC);
+    cyl(a, x, ye, ys - 0.01 * H, 0, 0.021 * H * armE, 0.027 * H * armE, sleeve === 1 ? skin : upperC);
     if (musArm) {
       const bc = sleeve >= 2 ? topC : skin;
-      ell(a, x, ys - 0.1 * H, 0.008 * H * arm, 0.018 * H * arm, 0.052 * H, 0.02 * H * arm, bc);           // бицепс
-      ell(a, x, ys - 0.085 * H, -0.007 * H * arm, 0.019 * H * arm, 0.06 * H, 0.019 * H * arm, bc);        // трицепс
-      ell(fo, x, ye - 0.04 * H, 0.002 * H, 0.019 * H * arm, 0.05 * H, 0.018 * H * arm, lowerC);           // мышцы предплечья
+      ell(a, x, ys - 0.1 * H, 0.008 * H * armE, 0.018 * H * armE, 0.052 * H, 0.02 * H * armE, bc);           // бицепс
+      ell(a, x, ys - 0.085 * H, -0.007 * H * armE, 0.019 * H * armE, 0.06 * H, 0.019 * H * armE, bc);        // трицепс
+      ell(fo, x, ye - 0.04 * H, 0.002 * H, 0.019 * H * armE, 0.05 * H, 0.018 * H * armE, lowerC);           // мышцы предплечья
     }
     if (sleeve === 1) cyl(a, x, ys - 0.1 * H, ys - 0.02 * H, 0, sBot, sTop, topC);   // короткий рукав
-    ell(fo, x, ye, 0, 0.021 * H * arm, 0.021 * H * arm, 0.021 * H * arm, sleeve >= 2 ? topC : skin);
-    cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * arm, 0.021 * H * arm, lowerC);
+    ell(fo, x, ye, 0, 0.021 * H * armE, 0.021 * H * armE, 0.021 * H * armE, sleeve >= 2 ? topC : skin);
+    cyl(fo, x, yw + 0.008 * H, ye, 0, 0.0155 * H * armE, 0.021 * H * armE, lowerC);
     if (det) {
       // ладонь, четыре пальца с лёгким сгибом внутрь, большой палец спереди
       ell(ha, x, yw - 0.016 * H, 0.002 * H, 0.011 * H * Math.min(arm, 1.2), 0.022 * H, 0.0175 * H, skin);
@@ -4279,7 +4280,7 @@ const Bldg = {
       this.build();
       const l = this.lifts[Math.max(0, li)] || this.lifts[0];
       me.x = l.x; me.z = l.z - 0.4; me.y = 0; me.vy = 0;
-      me.ry = Math.PI; camYaw = 0; camPitch = 0.3;
+      me.ry = Math.PI; camYaw = 0; camPitch = 0.5;
       Sound.tone(880, 0.25, 0.25); Sound.tone(1175, 0.3, 0.2, 0.12);       // «дзынь»
       UI.toast(f === 0 ? 'Холл. Выход — впереди' : (this.cur.type === 'sky' && f === this.cur.floors - 1 ? 'Смотровая площадка! Отличный вид' : 'Этаж ' + (f + 1)), 1.8);
       setTimeout(() => fade.classList.remove('on'), 60);
@@ -5680,7 +5681,7 @@ function exitPlace() {
   me.y = groundHeight(me.x, me.z); me.vy = 0;
   me.ry = Math.atan2(pl.nx, pl.nz);     // лицом на улицу
   game.leftDoorT = clockT + 1.5; game.leftDoor = pl.door;   // сразу после выхода кнопка — для машины, а не «войти обратно»
-  camYaw = me.ry + Math.PI; camPitch = 0.3;
+  camYaw = me.ry + Math.PI; camPitch = 0.5;
   Sound.door();
   UI.updateTouchButtons();
   if (pl.kind === 'cars' && Garage.pending) {   // новая машина ждёт у входа автосалона
@@ -6688,7 +6689,7 @@ const RemotePolice = {
 /* ================================================================
  * 12. КАМЕРА (от третьего лица)
  * ================================================================ */
-let camYaw = 0, camPitch = 0.35;
+let camYaw = 0, camPitch = 0.5;
 
 function updateCamera(dt) {
   camYaw -= Input.mouseDX * 0.0028;
