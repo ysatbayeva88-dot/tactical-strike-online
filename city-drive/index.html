@@ -3131,6 +3131,156 @@ function addBuilding(stone, glass, cx, cz, w, d, h, rnd) {
   registerBuilding(cx, cz, w, d, h);             // у дома есть дверь и интерьер (раздел 5б)
 }
 
+// ---------- Реалистичные пальмы Лос-Анджелеса (вашингтония) ----------
+// Высокий тонкий ствол с кольцами, «юбка» из сухих листьев под кроной и
+// веер из длинных перистых листьев. Все пальмы — один InstancedMesh на
+// ствол и один на листья: сотни пальм рисуются за пару вызовов.
+function texPalmFrond() {
+  const c = makeCanvas(64, 256), g = c.getContext('2d');
+  g.clearRect(0, 0, 64, 256);
+  const rnd = makeRandom(4242);
+  for (let y = 10; y < 250; y += 3) {
+    const t = y / 256, len = 30 * Math.sin(Math.PI * Math.min(1, t * 1.05)) + 3;
+    const sh = 0.75 + rnd() * 0.4;
+    const col = `rgb(${(70 + t * 55) * sh | 0},${(118 + t * 30) * sh | 0},${(44 + t * 10) * sh | 0})`;
+    g.strokeStyle = col; g.lineWidth = 2.2;
+    for (const side of [-1, 1]) {
+      g.beginPath(); g.moveTo(32, y);
+      g.quadraticCurveTo(32 + side * len * 0.5, y + 2, 32 + side * len, y + 9 + rnd() * 4); g.stroke();
+    }
+  }
+  g.strokeStyle = '#6e6a3a'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(32, 0); g.lineTo(32, 256); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+function texPalmTrunk() {
+  const c = makeCanvas(64, 128), g = c.getContext('2d');
+  g.fillStyle = '#8d7a62'; g.fillRect(0, 0, 64, 128);
+  const rnd = makeRandom(777);
+  for (let y = 0; y < 128; y += 4) {
+    g.fillStyle = `rgba(${60 + rnd() * 30 | 0},${48 + rnd() * 20 | 0},${36},${0.35 + rnd() * 0.3})`;
+    g.fillRect(0, y, 64, 1.5 + rnd() * 1.5);
+    g.fillStyle = 'rgba(200,185,160,0.25)'; g.fillRect(0, y + 2, 64, 1);
+  }
+  for (let i = 0; i < 200; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(40,30,20,0.2)' : 'rgba(230,215,190,0.15)'; g.fillRect(rnd() * 64, rnd() * 128, 2, 1); }
+  return toTexture(c);
+}
+
+// Геометрия одной пальмы высотой H (ствол + юбка) и её кроны
+function palmGeometries(H, seed) {
+  const rnd = makeRandom(seed);
+  const lean = (rnd() - 0.5) * 1.6, leanZ = (rnd() - 0.5) * 1.2;   // ствол чуть изогнут
+  const bend = (y) => [lean * (y / H) * (y / H), leanZ * (y / H) * (y / H)];
+  // ствол
+  const trunk = new THREE.CylinderGeometry(0.2, 0.34, H, 7, 10, true);
+  trunk.translate(0, H / 2, 0);
+  const p = trunk.attributes.position, uv = trunk.attributes.uv;
+  const cols = [];
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), [bx, bz] = bend(y);
+    p.setX(i, p.getX(i) + bx); p.setZ(i, p.getZ(i) + bz);
+    uv.setY(i, uv.getY(i) * H / 2.2);
+    cols.push(1.35, 1.3, 1.25);   // ствол светлее — на солнце он почти серо-бежевый
+  }
+  // «юбка» из сухих листьев под кроной
+  const skirt = new THREE.CylinderGeometry(0.55, 0.95, 2.4, 9, 2, true);
+  const [sx, sz] = bend(H - 1.2);
+  skirt.translate(sx, H - 1.3, sz);
+  const sp = skirt.attributes.position;
+  for (let i = 0; i < sp.count; i++) { sp.setX(i, sp.getX(i) * (0.9 + rnd() * 0.25)); sp.setZ(i, sp.getZ(i) * (0.9 + rnd() * 0.25)); }
+  const skCols = []; for (let i = 0; i < sp.count; i++) skCols.push(0.78, 0.62, 0.42);
+  trunk.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  skirt.setAttribute('color', new THREE.Float32BufferAttribute(skCols, 3));
+  const trunkGeo = mergeGeos([trunk, skirt]);
+
+  // крона: N листьев-полос, каждый выгибается вверх и свисает к концу
+  const N = 13, S = 5, pos = [], uvs = [], idx = [];
+  const [tx, tz] = bend(H);
+  for (let f = 0; f < N; f++) {
+    const a = (f / N) * Math.PI * 2 + rnd() * 0.35;
+    const L = 3.6 + rnd() * 1.4, Wd = 1.35;
+    const up = 0.15 + rnd() * 0.9;                 // насколько лист поднят
+    const ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca;
+    const base = pos.length / 3;
+    for (let i = 0; i <= S; i++) {
+      const t = i / S;
+      const r = L * t * 0.92;
+      const y = H + 0.2 + L * (up * t - (0.55 + (1 - up) * 0.25) * t * t);
+      const w = Wd * 0.5 * Math.sin(Math.PI * Math.min(1, 0.15 + t)) ;
+      const droop = -w * 0.35;                     // края листа чуть опущены
+      pos.push(tx + ca * r + px * w, y + droop, tz + sa * r + pz * w);
+      pos.push(tx + ca * r - px * w, y + droop, tz + sa * r - pz * w);
+      uvs.push(1, t, 0, t);
+      if (i < S) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+  }
+  const crown = new THREE.BufferGeometry();
+  crown.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  crown.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  crown.setIndex(idx);
+  crown.computeVertexNormals();
+  return { trunkGeo, crown };
+}
+
+// Простое объединение геометрий (позиция, uv, цвет)
+function mergeGeos(list) {
+  const pos = [], uv = [], col = [], idx = [];
+  let off = 0;
+  for (const g0 of list) {
+    const g = g0.index ? g0 : g0;
+    const p = g.attributes.position, u = g.attributes.uv, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0);
+      col.push(c ? c.getX(i) : 1, c ? c.getY(i) : 1, c ? c.getZ(i) : 1);
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + off);
+    else for (let i = 0; i < p.count; i++) idx.push(i + off);
+    off += p.count;
+  }
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  m.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  m.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  m.setIndex(idx);
+  m.computeVertexNormals();
+  return m;
+}
+
+let PALM_MATS = null;
+// list: [{x, y, z, s, ry}] — s задаёт высоту
+function addRealPalms(scene, list) {
+  if (!list.length) return;
+  if (!PALM_MATS) {
+    PALM_MATS = {
+      trunk: makeMat({ map: texPalmTrunk(), vertexColors: true, roughness: 0.95 }),
+      frond: makeMat({ map: texPalmFrond(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }),
+    };
+  }
+  // 3 варианта формы, у каждого свой InstancedMesh
+  const VARS = 3, groups = [[], [], []];
+  list.forEach((p, k) => groups[k % VARS].push(p));
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  groups.forEach((g, vi) => {
+    if (!g.length) return;
+    const H0 = 12;
+    const { trunkGeo, crown } = palmGeometries(H0, 900 + vi * 31);
+    const tm = new THREE.InstancedMesh(trunkGeo, PALM_MATS.trunk, g.length);
+    const cm = new THREE.InstancedMesh(crown, PALM_MATS.frond, g.length);
+    g.forEach((p, k) => {
+      const H = p.s * 1.55, s = H / H0;
+      q.setFromAxisAngle(up, p.ry);
+      m.compose(v.set(p.x, p.y, p.z), q, sc.set(0.85 + s * 0.15, s, 0.85 + s * 0.15));
+      tm.setMatrixAt(k, m); cm.setMatrixAt(k, m);
+    });
+    tm.castShadow = cm.castShadow = true;
+    tm.receiveShadow = true;
+    scene.add(tm, cm);
+  });
+}
+
 function buildCity(scene) {
   const rnd = makeRandom(CONFIG.SEED);
   const AV = CONFIG.AVENUE, ST = CONFIG.STREET, BX = CONFIG.BLOCK_X, BZ = CONFIG.BLOCK_Z;
@@ -3301,7 +3451,16 @@ function buildCity(scene) {
 
   // ---- Деревья: модели Kenney (дуб и «пухлое» дерево), с LOD ----
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  if (Assets.has('tree_oak') && Assets.has('tree_fat')) {
+  // в парках и вокруг города тоже пальмы (пониже), мультяшных деревьев нет
+  {
+    const extra = treePos.map(([x, z]) => {
+      BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 6 });
+      return { x, y: groundHeight(x, z), z, s: 4.5 + rnd() * 3, ry: rnd() * 6.28 };
+    });
+    addRealPalms(scene, extra);
+    treePos.length = 0;
+  }
+  if (false) {
     const groups = { tree_oak: [], tree_fat: [] };
     treePos.forEach(([x, z], k) => {
       const sc = 0.8 + rnd() * 0.45, ry = rnd() * 6.28; rnd();
@@ -3329,12 +3488,12 @@ function buildCity(scene) {
   }
 
   // ---- Пальмы вдоль улиц ----
-  if (Assets.has('tree_palm')) {
+  {
     const palms = palmPos.map(([x, z]) => {
       BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 6 });
       return { x, y: SH, z, s: 7 + rnd() * 3, ry: rnd() * 6.28 };
     });
-    new InstancedLOD(scene, 'tree_palm', palms, { hiDist: GFX.treeHideDist, hideDist: GFX.treeHideDist, opts: { roughness: 0.9, natural: true } });
+    addRealPalms(scene, palms);
   }
 
   // ---- Фонари ----
@@ -3399,7 +3558,8 @@ function buildNature(scene) {
   geo.rotateX(-Math.PI / 2);
   geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   const pos = geo.attributes.position, cols = [];
-  const grass = C('#5b8d3d'), forest = C('#3d6b31'), rock = C('#8b8680'), snow = C('#f3f5f7'), sandC = C('#d9c38f'), col = new THREE.Color();
+  // сухие холмы Калифорнии: выгоревшая трава, кустарник, светлые скалы (снега нет)
+  const grass = C('#9a9055'), forest = C('#5f6a37'), rock = C('#a8936f'), snow = C('#c9b48c'), sandC = C('#d9c38f'), col = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = terrainHeight(x, z);
     pos.setY(i, h);
@@ -3500,7 +3660,7 @@ function buildNature(scene) {
   props.add(boxGeo(tx, ty + 4.2, tz, 2.8, 0.2, 2.8), C('#f2f2f2'), nouv);
   BOXES.push({ minX: tx - 1.4, maxX: tx + 1.4, minZ: tz - 1.4, maxZ: tz + 1.4, h: 4.3 });
   // пальмы вдоль пляжа и у домов пригорода
-  if (Assets.has('tree_palm')) {
+  {
     const palms = [];
     for (let z = -235; z < 240; z += 19) {
       if (Math.abs(z - nodeZ(6)) < 12) continue;
@@ -3508,7 +3668,7 @@ function buildNature(scene) {
       palms.push({ x, y: terrainHeight(x, z) - 0.1, z, s: 5.5 + rnd() * 1.5, ry: rnd() * 6.28 });
       BOXES.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: 6 });
     }
-    new InstancedLOD(scene, 'tree_palm', palms, { hiDist: GFX.treeHideDist, hideDist: GFX.treeHideDist, opts: { roughness: 0.9, natural: true } });
+    addRealPalms(scene, palms);
   }
   const propMesh = new THREE.Mesh(props.build(), makeMat({ vertexColors: true }));
   propMesh.castShadow = true;
@@ -8510,9 +8670,11 @@ const DayNight = {
     const pc = GFX.mode === 'pc';
     if (!sun) return;
     sun.intensity = (pc ? 1.9 : 1.15) * (1 - 0.88 * n);
-    sun.color.setRGB(1 - 0.4 * n, 0.94 - 0.25 * n, 0.84 + 0.1 * n);
+    // калифорнийское солнце: тёплое днём, золотое вечером (16–19 ч)
+    const hh = this.hours(), gold = hh > 15.5 && hh < 19.5 ? Math.sin(Math.PI * (hh - 15.5) / 4) : 0;
+    sun.color.setRGB(1 - 0.4 * n, 0.93 - 0.2 * gold - 0.25 * n, 0.8 - 0.32 * gold + 0.14 * n);
     if (HEMI) { HEMI.intensity = (pc ? 0.35 : 0.8) * (1 - 0.55 * n); HEMI.color.setRGB(0.86 - 0.5 * n, 0.91 - 0.45 * n, 1 - 0.3 * n); }
-    const dayFog = pc ? 0xa9c2dc : 0xbcd3e8, nightFog = 0x0d1626;
+    const dayFog = pc ? 0xd9cdb8 : 0xe2d6c2, nightFog = 0x0d1626;
     if (fogObj) fogObj.color.set(dayFog).lerp(new THREE.Color(nightFog), n);
     if (scene.background && scene.background.isColor) scene.background.set(0xa9cfee).lerp(new THREE.Color(0x0a1220), n);
     if (SKY_MESH) {
@@ -9577,12 +9739,12 @@ function setupLighting() {
     u.turbidity.value = 3.2; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.003; u.mieDirectionalG.value = 0.8;
     u.sunPosition.value.copy(sunDir);
     scene.add(sky); SKY_MESH = sky;
-    fogObj = new THREE.Fog(0xa9c2dc, GFX.fogNear, GFX.fogFar);
+    fogObj = new THREE.Fog(0xd9cdb8, GFX.fogNear, GFX.fogFar);
   } else {
     // простое небо: градиентная сфера вокруг камеры
     const SKY_R = GFX.far * 0.9;
     const skyGeo = new THREE.SphereGeometry(SKY_R, 24, 12);
-    const top = new THREE.Color(0x4a8fd6), bottom = new THREE.Color(0xd5e6f5), cols = [];
+    const top = new THREE.Color(0x3f86d4), bottom = new THREE.Color(0xf0dfc4), cols = [];   // у горизонта — тёплая дымка
     for (let i = 0; i < skyGeo.attributes.position.count; i++) {
       const t = clamp(skyGeo.attributes.position.getY(i) / SKY_R, 0, 1);
       const c = bottom.clone().lerp(top, Math.pow(t, 0.5)); cols.push(c.r, c.g, c.b);
@@ -9592,7 +9754,7 @@ function setupLighting() {
     sky.onBeforeRender = () => sky.position.copy(camera.position);
     scene.add(sky); SKY_MESH = sky;
     scene.background = new THREE.Color(0xa9cfee);
-    fogObj = new THREE.Fog(0xbcd3e8, GFX.fogNear, GFX.fogFar);
+    fogObj = new THREE.Fog(0xe2d6c2, GFX.fogNear, GFX.fogFar);
   }
   scene.fog = GFX.fog ? fogObj : null;
 
@@ -9603,7 +9765,7 @@ function setupLighting() {
     pm.dispose();
   }
 
-  scene.add(HEMI = new THREE.HemisphereLight(0xdbe8ff, 0x5a5242, pc ? 0.35 : 0.8));
+  scene.add(HEMI = new THREE.HemisphereLight(0xdbe8ff, 0x7a6248, pc ? 0.35 : 0.8));
   sun = new THREE.DirectionalLight(0xfff0d6, pc ? 1.9 : 1.15);
   sun.castShadow = true;
   sun.shadow.mapSize.set(GFX.shadowMap, GFX.shadowMap);
